@@ -1657,6 +1657,15 @@
       });
     }
 
+function toggleSidebar() {
+  const aside = document.getElementById('sidebar-panel');
+  if (aside) aside.classList.toggle('collapsed');
+}
+
+function openTotemWindow() {
+  window.open('totem.html', 'TotemKosmo', 'width=1280,height=800');
+}
+
     function navigate(viewId) {
       document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
       document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
