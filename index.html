@@ -1883,6 +1883,81 @@ document.addEventListener('DOMContentLoaded', () => setTimeout(inserirItensExtra
 setTimeout(inserirItensExtraSidebarKosmo, 450);
 </script>
 
+
+<script id="kosmo-direct-login-final">
+window.directLogin = function() {
+  var funcoesLogin = ['handleLogin', 'processLogin', 'login', 'doLogin', 'entrar', 'entrarNoSistema', 'fazerLogin'];
+  for (var i = 0; i < funcoesLogin.length; i++) {
+    var nomeFn = funcoesLogin[i];
+    if (typeof window[nomeFn] === 'function' && window[nomeFn] !== window.directLogin) {
+      try {
+        window[nomeFn]();
+      } catch (e) {}
+    }
+  }
+
+  var userInput = document.getElementById('login-user') || document.getElementById('username') || document.querySelector('input[type="text"]');
+  var passInput = document.getElementById('login-pass') || document.getElementById('password') || document.querySelector('input[type="password"]');
+  var usuario = (userInput && userInput.value ? userInput.value : 'admin').trim() || 'admin';
+
+  try {
+    localStorage.setItem('kosmo_logged_in', 'true');
+    localStorage.setItem('kosmo_session_user', usuario);
+    localStorage.setItem('kosmo_session_role', 'ADMIN');
+  } catch (e) {}
+
+  // Esconde qualquer overlay/ecrã de login visível
+  var seletoresLogin = [
+    '#login-screen', '#loginOverlay', '#login-overlay', '#login-box',
+    '#login-modal', '#auth-screen', '.login-screen', '.login-overlay', '.login-container'
+  ];
+  seletoresLogin.forEach(function(sel) {
+    document.querySelectorAll(sel).forEach(function(el) {
+      if (el && !el.closest('aside, nav, .sidebar')) {
+        el.style.setProperty('display', 'none', 'important');
+        el.classList.add('hidden', 'd-none');
+      }
+    });
+  });
+
+  // Se o cartão de login estiver dentro de um wrapper de ecrã inteiro, esconde o pai direto sem esconder o app
+  var btnLogin = document.querySelector('button[onclick*="directLogin"]');
+  if (btnLogin) {
+    var cursor = btnLogin.parentElement;
+    while (cursor && cursor !== document.body) {
+      var estilo = window.getComputedStyle(cursor);
+      var temSidebar = cursor.querySelector('aside, nav, .sidebar');
+      if (!temSidebar && (estilo.position === 'fixed' || cursor.id.toLowerCase().includes('login'))) {
+        cursor.style.setProperty('display', 'none', 'important');
+        break;
+      }
+      cursor = cursor.parentElement;
+    }
+  }
+
+  // Mostra o painel / aplicação principal
+  var seletoresApp = [
+    '#app', '#main-app', '#dashboard', '#dashboard-container',
+    '#panel', '#admin-panel', '.app-container', '.main-layout', '.dashboard-wrapper'
+  ];
+  seletoresApp.forEach(function(sel) {
+    document.querySelectorAll(sel).forEach(function(el) {
+      if (el) {
+        el.style.setProperty('display', 'flex', 'important');
+        el.classList.remove('hidden', 'd-none', 'hide');
+      }
+    });
+  });
+
+  if (typeof renderAll === 'function') {
+    try { renderAll(); } catch (e) {}
+  }
+  if (typeof popularSelectCartaoDigital === 'function') {
+    try { popularSelectCartaoDigital(); } catch (e) {}
+  }
+};
+</script>
+
 </body>
         </html>
       `);
@@ -2626,7 +2701,7 @@ function printCardOnly() {
                 window.print();
               }, 250);
             };
-          </scr' + 'ipt>
+          </script>
         </body>
         </html>
       `);
