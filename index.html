@@ -2044,6 +2044,155 @@ function openTotemWindow() {
       }
     }
 
+  
+    function encontrarMembroPorId(memberId) {
+      if (typeof members === 'undefined' || !Array.isArray(members)) return null;
+      return members.find(m => String(m.id) === String(memberId)) || null;
+    }
+
+    function openViewMember(memberId) {
+      const m = encontrarMembroPorId(memberId);
+      if (!m) {
+        alert('Membro não encontrado.');
+        return;
+      }
+
+      const modalId = 'kosmo-view-member-modal';
+      let modal = document.getElementById(modalId);
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = modalId;
+        modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+        document.body.appendChild(modal);
+      }
+
+      const foto = m.foto || m.photo || '';
+      const imgHtml = foto
+        ? `<img src="${foto}" alt="${m.name || ''}" style="width:84px;height:84px;border-radius:50%;object-fit:cover;border:2px solid #d92626;">`
+        : `<div style="width:84px;height:84px;border-radius:50%;background:#2b303a;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.4rem;">GK</div>`;
+
+      modal.innerHTML = `
+        <div style="background:#fff;color:#111;max-width:480px;width:100%;border-radius:10px;padding:20px;box-shadow:0 12px 32px rgba(0,0,0,0.35);position:relative;">
+          <h3 style="margin:0 0 14px;border-left:4px solid #d92626;padding-left:10px;">Detalhes do Membro</h3>
+          <div style="display:flex;gap:14px;align-items:center;margin-bottom:14px;">
+            ${imgHtml}
+            <div>
+              <div style="font-size:1.15rem;font-weight:700;">${m.name || '-'}</div>
+              <div><strong>Código:</strong> ${m.barcode || '-'}</div>
+              <div><strong>Plano:</strong> ${m.plan || '-'}</div>
+              <div><strong>Estado:</strong> ${m.estado || 'Ativo'}</div>
+            </div>
+          </div>
+          <div style="font-size:0.92rem;line-height:1.6;margin-bottom:16px;">
+            <div><strong>Telemóvel:</strong> ${m.phone || '-'}</div>
+            <div><strong>NIF:</strong> ${m.nif || '-'}</div>
+            <div><strong>Ocupação:</strong> ${m.occup || '-'}</div>
+            <div><strong>Validade / Data:</strong> ${m.date || m.joinDate || '-'}</div>
+          </div>
+          <div style="text-align:right;">
+            <button type="button" onclick="document.getElementById('${modalId}').style.display='none'" style="padding:8px 16px;background:#212529;color:#fff;border:none;border-radius:6px;cursor:pointer;">Fechar</button>
+          </div>
+        </div>
+      `;
+      modal.style.display = 'flex';
+    }
+
+    function openEditMember(memberId) {
+      const m = encontrarMembroPorId(memberId);
+      if (!m) {
+        alert('Membro não encontrado.');
+        return;
+      }
+
+      const modalId = 'kosmo-edit-member-modal';
+      let modal = document.getElementById(modalId);
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = modalId;
+        modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+        document.body.appendChild(modal);
+      }
+
+      modal.innerHTML = `
+        <div style="background:#fff;color:#111;max-width:500px;width:100%;border-radius:10px;padding:20px;box-shadow:0 12px 32px rgba(0,0,0,0.35);">
+          <h3 style="margin:0 0 14px;border-left:4px solid #1971c2;padding-left:10px;">Editar Membro</h3>
+          <div style="display:grid;gap:10px;margin-bottom:16px;">
+            <label style="font-size:0.85rem;font-weight:600;">Nome Completo
+              <input id="edit-m-name" type="text" value="${(m.name || '').replace(/"/g, '&quot;')}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
+            </label>
+            <label style="font-size:0.85rem;font-weight:600;">Código de Barras / ID
+              <input id="edit-m-barcode" type="text" value="${(m.barcode || '').replace(/"/g, '&quot;')}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
+            </label>
+            <label style="font-size:0.85rem;font-weight:600;">Telemóvel
+              <input id="edit-m-phone" type="text" value="${(m.phone || '').replace(/"/g, '&quot;')}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
+            </label>
+            <label style="font-size:0.85rem;font-weight:600;">Plano
+              <input id="edit-m-plan" type="text" value="${(m.plan || '').replace(/"/g, '&quot;')}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
+            </label>
+            <label style="font-size:0.85rem;font-weight:600;">Validade / Data (AAAA-MM-DD)
+              <input id="edit-m-date" type="text" value="${(m.date || m.joinDate || '').replace(/"/g, '&quot;')}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
+            </label>
+            <label style="font-size:0.85rem;font-weight:600;">Estado
+              <select id="edit-m-estado" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
+                <option value="Ativo" ${(m.estado || 'Ativo') === 'Ativo' ? 'selected' : ''}>Ativo</option>
+                <option value="Expirado" ${m.estado === 'Expirado' ? 'selected' : ''}>Expirado</option>
+                <option value="Suspenso" ${m.estado === 'Suspenso' ? 'selected' : ''}>Suspenso</option>
+              </select>
+            </label>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:10px;">
+            <button type="button" onclick="document.getElementById('${modalId}').style.display='none'" style="padding:8px 14px;background:#e9ecef;color:#212529;border:none;border-radius:6px;cursor:pointer;">Cancelar</button>
+            <button type="button" onclick="saveEditedMember('${m.id}')" style="padding:8px 16px;background:#2b8a3e;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">Guardar Alterações</button>
+          </div>
+        </div>
+      `;
+      modal.style.display = 'flex';
+    }
+
+    async function saveEditedMember(memberId) {
+      if (typeof members === 'undefined' || !Array.isArray(members)) return;
+      const idx = members.findIndex(m => String(m.id) === String(memberId));
+      if (idx < 0) return;
+
+      const nameVal = (document.getElementById('edit-m-name')?.value || '').trim();
+      if (!nameVal) {
+        alert('O nome do membro é obrigatório.');
+        return;
+      }
+
+      const dateVal = (document.getElementById('edit-m-date')?.value || '').trim();
+      members[idx] = {
+        ...members[idx],
+        name: nameVal,
+        barcode: (document.getElementById('edit-m-barcode')?.value || '').trim(),
+        phone: (document.getElementById('edit-m-phone')?.value || '').trim(),
+        plan: (document.getElementById('edit-m-plan')?.value || '').trim(),
+        date: dateVal || members[idx].date,
+        joinDate: dateVal || members[idx].joinDate,
+        estado: document.getElementById('edit-m-estado')?.value || 'Ativo'
+      };
+
+      const modal = document.getElementById('kosmo-edit-member-modal');
+      if (modal) modal.style.display = 'none';
+
+      if (typeof saveAll === 'function') await saveAll();
+      if (typeof renderAll === 'function') renderAll();
+      if (typeof populateSelects === 'function') populateSelects();
+    }
+
+    async function deleteMember(memberId) {
+      if (typeof members === 'undefined' || !Array.isArray(members)) return;
+      const m = encontrarMembroPorId(memberId);
+      const label = m && m.name ? `"${m.name}"` : 'este membro';
+      if (!confirm(`Tem certeza que deseja eliminar ${label}?`)) return;
+
+      members = members.filter(item => String(item.id) !== String(memberId));
+
+      if (typeof saveAll === 'function') await saveAll();
+      if (typeof renderAll === 'function') renderAll();
+      if (typeof populateSelects === 'function') populateSelects();
+    }
+
   </script>
 </body>
 </html>
