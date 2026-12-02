@@ -2294,6 +2294,54 @@ async function saveEditedMember(memberId) {
       if (typeof populateSelects === 'function') populateSelects();
     }
 
-  </script>
+  
+function printCardOnly() {
+  const selectEl = document.getElementById('card-member-select') || document.querySelector('#view-card select, [id*="card"] select');
+  const previewEl = document.getElementById('digital-card-preview') || document.getElementById('card-preview') || document.querySelector('#view-card .card-preview, #view-card [id*="preview"]');
+
+  if (selectEl && !selectEl.value) {
+    alert('Selecione um membro antes de imprimir o cartão.');
+    return;
+  }
+
+  const areaHtml = previewEl && previewEl.innerHTML.trim()
+    ? previewEl.innerHTML
+    : null;
+
+  if (areaHtml) {
+    const win = window.open('', '_blank', 'width=820,height=600');
+    if (win) {
+      win.document.write(`
+        <!DOCTYPE html>
+        <html lang="pt">
+        <head>
+          <meta charset="UTF-8">
+          <title>Cartão Digital - Ginásio KOSMO</title>
+          <style>
+            body { font-family: Arial, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #fff; }
+            @media print { body { margin: 0; } }
+          </style>
+        </head>
+        <body>
+          <div>${areaHtml}</div>
+          <script>
+            window.onload = function() {
+              setTimeout(function() {
+                window.print();
+              }, 250);
+            };
+          <\/script>
+        </body>
+        </html>
+      `);
+      win.document.close();
+      return;
+    }
+  }
+
+  window.print();
+}
+
+</script>
 </body>
 </html>
