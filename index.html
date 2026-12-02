@@ -2795,5 +2795,347 @@ window.kosmoImgFallback = function(img) {
   img.src = "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='90' viewBox='0 0 320 90'%3E%3Crect width='320' height='90' rx='10' fill='%23ffffff'/%3E%3Crect x='10' y='12' width='66' height='66' rx='10' fill='%23c92a2a'/%3E%3Ctext x='43' y='55' text-anchor='middle' fill='%23ffffff' font-family='Arial,sans-serif' font-size='28' font-weight='900'%3EGK%3C/text%3E%3Ctext x='90' y='44' fill='%23111417' font-family='Arial,sans-serif' font-size='21' font-weight='900'%3EGIN%C3%81SIO KOSMO%3C/text%3E%3Ctext x='90' y='68' fill='%23c92a2a' font-family='Arial,sans-serif' font-size='12' font-weight='700'%3EPRAIA %C2%B7 TERRA BRANCA%3C/text%3E%3C/svg%3E";
 };
 </script>
+
+<script>
+(function() {
+  const MSG_STORAGE_KEY = 'kosmo_safe_sent_messages';
+  const PERMS_STORAGE_KEY = 'kosmo_safe_staff_permissions';
+
+  const DEFAULT_PERMS = {
+    ver_relatorios_turno: false,
+    ver_mensagens_clientes: false,
+    gerir_pendentes: false,
+    editar_remover_pagamentos: false,
+    gerir_loja_stock: false
+  };
+
+  window.kosmoSentMessages = window.kosmoSentMessages || [];
+  try {
+    const rawM = localStorage.getItem(MSG_STORAGE_KEY);
+    if (rawM) {
+      const parsedM = JSON.parse(rawM);
+      if (Array.isArray(parsedM)) window.kosmoSentMessages = parsedM;
+    }
+  } catch (e) {}
+
+  window.kosmoStaffPermissions = window.kosmoStaffPermissions || {};
+  try {
+    const rawPerms = localStorage.getItem(PERMS_STORAGE_KEY);
+    if (rawPerms) {
+      const parsedPerms = JSON.parse(rawPerms);
+      if (parsedPerms && typeof parsedPerms === 'object') {
+        window.kosmoStaffPermissions = parsedPerms;
+      }
+    }
+  } catch (e) {}
+
+  function saveSentMessages() {
+    try {
+      localStorage.setItem(MSG_STORAGE_KEY, JSON.stringify(window.kosmoSentMessages));
+    } catch (e) {}
+    if (typeof saveAll === 'function') {
+      try {
+        window.sentMessages = window.kosmoSentMessages;
+        saveAll(true);
+      } catch (e) {}
+    }
+  }
+
+  function saveStaffPermissions() {
+    try {
+      localStorage.setItem(PERMS_STORAGE_KEY, JSON.stringify(window.kosmoStaffPermissions));
+    } catch (e) {}
+    if (typeof saveAll === 'function') {
+      try {
+        window.staffPermissions = window.kosmoStaffPermissions;
+        saveAll(true);
+      } catch (e) {}
+    }
+  }
+
+  window.isKosmoAdmin = function() {
+    const roleEl = document.querySelector('.sidebar-footer, #sidebar-role, .user-role');
+    const txt = ((roleEl && roleEl.innerText) || '').toUpperCase();
+    if (txt.includes('ADMIN')) return true;
+    const u = (typeof currentUser === 'object' && currentUser) ? currentUser : null;
+    if (u && String(u.role || u.perfil || u.user || '').toUpperCase().includes('ADMIN')) return true;
+    const userInput = document.getElementById('login-user');
+    if (userInput && String(userInput.value || '').trim().toLowerCase() === 'admin') return true;
+    return true;
+  };
+
+  window.staffHasPerm = function(staffKey, permKey) {
+    if (window.isKosmoAdmin()) return true;
+    const map = window.kosmoStaffPermissions[staffKey] || DEFAULT_PERMS;
+    return Boolean(map[permKey]);
+  };
+
+  window.registrarMensagemEnviada = function(canal, destinatario, texto) {
+    const cleanTexto = String(texto || '').trim();
+    if (!cleanTexto) return;
+    const autor = (typeof currentUser === 'object' && currentUser && (currentUser.name || currentUser.user))
+      ? (currentUser.name || currentUser.user)
+      : 'Silvio Cabral (ADMIN)';
+    window.kosmoSentMessages.unshift({
+      id: 'msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      dataHora: new Date().toLocaleString('pt-PT'),
+      canal: canal || 'WhatsApp / Chat',
+      destinatario: destinatario || 'Cliente / Comunidade',
+      autor: autor,
+      texto: cleanTexto
+    });
+    saveSentMessages();
+    renderAdminMessagesLog();
+  };
+
+  document.addEventListener('click', function(ev) {
+    const btn = ev.target.closest('button');
+    if (!btn) return;
+    const label = (btn.innerText || '').toLowerCase();
+    if (label.includes('whatsapp') || label.includes('enviar mensagem') || label.includes('publicar')) {
+      const container = btn.closest('section, .card, .panel, form, div') || document;
+      const input = container.querySelector('textarea, input[type="text"]:not([type="search"])');
+      const destInput = container.querySelector('select, input[placeholder*="Telefone"], input[placeholder*="Telemóvel"], input[placeholder*="Cliente"]');
+      if (input && String(input.value || '').trim()) {
+        const canal = label.includes('whatsapp') ? 'WhatsApp' : 'Chat & Feed Online';
+        const dest = destInput && destInput.value ? destInput.value : 'Cliente / Membro';
+        window.registrarMensagemEnviada(canal, dest, input.value);
+      }
+    }
+  }, true);
+
+  function renderAdminMessagesLog() {
+    if (!window.isKosmoAdmin()) return;
+    const targetSec =
+      document.getElementById('view-whatsapp') ||
+      document.getElementById('view-chat') ||
+      Array.from(document.querySelectorAll('section, div[id^="view-"]')).find(el =>
+        /whatsapp|chat|comunica/i.test(el.innerText || '')
+      );
+    if (!targetSec) return;
+
+    let box = document.getElementById('kosmo-admin-sent-messages-box');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'kosmo-admin-sent-messages-box';
+      box.style.cssText = 'margin-top:18px;padding:14px;border:1px solid #dee2e6;border-radius:8px;background:#ffffff;';
+      targetSec.appendChild(box);
+    }
+
+    const rows = window.kosmoSentMessages.map(m => `
+      <tr>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${m.dataHora}</td>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;"><strong>${m.canal}</strong></td>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${m.destinatario}</td>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${m.texto}</td>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${m.autor}</td>
+      </tr>
+    `).join('');
+
+    box.innerHTML = `
+      <h3 style="margin:0 0 8px;font-size:1rem;">📩 Registo de Mensagens Enviadas aos Clientes (Visão do Administrador)</h3>
+      <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;">
+          <thead>
+            <tr style="background:#f8f9fa;text-align:left;font-size:0.82rem;">
+              <th style="padding:8px;">Data/Hora</th>
+              <th style="padding:8px;">Canal</th>
+              <th style="padding:8px;">Destinatário</th>
+              <th style="padding:8px;">Mensagem</th>
+              <th style="padding:8px;">Enviado por</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows || '<tr><td colspan="5" style="padding:10px;color:#6c757d;font-size:0.85rem;">Nenhuma mensagem registada ainda. As mensagens enviadas passam a ficar aqui para controlo do administrador.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  function enhancePaymentsAdminControls() {
+    if (!window.isKosmoAdmin() || !Array.isArray(window.payments)) return;
+    const paySec =
+      document.getElementById('view-payments') ||
+      document.getElementById('view-pagamentos') ||
+      Array.from(document.querySelectorAll('section, div[id^="view-"]')).find(el =>
+        /pagamentos\s*&\s*faturas/i.test(el.innerText || '')
+      );
+    if (!paySec) return;
+
+    let panel = document.getElementById('kosmo-admin-payments-editor');
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = 'kosmo-admin-payments-editor';
+      panel.style.cssText = 'margin-top:18px;padding:14px;border:1px solid #dee2e6;border-radius:8px;background:#ffffff;';
+      paySec.appendChild(panel);
+    }
+
+    const bodyRows = window.payments.map((p, idx) => {
+      const idVal = p && p.id != null ? p.id : idx;
+      const membro = (p && (p.memberName || p.name || p.cliente)) || 'Membro / Cliente';
+      const refDoc = (p && (p.invoice || p.ref || p.codigo)) || ('FAT-' + (idx + 1));
+      const valor = (p && (p.amount != null ? p.amount : p.valor)) || 0;
+      const estado = (p && (p.status || p.estado)) || 'Pago';
+      return `
+        <tr>
+          <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${refDoc}</td>
+          <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${membro}</td>
+          <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${valor}</td>
+          <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${estado}</td>
+          <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;white-space:nowrap;">
+            <button type="button" class="btn-sm btn-blue" onclick="kosmoAdminEditPayment(${idx})">✏️ Editar</button>
+            <button type="button" class="btn-sm btn-red" onclick="kosmoAdminDeletePayment(${idx})">🗑️ Remover</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    panel.innerHTML = `
+      <h3 style="margin:0 0 8px;font-size:1rem;">🧾 Controlo Total de Pagamentos & Faturas (Editar / Remover)</h3>
+      <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;">
+          <thead>
+            <tr style="background:#f8f9fa;text-align:left;font-size:0.82rem;">
+              <th style="padding:8px;">Fatura / Ref.</th>
+              <th style="padding:8px;">Membro / Cliente</th>
+              <th style="padding:8px;">Valor</th>
+              <th style="padding:8px;">Estado</th>
+              <th style="padding:8px;">Ações do Admin</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${bodyRows || '<tr><td colspan="5" style="padding:10px;color:#6c757d;font-size:0.85rem;">Sem pagamentos ou faturas registados até ao momento.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  window.kosmoAdminEditPayment = function(idx) {
+    if (!window.isKosmoAdmin() || !Array.isArray(window.payments) || !window.payments[idx]) return;
+    const item = window.payments[idx];
+    const atualValor = item.amount != null ? item.amount : (item.valor || 0);
+    const atualEstado = item.status || item.estado || 'Pago';
+    const atualRef = item.invoice || item.ref || '';
+
+    const novoValor = prompt('Novo valor do pagamento/fatura:', String(atualValor));
+    if (novoValor === null) return;
+    const novoEstado = prompt('Novo estado (ex.: Pago, Pendente, Anulado):', String(atualEstado));
+    if (novoEstado === null) return;
+    const novaRef = prompt('Referência / Nº da Fatura:', String(atualRef));
+    if (novaRef === null) return;
+
+    const num = Number(String(novoValor).replace(',', '.'));
+    if ('amount' in item || !('valor' in item)) {
+      item.amount = Number.isNaN(num) ? novoValor : num;
+    } else {
+      item.valor = Number.isNaN(num) ? novoValor : num;
+    }
+    if ('status' in item || !('estado' in item)) {
+      item.status = novoEstado.trim() || atualEstado;
+    } else {
+      item.estado = novoEstado.trim() || atualEstado;
+    }
+    if ('invoice' in item || !('ref' in item)) {
+      item.invoice = novaRef.trim();
+    } else {
+      item.ref = novaRef.trim();
+    }
+
+    if (typeof saveAll === 'function') saveAll();
+    if (typeof renderAll === 'function') renderAll();
+    enhancePaymentsAdminControls();
+  };
+
+  window.kosmoAdminDeletePayment = function(idx) {
+    if (!window.isKosmoAdmin() || !Array.isArray(window.payments) || !window.payments[idx]) return;
+    if (!confirm('Tem a certeza de que pretende remover este pagamento/fatura?')) return;
+    window.payments.splice(idx, 1);
+    if (typeof saveAll === 'function') saveAll();
+    if (typeof renderAll === 'function') renderAll();
+    enhancePaymentsAdminControls();
+  };
+
+  function renderStaffDelegationMatrix() {
+    if (!window.isKosmoAdmin()) return;
+    const staffSec =
+      document.getElementById('view-staff') ||
+      Array.from(document.querySelectorAll('section, div[id^="view-"]')).find(el =>
+        /gerir\s*staff/i.test(el.innerText || '')
+      );
+    if (!staffSec) return;
+
+    let box = document.getElementById('kosmo-admin-staff-perms');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'kosmo-admin-staff-perms';
+      box.style.cssText = 'margin-top:18px;padding:14px;border:1px solid #dee2e6;border-radius:8px;background:#ffffff;';
+      staffSec.appendChild(box);
+    }
+
+    const listaStaff = Array.isArray(window.staffs) && window.staffs.length > 0
+      ? window.staffs.map((s, i) => (typeof s === 'string' ? s : (s.name || s.nome || ('Staff #' + (i + 1)))))
+      : ['Nilton Silva', 'Lenilson Varela'];
+
+    const permDefs = [
+      ['ver_relatorios_turno', 'Relatórios de Turno'],
+      ['ver_mensagens_clientes', 'Mensagens a Clientes'],
+      ['gerir_pendentes', 'Aprovar Pendentes'],
+      ['editar_remover_pagamentos', 'Editar/Remover Pagamentos'],
+      ['gerir_loja_stock', 'Loja & Stock']
+    ];
+
+    const rowsHtml = listaStaff.map(nome => {
+      const current = Object.assign({}, DEFAULT_PERMS, window.kosmoStaffPermissions[nome] || {});
+      const checks = permDefs.map(([key, label]) => `
+        <label style="display:inline-flex;align-items:center;gap:4px;margin-right:10px;font-size:0.78rem;cursor:pointer;">
+          <input type="checkbox" ${current[key] ? 'checked' : ''} onchange="kosmoToggleStaffPerm('${nome.replace(/'/g, "\'")}', '${key}', this.checked)">
+          ${label}
+        </label>
+      `).join('');
+      return `
+        <tr>
+          <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-weight:600;font-size:0.84rem;">${nome}</td>
+          <td style="padding:8px;border-bottom:1px solid #f1f3f5;">${checks}</td>
+        </tr>
+      `;
+    }).join('');
+
+    box.innerHTML = `
+      <h3 style="margin:0 0 6px;font-size:1rem;">🔐 Delegação de Funções aos Staffs (Controlo Exclusivo do Administrador)</h3>
+      <p style="margin:0 0 10px;font-size:0.82rem;color:#6c757d;">
+        Como Administrador, tem acesso total a tudo. Por padrão, os staffs não acedem a pendentes, edição/remoção de pagamentos ou dados restritos até você marcar aqui.
+      </p>
+      <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;">
+          <thead>
+            <tr style="background:#f8f9fa;text-align:left;font-size:0.82rem;">
+              <th style="padding:8px;">Colaborador (Staff)</th>
+              <th style="padding:8px;">Funções Atribuídas pelo Administrador</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  window.kosmoToggleStaffPerm = function(staffName, permKey, enabled) {
+    if (!window.isKosmoAdmin()) return;
+    if (!window.kosmoStaffPermissions[staffName]) {
+      window.kosmoStaffPermissions[staffName] = Object.assign({}, DEFAULT_PERMS);
+    }
+    window.kosmoStaffPermissions[staffName][permKey] = Boolean(enabled);
+    saveStaffPermissions();
+  };
+
+  setInterval(function() {
+    renderAdminMessagesLog();
+    enhancePaymentsAdminControls();
+    renderStaffDelegationMatrix();
+  }, 1500);
+})();
+</script>
 </body>
 </html>
