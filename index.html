@@ -679,7 +679,7 @@
       <!-- 3. INSCRIÇÕES PENDENTES -->
       <section id="view-pendentes" class="view-section">
         <div class="card" style="border-left: 4px solid var(--warning);">
-          <h2>Inscrições Online Aguardando Sua Aprovação</h2>
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;"><h2 style="margin:0;">Inscrições Online Aguardando Sua Aprovação</h2><button type="button" class="btn-sm btn-blue" onclick="atualizarPendentesManual()">🔄 Atualizar Pendentes</button></div>
           <p style="color:#666; font-size:0.9rem; margin-bottom:15px;">
             Estas pessoas preencheram a auto-inscrição e o contrato online pelo telemóvel. Verifique os dados, comprovativo de estudante e decida sobre a aprovação.
           </p>
@@ -1069,6 +1069,27 @@
             updateCloudBadge(false);
             return;
           }
+          const { data: stateRow } = await supabaseClient
+            .from('kosmo_data')
+            .select('payload')
+            .eq('id', 'main_state')
+            .maybeSingle();
+
+          if (stateRow && stateRow.payload && typeof stateRow.payload === 'object') {
+            const p = stateRow.payload;
+            if (Array.isArray(p.pendingRegistrations) && p.pendingRegistrations.length > 0) {
+              pendingRegistrations = mesclarPorIdOuCodigo(pendingRegistrations, p.pendingRegistrations, true);
+            }
+            if (Array.isArray(p.plans) && p.plans.length > 0) {
+              plans = mesclarPorIdOuCodigo(plans, p.plans, true);
+              window.plans = plans;
+            }
+            if (Array.isArray(p.products) && p.products.length > 0) {
+              products = mesclarPorIdOuCodigo(products, p.products, true);
+              window.products = products;
+            }
+          }
+
           if (data && data.length > 0) {
             members = data.map(m => ({
               id: m.id,
@@ -2699,5 +2720,24 @@
       }, true);
     })();
   </script>
+
+<script>
+window.atualizarPendentesManual = async function() {
+  try {
+    const rawP = localStorage.getItem('kosmo_safe_pendings');
+    if (rawP) {
+      const parsedP = JSON.parse(rawP);
+      if (Array.isArray(parsedP)) {
+        pendingRegistrations = mesclarPorIdOuCodigo(pendingRegistrations, parsedP, true);
+      }
+    }
+  } catch (e) {}
+  if (typeof loadCloudData === 'function') {
+    try { await loadCloudData(); } catch (e) {}
+  }
+  if (typeof renderPendingBadge === 'function') renderPendingBadge();
+  if (typeof renderPendings === 'function') renderPendings();
+};
+</script>
 </body>
 </html>
