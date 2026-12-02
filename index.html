@@ -3137,5 +3137,403 @@ window.kosmoImgFallback = function(img) {
   }, 1500);
 })();
 </script>
+
+<script>
+(function() {
+  const ARCHIVE_ACTIVE_FOLDER_KEY = 'kosmo_admin_archive_folder';
+
+  function isAdminUser() {
+    const roleEl = document.querySelector('.sidebar-footer, #sidebar-role, .user-role');
+    const txt = ((roleEl && roleEl.innerText) || '').toUpperCase();
+    if (txt.includes('ADMIN')) return true;
+    const u = (typeof currentUser === 'object' && currentUser) ? currentUser : null;
+    if (u && String(u.role || u.perfil || u.user || '').toUpperCase().includes('ADMIN')) return true;
+    return true;
+  }
+
+  function getExpensesArr() {
+    if (Array.isArray(window.expenses)) return window.expenses;
+    if (Array.isArray(window.despesas)) return window.despesas;
+    try {
+      const raw = localStorage.getItem('kosmo_safe_expenses');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          window.expenses = parsed;
+          return window.expenses;
+        }
+      }
+    } catch (e) {}
+    return [];
+  }
+
+  function getSalariesArr() {
+    if (Array.isArray(window.salaries)) return window.salaries;
+    if (Array.isArray(window.salarios)) return window.salarios;
+    try {
+      const raw = localStorage.getItem('kosmo_safe_salaries');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          window.salaries = parsed;
+          return window.salaries;
+        }
+      }
+    } catch (e) {}
+    return [];
+  }
+
+  function getPaymentsArr() {
+    if (Array.isArray(window.payments)) return window.payments;
+    if (Array.isArray(window.pagamentos)) return window.pagamentos;
+    return [];
+  }
+
+  function getTurnReportsArr() {
+    if (Array.isArray(window.turnReports)) return window.turnReports;
+    if (Array.isArray(window.shiftReports)) return window.shiftReports;
+    if (Array.isArray(window.relatoriosTurno)) return window.relatoriosTurno;
+    return [];
+  }
+
+  function getPendingsArr() {
+    if (Array.isArray(window.pendingRegistrations)) return window.pendingRegistrations;
+    try {
+      const raw = localStorage.getItem('kosmo_safe_pendings');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  }
+
+  function getMessagesArr() {
+    return Array.isArray(window.kosmoSentMessages) ? window.kosmoSentMessages : [];
+  }
+
+  function persistAllState() {
+    try {
+      const exp = getExpensesArr();
+      const sal = getSalariesArr();
+      const pend = getPendingsArr();
+      localStorage.setItem('kosmo_safe_expenses', JSON.stringify(exp));
+      localStorage.setItem('kosmo_safe_salaries', JSON.stringify(sal));
+      localStorage.setItem('kosmo_safe_pendings', JSON.stringify(pend));
+    } catch (e) {}
+    if (typeof saveAll === 'function') {
+      try { saveAll(); } catch (e) {}
+    }
+    if (typeof renderAll === 'function') {
+      try { renderAll(); } catch (e) {}
+    }
+  }
+
+  function buildFolderRecords(folderKey) {
+    if (folderKey === 'despesas') {
+      return getExpensesArr().map((item, idx) => ({
+        idx,
+        data: item.date || item.data || '',
+        titulo: item.desc || item.description || item.descricao || 'Despesa',
+        subtitulo: item.category || item.categoria || 'Geral',
+        valor: item.amount != null ? item.amount : (item.valor != null ? item.valor : 0),
+        raw: item
+      }));
+    }
+    if (folderKey === 'salarios') {
+      return getSalariesArr().map((item, idx) => ({
+        idx,
+        data: item.date || item.data || '',
+        titulo: item.staff || item.collaborator || item.colaborador || item.name || 'Colaborador',
+        subtitulo: item.month || item.mes || '',
+        valor: item.amount != null ? item.amount : (item.valor != null ? item.valor : 0),
+        raw: item
+      }));
+    }
+    if (folderKey === 'pagamentos') {
+      return getPaymentsArr().map((item, idx) => ({
+        idx,
+        data: item.date || item.data || '',
+        titulo: item.memberName || item.name || item.cliente || 'Membro',
+        subtitulo: item.invoice || item.plan || item.status || 'Fatura',
+        valor: item.amount != null ? item.amount : (item.valor != null ? item.valor : 0),
+        raw: item
+      }));
+    }
+    if (folderKey === 'turnos') {
+      return getTurnReportsArr().map((item, idx) => ({
+        idx,
+        data: item.date || item.data || '',
+        titulo: (item.outStaff || item.saida || 'Turno') + ' -> ' + (item.inStaff || item.entrada || 'Render'),
+        subtitulo: item.hygiene || item.observacoes || item.status || '',
+        valor: item.sales != null ? item.sales : (item.vendas || '-'),
+        raw: item
+      }));
+    }
+    if (folderKey === 'mensagens') {
+      return getMessagesArr().map((item, idx) => ({
+        idx,
+        data: item.dataHora || item.date || '',
+        titulo: item.destinatario || 'Cliente',
+        subtitulo: (item.canal || 'Mensagem') + ' · ' + (item.texto || ''),
+        valor: item.autor || 'ADMIN',
+        raw: item
+      }));
+    }
+    if (folderKey === 'pendentes') {
+      return getPendingsArr().map((item, idx) => ({
+        idx,
+        data: item.date || item.dataPedido || '',
+        titulo: item.name || item.nome || 'Candidato',
+        subtitulo: (item.phone || item.telemovel || '') + ' · ' + (item.plan || item.plano || ''),
+        valor: item.total != null ? item.total : (item.valor || '-'),
+        raw: item
+      }));
+    }
+    return [];
+  }
+
+  window.kosmoPrintRecord = function(folderKey, idx) {
+    if (!isAdminUser()) return;
+    const rows = buildFolderRecords(folderKey);
+    const rec = rows[idx];
+    if (!rec) return;
+    const win = window.open('', '_blank', 'width=720,height=560');
+    if (!win) return;
+    win.document.write(`
+      <html><head><title>Registo KOSMO - ${folderKey.toUpperCase()}</title>
+      <style>
+        body { font-family: Arial, sans-serif; padding: 24px; color: #111417; }
+        .hdr { border-bottom: 2px solid #c92a2a; padding-bottom: 10px; margin-bottom: 18px; }
+        .row { margin: 8px 0; font-size: 14px; }
+        pre { background: #f8f9fa; padding: 12px; border-radius: 6px; font-size: 12px; overflow: auto; }
+      </style></head><body>
+        <div class="hdr">
+          <h2 style="margin:0;">GINÁSIO KOSMO — Ficha de Registo (${folderKey.toUpperCase()})</h2>
+          <small>Praia, Terra Branca, 7600 · NIF: 283023805</small>
+        </div>
+        <div class="row"><strong>Data:</strong> ${rec.data || '-'}</div>
+        <div class="row"><strong>Descrição / Nome:</strong> ${rec.titulo || '-'}</div>
+        <div class="row"><strong>Detalhe / Categoria:</strong> ${rec.subtitulo || '-'}</div>
+        <div class="row"><strong>Valor / Referência:</strong> ${rec.valor}</div>
+        <pre>${JSON.stringify(rec.raw, null, 2)}</pre>
+        <script>window.print();<\/script>
+      </body></html>
+    `);
+    win.document.close();
+  };
+
+  window.kosmoPrintFolder = function(folderKey) {
+    if (!isAdminUser()) return;
+    const rows = buildFolderRecords(folderKey);
+    const win = window.open('', '_blank', 'width=900,height=650');
+    if (!win) return;
+    const trs = rows.map(r => `
+      <tr>
+        <td style="padding:6px;border:1px solid #dee2e6;">${r.data || '-'}</td>
+        <td style="padding:6px;border:1px solid #dee2e6;">${r.titulo || '-'}</td>
+        <td style="padding:6px;border:1px solid #dee2e6;">${r.subtitulo || '-'}</td>
+        <td style="padding:6px;border:1px solid #dee2e6;">${r.valor}</td>
+      </tr>
+    `).join('');
+    win.document.write(`
+      <html><head><title>Pasta ${folderKey.toUpperCase()} — Ginásio KOSMO</title>
+      <style>body{font-family:Arial,sans-serif;padding:24px;} table{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px;}</style>
+      </head><body>
+        <h2 style="margin:0;">GINÁSIO KOSMO — Pasta: ${folderKey.toUpperCase()}</h2>
+        <small>Praia, Terra Branca, 7600 · NIF: 283023805 · Emitido em ${new Date().toLocaleString('pt-PT')}</small>
+        <table>
+          <thead><tr style="background:#f8f9fa;"><th>Data</th><th>Identificação</th><th>Detalhe</th><th>Valor</th></tr></thead>
+          <tbody>${trs || '<tr><td colspan="4" style="padding:10px;">Sem registos nesta pasta.</td></tr>'}</tbody>
+        </table>
+        <script>window.print();<\/script>
+      </body></html>
+    `);
+    win.document.close();
+  };
+
+  window.kosmoEditFolderRecord = function(folderKey, idx) {
+    if (!isAdminUser()) return;
+    const rows = buildFolderRecords(folderKey);
+    const rec = rows[idx];
+    if (!rec || !rec.raw) return;
+
+    const novaData = prompt('Data:', String(rec.data || ''));
+    if (novaData === null) return;
+    const novoTitulo = prompt('Descrição / Nome:', String(rec.titulo || ''));
+    if (novoTitulo === null) return;
+    const novoDetalhe = prompt('Categoria / Mês / Detalhe:', String(rec.subtitulo || ''));
+    if (novoDetalhe === null) return;
+    const novoValor = prompt('Valor:', String(rec.valor ?? ''));
+    if (novoValor === null) return;
+
+    const obj = rec.raw;
+    if ('date' in obj) obj.date = novaData.trim();
+    else if ('data' in obj) obj.data = novaData.trim();
+    else obj.date = novaData.trim();
+
+    if (folderKey === 'despesas') {
+      if ('desc' in obj) obj.desc = novoTitulo.trim();
+      else if ('description' in obj) obj.description = novoTitulo.trim();
+      else obj.desc = novoTitulo.trim();
+      if ('category' in obj) obj.category = novoDetalhe.trim();
+      else obj.category = novoDetalhe.trim();
+      const num = Number(String(novoValor).replace(',', '.'));
+      obj.amount = Number.isNaN(num) ? novoValor : num;
+    } else if (folderKey === 'salarios') {
+      if ('staff' in obj) obj.staff = novoTitulo.trim();
+      else if ('collaborator' in obj) obj.collaborator = novoTitulo.trim();
+      else obj.staff = novoTitulo.trim();
+      if ('month' in obj) obj.month = novoDetalhe.trim();
+      else obj.month = novoDetalhe.trim();
+      const num = Number(String(novoValor).replace(',', '.'));
+      obj.amount = Number.isNaN(num) ? novoValor : num;
+    } else if (folderKey === 'pagamentos') {
+      if ('memberName' in obj) obj.memberName = novoTitulo.trim();
+      else obj.memberName = novoTitulo.trim();
+      if ('invoice' in obj) obj.invoice = novoDetalhe.trim();
+      const num = Number(String(novoValor).replace(',', '.'));
+      obj.amount = Number.isNaN(num) ? novoValor : num;
+    } else if (folderKey === 'mensagens') {
+      obj.destinatario = novoTitulo.trim();
+      obj.texto = novoDetalhe.trim();
+      obj.autor = novoValor.trim();
+    }
+
+    persistAllState();
+    renderCentralArquivos();
+  };
+
+  window.kosmoDeleteFolderRecord = function(folderKey, idx) {
+    if (!isAdminUser()) return;
+    if (!confirm('Deseja excluir permanentemente este registo?')) return;
+
+    if (folderKey === 'despesas') {
+      const arr = getExpensesArr();
+      if (arr[idx]) arr.splice(idx, 1);
+    } else if (folderKey === 'salarios') {
+      const arr = getSalariesArr();
+      if (arr[idx]) arr.splice(idx, 1);
+    } else if (folderKey === 'pagamentos') {
+      const arr = getPaymentsArr();
+      if (arr[idx]) arr.splice(idx, 1);
+    } else if (folderKey === 'turnos') {
+      const arr = getTurnReportsArr();
+      if (arr[idx]) arr.splice(idx, 1);
+    } else if (folderKey === 'mensagens') {
+      const arr = getMessagesArr();
+      if (arr[idx]) arr.splice(idx, 1);
+      try { localStorage.setItem('kosmo_safe_sent_messages', JSON.stringify(arr)); } catch (e) {}
+    } else if (folderKey === 'pendentes') {
+      const arr = getPendingsArr();
+      if (arr[idx]) arr.splice(idx, 1);
+    }
+
+    persistAllState();
+    renderCentralArquivos();
+  };
+
+  window.kosmoSelectArchiveFolder = function(folderKey) {
+    try { localStorage.setItem(ARCHIVE_ACTIVE_FOLDER_KEY, folderKey); } catch (e) {}
+    renderCentralArquivos();
+  };
+
+  function renderCentralArquivos() {
+    if (!isAdminUser()) return;
+
+    const folders = [
+      { key: 'despesas', label: '📁 Despesas & Contas', count: getExpensesArr().length },
+      { key: 'salarios', label: '📁 Folha de Salários', count: getSalariesArr().length },
+      { key: 'pagamentos', label: '📁 Pagamentos & Faturas', count: getPaymentsArr().length },
+      { key: 'turnos', label: '📁 Relatórios de Turno', count: getTurnReportsArr().length },
+      { key: 'mensagens', label: '📁 Mensagens Enviadas', count: getMessagesArr().length },
+      { key: 'pendentes', label: '📁 Inscrições Pendentes', count: getPendingsArr().length }
+    ];
+
+    let activeFolder = 'despesas';
+    try {
+      const saved = localStorage.getItem(ARCHIVE_ACTIVE_FOLDER_KEY);
+      if (saved && folders.some(f => f.key === saved)) activeFolder = saved;
+    } catch (e) {}
+
+    const anchorSec =
+      document.getElementById('view-expenses') ||
+      document.getElementById('view-despesas') ||
+      Array.from(document.querySelectorAll('section, div[id^="view-"]')).find(el =>
+        /registo\s+de\s+despesas/i.test(el.innerText || '')
+      );
+    if (!anchorSec) return;
+
+    let panel = document.getElementById('kosmo-central-arquivos-panel');
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = 'kosmo-central-arquivos-panel';
+      panel.style.cssText = 'margin-top:22px;padding:16px;border:1px solid #ced4da;border-radius:10px;background:#ffffff;';
+      anchorSec.appendChild(panel);
+    }
+
+    const tabsHtml = folders.map(f => {
+      const isSel = f.key === activeFolder;
+      return `
+        <button type="button"
+          onclick="kosmoSelectArchiveFolder('${f.key}')"
+          style="padding:7px 12px;border-radius:6px;border:1px solid ${isSel ? '#c92a2a' : '#ced4da'};background:${isSel ? '#c92a2a' : '#f8f9fa'};color:${isSel ? '#ffffff' : '#212529'};font-size:0.8rem;font-weight:600;cursor:pointer;">
+          ${f.label} (${f.count})
+        </button>
+      `;
+    }).join('');
+
+    const rows = buildFolderRecords(activeFolder);
+    const bodyHtml = rows.map(r => `
+      <tr>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${r.data || '-'}</td>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;"><strong>${r.titulo || '-'}</strong></td>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${r.subtitulo || '-'}</td>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${r.valor}</td>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;white-space:nowrap;">
+          <button type="button" class="btn-sm btn-blue" onclick="kosmoEditFolderRecord('${activeFolder}', ${r.idx})">✏️ Editar</button>
+          <button type="button" class="btn-sm btn-red" onclick="kosmoDeleteFolderRecord('${activeFolder}', ${r.idx})">🗑️ Excluir</button>
+          <button type="button" class="btn-sm" style="background:#343a40;color:#fff;" onclick="kosmoPrintRecord('${activeFolder}', ${r.idx})">🖨️ Imprimir</button>
+        </td>
+      </tr>
+    `).join('');
+
+    panel.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+        <div>
+          <h3 style="margin:0;font-size:1.05rem;">🗂️ Central de Arquivos do Administrador (Controlo Total por Pasta)</h3>
+          <p style="margin:4px 0 0;font-size:0.8rem;color:#6c757d;">
+            Cada pasta reúne os registos do sistema para editar, excluir ou imprimir em exclusivo pelo Administrador.
+          </p>
+        </div>
+        <button type="button" class="btn-sm" style="background:#212529;color:#fff;" onclick="kosmoPrintFolder('${activeFolder}')">
+          🖨️ Imprimir Pasta Atual
+        </button>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+        ${tabsHtml}
+      </div>
+      <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;">
+          <thead>
+            <tr style="background:#f8f9fa;text-align:left;font-size:0.82rem;">
+              <th style="padding:8px;">Data</th>
+              <th style="padding:8px;">Identificação / Descrição</th>
+              <th style="padding:8px;">Categoria / Detalhe</th>
+              <th style="padding:8px;">Valor / Ref.</th>
+              <th style="padding:8px;">Ações (ADMIN)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${bodyHtml || '<tr><td colspan="5" style="padding:12px;color:#6c757d;font-size:0.84rem;">Sem registos nesta pasta no momento.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  setInterval(renderCentralArquivos, 1500);
+})();
+</script>
 </body>
 </html>
