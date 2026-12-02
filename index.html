@@ -2722,7 +2722,7 @@
   </script>
 
 <script>
-window.atualizarPendentesManual = async function() {
+window.atualizarPendentesManual = function() {
   try {
     const rawP = localStorage.getItem('kosmo_safe_pendings');
     if (rawP) {
@@ -2732,9 +2732,6 @@ window.atualizarPendentesManual = async function() {
       }
     }
   } catch (e) {}
-  if (typeof loadCloudData === 'function') {
-    try { await loadCloudData(); } catch (e) {}
-  }
   if (typeof renderPendingBadge === 'function') renderPendingBadge();
   if (typeof renderPendings === 'function') renderPendings();
 };
