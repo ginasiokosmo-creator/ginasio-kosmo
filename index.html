@@ -2350,21 +2350,51 @@ async function persistirERenderizarKosmo() {
 }
 
 async function addPlan() {
-  if (typeof plans === 'undefined' || !Array.isArray(plans)) window.plans = window.plans || [];
-  const name = lerValorVisivel(['plan-name', 'nome-plano', 'new-plan-name'], 'input[type="text"]');
-  const priceRaw = lerValorVisivel(['plan-price', 'preco-plano', 'new-plan-price'], 'input[type="number"]');
-  const daysRaw = lerValorVisivel(['plan-days', 'duracao-plano', 'new-plan-days'], 'input[type="number"]');
-  const price = Number(String(priceRaw).replace(/[^0-9.-]+/g, '') || 0);
-  const days = Number(String(daysRaw).replace(/[^0-9.-]+/g, '') || 30);
+  if (typeof plans === 'undefined' || !Array.isArray(plans)) {
+    window.plans = window.plans || [];
+  }
+
+  const priceEl = document.getElementById('pl-price');
+  const daysEl = document.getElementById('pl-days');
+  let nameEl = document.getElementById('pl-name');
+
+  if (!nameEl && priceEl) {
+    const container = priceEl.closest('.card') || priceEl.closest('section') || document;
+    const textInputs = Array.from(container.querySelectorAll('input[type="text"], input:not([type])'));
+    nameEl = textInputs.find(inp => inp.offsetParent !== null) || textInputs[0] || null;
+  }
+
+  const name = (nameEl && typeof nameEl.value === 'string' ? nameEl.value : '').trim();
+  const rawPrice = priceEl && typeof priceEl.value === 'string' ? priceEl.value : '';
+  const rawDays = daysEl && typeof daysEl.value === 'string' ? daysEl.value : '';
+
+  const price = Number(String(rawPrice).replace(/[^0-9.-]+/g, '') || 0);
+  const days = Number(String(rawDays).replace(/[^0-9.-]+/g, '') || 30);
 
   if (!name) {
     alert('Indique o nome do plano.');
+    if (nameEl) nameEl.focus();
     return;
   }
 
-  plans.push({ id: Date.now() + Math.floor(Math.random() * 1000), name, price, days });
-  limparCamposVisiveis(['plan-name', 'plan-price', 'plan-days'], 'input[type="text"], input[type="number"]');
-  await persistirERenderizarKosmo();
+  plans.push({
+    id: Date.now() + Math.floor(Math.random() * 1000),
+    name,
+    price,
+    days
+  });
+
+  if (nameEl) nameEl.value = '';
+  if (priceEl) priceEl.value = '';
+  if (daysEl) daysEl.value = '30';
+
+  if (typeof persistirERenderizarKosmo === 'function') {
+    await persistirERenderizarKosmo();
+  } else {
+    if (typeof saveAll === 'function') await saveAll();
+    if (typeof renderAll === 'function') renderAll();
+    if (typeof populateSelects === 'function') populateSelects();
+  }
 }
 
 async function recordPayment() {
