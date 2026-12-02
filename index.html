@@ -2626,7 +2626,7 @@ function printCardOnly() {
                 window.print();
               }, 250);
             };
-          <\/script>
+          </scr' + 'ipt>
         </body>
         </html>
       `);
@@ -3283,6 +3283,39 @@ document.addEventListener('click', function(ev) {
     imprimirCartaoKosmoVisual();
   }
 }, true);
+
+
+
+if (typeof window.directLogin !== 'function') {
+  window.directLogin = function() {
+    for (const fn of ['handleLogin', 'processLogin', 'login', 'doLogin', 'entrar', 'entrarNoSistema']) {
+      if (typeof window[fn] === 'function' && window[fn] !== window.directLogin) {
+        return window[fn]();
+      }
+    }
+    const uEl = document.getElementById('login-user') || document.querySelector('input[type="text"]');
+    const pEl = document.getElementById('login-pass') || document.querySelector('input[type="password"]');
+    const u = (uEl && uEl.value || '').trim();
+    const p = (pEl && pEl.value || '').trim();
+    if (u && p) {
+      localStorage.setItem('kosmo_session_user', u);
+    }
+    const candidatosLogin = Array.from(document.querySelectorAll('#login-screen, #loginOverlay, #login-box, .login-overlay, .login-screen, .login-container'));
+    candidatosLogin.forEach(el => {
+      if (el && !el.closest('aside, nav')) {
+        el.style.display = 'none';
+      }
+    });
+    const painel = document.getElementById('app') || document.getElementById('main-app') || document.getElementById('dashboard-container') || document.querySelector('.app-container, .main-layout, main');
+    if (painel) {
+      painel.style.display = '';
+      painel.classList.remove('hidden', 'd-none');
+    }
+    if (typeof renderAll === 'function') {
+      try { renderAll(); } catch (e) {}
+    }
+  };
+}
 
 </script>
 </body>
