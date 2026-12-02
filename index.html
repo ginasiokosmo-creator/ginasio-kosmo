@@ -1986,8 +1986,12 @@ window.directLogin = function() {
 </script>
 <script>
 
-      w.document.close();
-      setTimeout(() => w.print(), 500);
+      try {
+        if (typeof w !== 'undefined' && w && w.document) {
+          w.document.close();
+          setTimeout(() => { try { w.print(); } catch (err) {} }, 500);
+        }
+      } catch (e) {}
 
     function getRegistrationUrl() {
       return window.location.origin + window.location.pathname + '#inscricao';
