@@ -1071,7 +1071,29 @@
           <label>Restaurar Backup:</label>
           <input type="file" id="restore-file" accept=".json" onchange="importData(event)" style="max-width: 380px; margin-top:4px;">
         </div>
-      </section>
+      
+      <div class="card" id="universal-backup-card" style="border: 2px solid #2b8a3e; margin-top: 16px;">
+        <h2 style="color: #2b8a3e; border-left-color: #2b8a3e;">Carregador Universal de Backup (.JSON / .XLSX / .XLS / .CSV)</h2>
+        <p style="margin-bottom: 12px; color: #555;">
+          Selecione um ficheiro de backup em <strong>JSON</strong> ou <strong>Excel/CSV</strong>. O sistema deteta o formato automaticamente e atualiza os dados sem apagar funções existentes.
+        </p>
+        <div style="margin-bottom: 12px;">
+          <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-weight:600;">
+            <input type="checkbox" id="universal-merge-mode" checked style="width:auto;">
+            Mesclar com dados atuais (recomendado para não perder registos já existentes)
+          </label>
+        </div>
+        <input
+          type="file"
+          id="universal-backup-file"
+          accept=".json,.xlsx,.xls,.csv,.txt"
+          onchange="importUniversalBackup(event)"
+          style="max-width: 480px; padding: 10px; border: 2px dashed #2b8a3e; border-radius: 6px;"
+        >
+        <div id="universal-backup-status" style="margin-top: 10px; font-size: 0.88rem; color: #495057;"></div>
+      </div>
+
+    </section>
     </main>
   </div>
 
@@ -1834,6 +1856,194 @@ function openTotemWindow() {
     window.onhashchange = function() {
       checkPublicMode();
     };
+  
+    function normalizarChaveLinha(obj) {
+      const mapa = {};
+      Object.keys(obj || {}).forEach(k => {
+        const limpo = String(k).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        mapa[limpo] = obj[k];
+      });
+
+      const pegar = (...chaves) => {
+        for (const c of chaves) {
+          if (mapa[c] !== undefined && mapa[c] !== null && String(mapa[c]).trim() !== '') {
+            return mapa[c];
+          }
+        }
+        return '';
+      };
+
+      const rawDate = pegar('data', 'validade', 'date', 'ultimo pagamento', 'inicio', 'ingresso');
+      let isoDate = new Date().toISOString().split('T')[0];
+      if (rawDate) {
+        if (typeof rawDate === 'number' && rawDate > 20000) {
+          const excelEpoch = new Date(Date.UTC(1899, 11, 30));
+          const d = new Date(excelEpoch.getTime() + rawDate * 86400000);
+          if (!isNaN(d.getTime())) isoDate = d.toISOString().split('T')[0];
+        } else {
+          const parsed = new Date(rawDate);
+          if (!isNaN(parsed.getTime())) isoDate = parsed.toISOString().split('T')[0];
+        }
+      }
+
+      const nome = String(pegar('nome', 'nome completo', 'name', 'membro', 'aluno')).trim();
+      if (!nome) return null;
+
+      return {
+        id: pegar('id') || (Date.now() + Math.floor(Math.random() * 100000)),
+        name: nome,
+        barcode: String(pegar('codigo', 'codigo de barras', 'codigo / id', 'id cartao', 'barcode', 'code') || ('K' + Math.floor(1000 + Math.random() * 9000))).trim(),
+        phone: String(pegar('telemovel', 'telefone', 'contacto', 'whatsapp', 'phone', 'mobile')).trim(),
+        nif: String(pegar('nif', 'contribuinte', 'tax id')).trim(),
+        occup: String(pegar('ocupacao', 'categoria', 'occup', 'tipo') || 'Trabalhador(a)').trim(),
+        plan: String(pegar('plano', 'modalidade', 'plan', 'subscricao') || 'Musculação Simples').trim(),
+        joinDate: isoDate,
+        date: isoDate,
+        estado: String(pegar('estado', 'status', 'situacao') || 'Ativo').trim(),
+        photo: String(pegar('foto', 'photo', 'avatar') || '').trim(),
+        foto: String(pegar('foto', 'photo', 'avatar') || '').trim()
+      };
+    }
+
+    function mesclarPorIdOuCodigo(listaAtual, listaNova, mesclar) {
+      const atual = Array.isArray(listaAtual) ? listaAtual : [];
+      const novos = Array.isArray(listaNova) ? listaNova : [];
+      if (!mesclar) return novos;
+
+      const resultado = [...atual];
+      novos.forEach(item => {
+        const idx = resultado.findIndex(x =>
+          (x.id && item.id && String(x.id) === String(item.id)) ||
+          (x.barcode && item.barcode && String(x.barcode).trim().toLowerCase() === String(item.barcode).trim().toLowerCase())
+        );
+        if (idx >= 0) {
+          resultado[idx] = { ...resultado[idx], ...item };
+        } else {
+          resultado.push(item);
+        }
+      });
+      return resultado;
+    }
+
+    function aplicarPayloadUniversal(dados, mesclar) {
+      const raiz = dados && dados.payload && typeof dados.payload === 'object' ? dados.payload : dados;
+
+      if (Array.isArray(raiz)) {
+        const convertidos = raiz.map(normalizarChaveLinha).filter(Boolean);
+        if (typeof members !== 'undefined') {
+          members = mesclarPorIdOuCodigo(members, convertidos, mesclar);
+        }
+        return convertidos.length;
+      }
+
+      if (!raiz || typeof raiz !== 'object') {
+        throw new Error('Estrutura de ficheiro não reconhecida.');
+      }
+
+      let totalImportados = 0;
+
+      if (Array.isArray(raiz.members) && typeof members !== 'undefined') {
+        const membrosNorm = raiz.members.map(m => normalizarChaveLinha(m) || m);
+        members = mesclarPorIdOuCodigo(members, membrosNorm, mesclar);
+        totalImportados += membrosNorm.length;
+      }
+      if (Array.isArray(raiz.pendingRegistrations) && typeof pendingRegistrations !== 'undefined') {
+        pendingRegistrations = mesclarPorIdOuCodigo(pendingRegistrations, raiz.pendingRegistrations, mesclar);
+      }
+      if (Array.isArray(raiz.plans) && typeof plans !== 'undefined') {
+        plans = mesclarPorIdOuCodigo(plans, raiz.plans, mesclar);
+      }
+      if (Array.isArray(raiz.products) && typeof products !== 'undefined') {
+        products = mesclarPorIdOuCodigo(products, raiz.products, mesclar);
+      }
+      if (Array.isArray(raiz.payments) && typeof payments !== 'undefined') {
+        payments = mesclarPorIdOuCodigo(payments, raiz.payments, mesclar);
+      }
+      if (Array.isArray(raiz.expenses) && typeof expenses !== 'undefined') {
+        expenses = mesclarPorIdOuCodigo(expenses, raiz.expenses, mesclar);
+      }
+      if (Array.isArray(raiz.salaries) && typeof salaries !== 'undefined') {
+        salaries = mesclarPorIdOuCodigo(salaries, raiz.salaries, mesclar);
+      }
+      if (Array.isArray(raiz.maints) && typeof maints !== 'undefined') {
+        maints = mesclarPorIdOuCodigo(maints, raiz.maints, mesclar);
+      }
+      if (Array.isArray(raiz.punches) && typeof punches !== 'undefined') {
+        punches = mesclarPorIdOuCodigo(punches, raiz.punches, mesclar);
+      }
+      if (Array.isArray(raiz.staffs) && typeof staffs !== 'undefined') {
+        staffs = mesclarPorIdOuCodigo(staffs, raiz.staffs, mesclar);
+      }
+      if (Array.isArray(raiz.attendanceLogs)) {
+        localStorage.setItem('kosmo_attendance_logs', JSON.stringify(raiz.attendanceLogs));
+      }
+
+      return totalImportados;
+    }
+
+    async function importUniversalBackup(event) {
+      const file = event && event.target && event.target.files ? event.target.files[0] : null;
+      const statusEl = document.getElementById('universal-backup-status');
+      const mergeCheckbox = document.getElementById('universal-merge-mode');
+      const mesclar = mergeCheckbox ? mergeCheckbox.checked : true;
+
+      if (!file) return;
+
+      const nomeFicheiro = file.name.toLowerCase();
+      if (statusEl) statusEl.textContent = 'A ler ficheiro "' + file.name + '"...';
+
+      try {
+        let dadosLidos = null;
+
+        if (nomeFicheiro.endsWith('.json')) {
+          const texto = await file.text();
+          dadosLidos = JSON.parse(texto);
+        } else if (
+          nomeFicheiro.endsWith('.xlsx') ||
+          nomeFicheiro.endsWith('.xls') ||
+          nomeFicheiro.endsWith('.csv') ||
+          nomeFicheiro.endsWith('.txt')
+        ) {
+          if (typeof XLSX === 'undefined') {
+            throw new Error('Biblioteca XLSX não carregada. Confirme o script do SheetJS no <head>.');
+          }
+          const buffer = await file.arrayBuffer();
+          const workbook = XLSX.read(buffer, { type: 'array' });
+          const primeiraFolha = workbook.SheetNames[0];
+          if (!primeiraFolha) {
+            throw new Error('A folha do ficheiro Excel/CSV está vazia.');
+          }
+          const worksheet = workbook.Sheets[primeiraFolha];
+          dadosLidos = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+        } else {
+          throw new Error('Formato não suportado. Use .json, .xlsx, .xls ou .csv.');
+        }
+
+        const qtd = aplicarPayloadUniversal(dadosLidos, mesclar);
+
+        if (typeof saveAll === 'function') await saveAll();
+        if (typeof renderAll === 'function') renderAll();
+        if (typeof populateSelects === 'function') populateSelects();
+
+        const msg = 'Backup "' + file.name + '" carregado com sucesso (' + qtd + ' registos processados).';
+        if (statusEl) {
+          statusEl.style.color = '#2b8a3e';
+          statusEl.textContent = msg;
+        }
+        alert(msg);
+      } catch (err) {
+        console.error('Erro no carregamento universal de backup:', err);
+        const errMsg = 'Falha ao carregar backup: ' + (err && err.message ? err.message : 'erro desconhecido');
+        if (statusEl) {
+          statusEl.style.color = '#d9480f';
+          statusEl.textContent = errMsg;
+        }
+        alert(errMsg);
+      } finally {
+        event.target.value = '';
+      }
+    }
+
   </script>
 </body>
 </html>
