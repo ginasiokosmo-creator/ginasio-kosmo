@@ -2345,13 +2345,13 @@ function printCardOnly() {
 
 async function persistirERenderizarKosmo() {
   try {
-    if (typeof plans !== 'undefined' && Array.isArray(plans)) {
-      localStorage.setItem('kosmo_plans', JSON.stringify(plans));
-      localStorage.setItem('plans', JSON.stringify(plans));
+    if (Array.isArray(window.plans)) {
+      localStorage.setItem('kosmo_plans', JSON.stringify(window.plans));
+      localStorage.setItem('plans', JSON.stringify(window.plans));
     }
-    if (typeof members !== 'undefined' && Array.isArray(members)) {
-      localStorage.setItem('kosmo_members', JSON.stringify(members));
-      localStorage.setItem('members', JSON.stringify(members));
+    if (Array.isArray(window.members)) {
+      localStorage.setItem('kosmo_members', JSON.stringify(window.members));
+      localStorage.setItem('members', JSON.stringify(window.members));
     }
   } catch (e) {}
 
@@ -2359,7 +2359,7 @@ async function persistirERenderizarKosmo() {
     try {
       await saveAll();
     } catch (e) {
-      console.warn('Gravação local mantida apesar de falha remota:', e);
+      console.warn('Modo local ativo: gravação mantida no navegador.', e);
     }
   }
 
@@ -2371,14 +2371,18 @@ async function persistirERenderizarKosmo() {
     try { renderPlans(); } catch (e) {}
   }
 
+  if (typeof atualizarTabelaPlanosKosmo === 'function') {
+    try { atualizarTabelaPlanosKosmo(); } catch (e) {}
+  }
+
   if (typeof populateSelects === 'function') {
     try { populateSelects(); } catch (e) {}
   }
 }
 
 async function addPlan() {
-  if (typeof plans === 'undefined' || !Array.isArray(plans)) {
-    window.plans = [];
+  if (!Array.isArray(window.plans)) {
+    window.plans = (typeof plans !== 'undefined' && Array.isArray(plans)) ? plans : [];
   }
 
   const priceEl = document.getElementById('pl-price');
@@ -2404,7 +2408,7 @@ async function addPlan() {
     return;
   }
 
-  plans.push({
+  window.plans.push({
     id: Date.now() + Math.floor(Math.random() * 1000),
     name,
     price,
@@ -2415,19 +2419,8 @@ async function addPlan() {
   if (priceEl) priceEl.value = '';
   if (daysEl) daysEl.value = '30';
 
-  const tbody = document.getElementById('plans-table-body');
-  if (tbody && typeof renderAll !== 'function') {
-    tbody.innerHTML = plans.map(p => `
-      <tr>
-        <td>${p.name}</td>
-        <td>${p.price}</td>
-        <td>${p.days}</td>
-        <td>-</td>
-      </tr>
-    `).join('');
-  }
-
   await persistirERenderizarKosmo();
+  atualizarTabelaPlanosKosmo();
 }
 
 async function recordPayment() {
@@ -2612,6 +2605,21 @@ function limparCamposVisiveis(ids, fallbackSelector) {
       }
     });
   }
+}
+
+
+
+function atualizarTabelaPlanosKosmo() {
+  const tbody = document.getElementById('plans-table-body');
+  if (!tbody || !Array.isArray(window.plans)) return;
+  tbody.innerHTML = window.plans.map((p, i) => `
+    <tr>
+      <td>${String(p.name || '').replace(/</g, '&lt;')}</td>
+      <td>${Number(p.price || 0)}</td>
+      <td>${Number(p.days || 30)}</td>
+      <td><button type="button" onclick="window.plans.splice(${i},1); localStorage.setItem('kosmo_plans', JSON.stringify(window.plans)); localStorage.setItem('plans', JSON.stringify(window.plans)); atualizarTabelaPlanosKosmo();">Remover</button></td>
+    </tr>
+  `).join('');
 }
 
 </script>
