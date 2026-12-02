@@ -3421,5 +3421,38 @@ if (typeof window.directLogin !== 'function') {
 }
 
 </script>
+
+<script>
+(function() {
+  if (window.__kosmoGuardInstalled) return;
+  window.__kosmoGuardInstalled = true;
+
+  document.addEventListener('error', function(ev) {
+    const t = ev && ev.target;
+    if (!t || t.tagName !== 'IMG') return;
+    if (t.dataset.kosmoFallbackApplied) {
+      t.style.display = 'none';
+      return;
+    }
+    t.dataset.kosmoFallbackApplied = '1';
+    if (document.querySelector('img[src="logo.jpg.jpg"]')) {
+      t.src = 'logo.jpg.jpg';
+    } else {
+      t.style.display = 'none';
+    }
+  }, true);
+
+  // Garante que apenas uma .view-section fica com classe .active quando navigate() é chamada
+  const origNav = window.navigate;
+  if (typeof origNav === 'function') {
+    window.navigate = function(viewId) {
+      document.querySelectorAll('.view-section').forEach(sec => {
+        if (sec.id !== 'view-' + viewId) sec.classList.remove('active');
+      });
+      return origNav.apply(this, arguments);
+    };
+  }
+})();
+</script>
 </body>
 </html>
