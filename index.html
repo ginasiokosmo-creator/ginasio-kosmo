@@ -2344,14 +2344,41 @@ function printCardOnly() {
 
 
 async function persistirERenderizarKosmo() {
-  if (typeof saveAll === 'function') await saveAll();
-  if (typeof renderAll === 'function') renderAll();
-  if (typeof populateSelects === 'function') populateSelects();
+  try {
+    if (typeof plans !== 'undefined' && Array.isArray(plans)) {
+      localStorage.setItem('kosmo_plans', JSON.stringify(plans));
+      localStorage.setItem('plans', JSON.stringify(plans));
+    }
+    if (typeof members !== 'undefined' && Array.isArray(members)) {
+      localStorage.setItem('kosmo_members', JSON.stringify(members));
+      localStorage.setItem('members', JSON.stringify(members));
+    }
+  } catch (e) {}
+
+  if (typeof saveAll === 'function') {
+    try {
+      await saveAll();
+    } catch (e) {
+      console.warn('Gravação local mantida apesar de falha remota:', e);
+    }
+  }
+
+  if (typeof renderAll === 'function') {
+    try { renderAll(); } catch (e) {}
+  }
+
+  if (typeof renderPlans === 'function') {
+    try { renderPlans(); } catch (e) {}
+  }
+
+  if (typeof populateSelects === 'function') {
+    try { populateSelects(); } catch (e) {}
+  }
 }
 
 async function addPlan() {
   if (typeof plans === 'undefined' || !Array.isArray(plans)) {
-    window.plans = window.plans || [];
+    window.plans = [];
   }
 
   const priceEl = document.getElementById('pl-price');
@@ -2388,13 +2415,19 @@ async function addPlan() {
   if (priceEl) priceEl.value = '';
   if (daysEl) daysEl.value = '30';
 
-  if (typeof persistirERenderizarKosmo === 'function') {
-    await persistirERenderizarKosmo();
-  } else {
-    if (typeof saveAll === 'function') await saveAll();
-    if (typeof renderAll === 'function') renderAll();
-    if (typeof populateSelects === 'function') populateSelects();
+  const tbody = document.getElementById('plans-table-body');
+  if (tbody && typeof renderAll !== 'function') {
+    tbody.innerHTML = plans.map(p => `
+      <tr>
+        <td>${p.name}</td>
+        <td>${p.price}</td>
+        <td>${p.days}</td>
+        <td>-</td>
+      </tr>
+    `).join('');
   }
+
+  await persistirERenderizarKosmo();
 }
 
 async function recordPayment() {
