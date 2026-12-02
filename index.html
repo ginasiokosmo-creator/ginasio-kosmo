@@ -4252,5 +4252,309 @@ window.kosmoImgFallback = function(img) {
   }, 1500);
 })();
 </script>
+
+<script>
+(function() {
+  const SALES_KEY = 'kosmo_safe_sales';
+
+  window.kosmoSales = window.kosmoSales || [];
+  try {
+    const rawS = localStorage.getItem(SALES_KEY);
+    if (rawS) {
+      const parsedS = JSON.parse(rawS);
+      if (Array.isArray(parsedS)) window.kosmoSales = parsedS;
+    }
+  } catch (e) {}
+
+  function saveSalesState() {
+    try {
+      localStorage.setItem(SALES_KEY, JSON.stringify(window.kosmoSales));
+      if (Array.isArray(window.sales)) {
+        window.sales = window.kosmoSales.slice();
+      }
+    } catch (e) {}
+    if (typeof saveAll === 'function') {
+      try { saveAll(); } catch (e) {}
+    }
+    if (typeof kosmoRefreshCentralNow === 'function') {
+      try { kosmoRefreshCentralNow(); } catch (e) {}
+    }
+  }
+
+  function getCatalogProducts() {
+    const candidates = [window.products, window.produtos, window.items, window.stockItems];
+    for (const arr of candidates) {
+      if (Array.isArray(arr) && arr.length > 0) {
+        return arr.map((p, idx) => ({
+          idx,
+          nome: (typeof p === 'string' ? p : (p.name || p.nome || p.title || ('Produto #' + (idx + 1)))),
+          preco: (typeof p === 'object' && p != null ? (p.price ?? p.preco ?? p.valor ?? 0) : 0),
+          stock: (typeof p === 'object' && p != null ? (p.stock ?? p.qtd ?? p.quantidade ?? null) : null),
+          raw: p
+        }));
+      }
+    }
+    return [
+      { idx: 0, nome: 'Água 1.5L', preco: 100, stock: null, raw: null },
+      { idx: 1, nome: 'Bebida Energética', preco: 250, stock: null, raw: null },
+      { idx: 2, nome: 'Creatina / Suplemento', preco: 1800, stock: null, raw: null }
+    ];
+  }
+
+  function findLojaAnchor() {
+    const byId =
+      document.getElementById('view-pos') ||
+      document.getElementById('view-loja') ||
+      document.getElementById('view-products') ||
+      document.getElementById('view-sales');
+    if (byId) return byId;
+
+    return Array.from(document.querySelectorAll('section, div[id^="view-"], main > div')).find(el => {
+      const t = (el.innerText || '').toLowerCase();
+      return (t.includes('pos') && t.includes('carrinho')) ||
+             (t.includes('produtos (a a z)') || t.includes('histórico de vendas') || t.includes('historico de vendas'));
+    }) || null;
+  }
+
+  function renderLojaSalesPanel() {
+    const anchor = findLojaAnchor();
+    if (!anchor) return;
+
+    let box = document.getElementById('kosmo-loja-venda-box');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'kosmo-loja-venda-box';
+      box.style.cssText = 'margin:16px 0;padding:16px;border:1px solid #ced4da;border-radius:10px;background:#ffffff;';
+      anchor.insertBefore(box, anchor.firstChild);
+    }
+
+    const prods = getCatalogProducts();
+    const optsHtml = prods.map((p, i) =>
+      `<option value="${i}" data-preco="${p.preco}">${p.nome} (${p.preco}$00)</option>`
+    ).join('');
+
+    const salesRowsHtml = window.kosmoSales.map((s, idx) => `
+      <tr>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${s.data || '-'}</td>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;"><strong>${s.produto || '-'}</strong></td>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${s.qtd || 1}</td>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${s.total || 0}$00</td>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${s.pagamento || 'Numerário'}</td>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;white-space:nowrap;">
+          <button type="button" class="btn-sm btn-blue" onclick="kosmoEditSaleRecord(${idx})">✏️ Editar</button>
+          <button type="button" class="btn-sm btn-red" onclick="kosmoDeleteSaleRecord(${idx})">🗑️ Excluir</button>
+          <button type="button" class="btn-sm" style="background:#343a40;color:#fff;" onclick="kosmoPrintSaleRecord(${idx})">🖨️</button>
+        </td>
+      </tr>
+    `).join('');
+
+    box.innerHTML = `
+      <h3 style="margin:0 0 10px;font-size:1.05rem;">🛒 Registo de Venda de Produtos (Loja, POS & Stock)</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:12px;">
+        <div>
+          <label style="display:block;font-size:0.78rem;font-weight:600;margin-bottom:4px;">Produto</label>
+          <select id="kosmo-venda-prod-select" onchange="kosmoSyncSalePrice()" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;">
+            ${optsHtml}
+          </select>
+        </div>
+        <div>
+          <label style="display:block;font-size:0.78rem;font-weight:600;margin-bottom:4px;">Quantidade</label>
+          <input id="kosmo-venda-qtd" type="number" min="1" value="1" oninput="kosmoSyncSalePrice()" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;">
+        </div>
+        <div>
+          <label style="display:block;font-size:0.78rem;font-weight:600;margin-bottom:4px;">Valor Total (ECV)</label>
+          <input id="kosmo-venda-total" type="number" min="0" step="1" value="${prods[0] ? prods[0].preco : 0}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;">
+        </div>
+        <div>
+          <label style="display:block;font-size:0.78rem;font-weight:600;margin-bottom:4px;">Pagamento</label>
+          <select id="kosmo-venda-pag" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;">
+            <option value="Numerário">Numerário</option>
+            <option value="vinti4 / POS">vinti4 / POS</option>
+            <option value="Transferência">Transferência</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+        <button type="button" class="btn-sm" style="background:#2b8a3e;color:#fff;padding:8px 14px;border-radius:6px;font-weight:600;cursor:pointer;" onclick="kosmoRegisterSale()">
+          ✅ Registar Venda
+        </button>
+        <span id="kosmo-venda-feedback" style="font-size:0.82rem;color:#2b8a3e;font-weight:600;"></span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;">
+          <thead>
+            <tr style="background:#f8f9fa;text-align:left;font-size:0.8rem;">
+              <th style="padding:8px;">Data</th>
+              <th style="padding:8px;">Produto</th>
+              <th style="padding:8px;">Qtd</th>
+              <th style="padding:8px;">Total</th>
+              <th style="padding:8px;">Pagamento</th>
+              <th style="padding:8px;">Ações (ADMIN)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${salesRowsHtml || '<tr><td colspan="6" style="padding:10px;color:#6c757d;font-size:0.82rem;">Nenhuma venda registada ainda. Use o formulário acima para registar vendas e enviá-las para a Central de Arquivos.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  window.kosmoSyncSalePrice = function() {
+    const sel = document.getElementById('kosmo-venda-prod-select');
+    const qtdEl = document.getElementById('kosmo-venda-qtd');
+    const totEl = document.getElementById('kosmo-venda-total');
+    if (!sel || !qtdEl || !totEl) return;
+    const opt = sel.options[sel.selectedIndex];
+    const preco = Number((opt && opt.getAttribute('data-preco')) || 0);
+    const qtd = Math.max(1, Number(qtdEl.value || 1));
+    totEl.value = String(preco * qtd);
+  };
+
+  window.kosmoRegisterSale = function() {
+    const sel = document.getElementById('kosmo-venda-prod-select');
+    const qtdEl = document.getElementById('kosmo-venda-qtd');
+    const totEl = document.getElementById('kosmo-venda-total');
+    const pagEl = document.getElementById('kosmo-venda-pag');
+    const fb = document.getElementById('kosmo-venda-feedback');
+    if (!sel || !qtdEl || !totEl) return;
+
+    const prods = getCatalogProducts();
+    const chosen = prods[Number(sel.value || 0)] || prods[0];
+    const qtd = Math.max(1, Number(qtdEl.value || 1));
+    const total = Number(totEl.value || 0);
+    const pagamento = pagEl ? pagEl.value : 'Numerário';
+
+    if (chosen && chosen.raw && typeof chosen.raw === 'object') {
+      const stockKeys = ['stock', 'qtd', 'quantidade'];
+      for (const sk of stockKeys) {
+        if (typeof chosen.raw[sk] === 'number') {
+          chosen.raw[sk] = Math.max(0, chosen.raw[sk] - qtd);
+        }
+      }
+    }
+
+    const saleItem = {
+      id: 'sale_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      data: new Date().toLocaleDateString('pt-PT'),
+      produto: chosen ? chosen.nome : 'Produto',
+      qtd: qtd,
+      total: total,
+      pagamento: pagamento
+    };
+
+    window.kosmoSales.unshift(saleItem);
+    saveSalesState();
+    renderLojaSalesPanel();
+    if (fb) fb.textContent = '✅ Venda registada e arquivada na pasta Vendas.';
+  };
+
+  window.kosmoEditSaleRecord = function(idx) {
+    const item = window.kosmoSales[idx];
+    if (!item) return;
+    const novoProd = prompt('Produto:', String(item.produto || ''));
+    if (novoProd === null) return;
+    const novaQtd = prompt('Quantidade:', String(item.qtd ?? 1));
+    if (novaQtd === null) return;
+    const novoTotal = prompt('Valor Total (ECV):', String(item.total ?? 0));
+    if (novoTotal === null) return;
+    const novoPag = prompt('Pagamento:', String(item.pagamento || 'Numerário'));
+    if (novoPag === null) return;
+
+    item.produto = novoProd.trim() || item.produto;
+    item.qtd = Math.max(1, Number(novaQtd) || 1);
+    item.total = Number(String(novoTotal).replace(',', '.')) || 0;
+    item.pagamento = novoPag.trim() || item.pagamento;
+    saveSalesState();
+    renderLojaSalesPanel();
+  };
+
+  window.kosmoDeleteSaleRecord = function(idx) {
+    if (!window.kosmoSales[idx]) return;
+    if (!confirm('Deseja excluir esta venda?')) return;
+    window.kosmoSales.splice(idx, 1);
+    saveSalesState();
+    renderLojaSalesPanel();
+  };
+
+  window.kosmoPrintSaleRecord = function(idx) {
+    const item = window.kosmoSales[idx];
+    if (!item) return;
+    const win = window.open('', '_blank', 'width=700,height=500');
+    if (!win) return;
+    win.document.write(`
+      <html><head><title>Venda KOSMO</title><style>body{font-family:Arial,sans-serif;padding:24px;}</style></head>
+      <body>
+        <h2>GINÁSIO KOSMO — Talão / Registo de Venda</h2>
+        <small>Praia, Terra Branca, 7600 · NIF: 283023805</small>
+        <hr>
+        <p><strong>Data:</strong> ${item.data || '-'}</p>
+        <p><strong>Produto:</strong> ${item.produto || '-'}</p>
+        <p><strong>Quantidade:</strong> ${item.qtd || 1}</p>
+        <p><strong>Total:</strong> ${item.total || 0}$00</p>
+        <p><strong>Pagamento:</strong> ${item.pagamento || '-'}</p>
+        <script>window.print();<\/script>
+      </body></html>
+    `);
+    win.document.close();
+  };
+
+  function injectSalesFolderIntoCentral() {
+    const panel = document.getElementById('kosmo-central-arquivos-panel');
+    if (!panel) return;
+
+    const tabsContainer = panel.querySelector('div[style*="flex-wrap:wrap;gap:8px"]');
+    if (!tabsContainer) return;
+
+    let activeFolder = 'despesas';
+    try {
+      activeFolder = localStorage.getItem('kosmo_admin_archive_folder') || 'despesas';
+    } catch (e) {}
+
+    if (!tabsContainer.querySelector('[data-kosmo-folder="vendas"]')) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('data-kosmo-folder', 'vendas');
+      btn.onclick = function() {
+        try { localStorage.setItem('kosmo_admin_archive_folder', 'vendas'); } catch (e) {}
+        renderLojaSalesPanel();
+        if (typeof kosmoRefreshCentralNow === 'function') kosmoRefreshCentralNow();
+      };
+      tabsContainer.appendChild(btn);
+    }
+
+    const salesBtn = tabsContainer.querySelector('[data-kosmo-folder="vendas"]');
+    if (salesBtn) {
+      const isAct = activeFolder === 'vendas';
+      salesBtn.style.cssText = `padding:7px 12px;border-radius:6px;border:1px solid ${isAct ? '#c92a2a' : '#ced4da'};background:${isAct ? '#c92a2a' : '#f8f9fa'};color:${isAct ? '#fff' : '#212529'};font-size:0.8rem;font-weight:600;cursor:pointer;`;
+      salesBtn.innerHTML = `📁 Vendas Loja (${window.kosmoSales.length})`;
+    }
+
+    if (activeFolder === 'vendas') {
+      const tbody = panel.querySelector('tbody');
+      if (tbody) {
+        tbody.innerHTML = window.kosmoSales.map((s, idx) => `
+          <tr>
+            <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${s.data || '-'}</td>
+            <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;"><strong>${s.produto}</strong> (x${s.qtd || 1})</td>
+            <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${s.pagamento || 'Numerário'}</td>
+            <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${s.total || 0}$00</td>
+            <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;white-space:nowrap;">
+              <button type="button" class="btn-sm btn-blue" onclick="kosmoEditSaleRecord(${idx})">✏️ Editar</button>
+              <button type="button" class="btn-sm btn-red" onclick="kosmoDeleteSaleRecord(${idx})">🗑️ Excluir</button>
+              <button type="button" class="btn-sm" style="background:#343a40;color:#fff;" onclick="kosmoPrintSaleRecord(${idx})">🖨️ Imprimir</button>
+            </td>
+          </tr>
+        `).join('') || '<tr><td colspan="5" style="padding:12px;color:#6c757d;font-size:0.84rem;">Sem vendas registadas na pasta ainda.</td></tr>';
+      }
+    }
+  }
+
+  setInterval(function() {
+    renderLojaSalesPanel();
+    injectSalesFolderIntoCentral();
+  }, 1500);
+})();
+</script>
 </body>
 </html>
