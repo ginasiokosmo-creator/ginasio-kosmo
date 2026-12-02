@@ -1030,8 +1030,8 @@
       window.open('totem.html', 'TotemKosmo', 'width=1280,height=800');
     }
 
-    const SUPABASE_URL = "https://ppomwvrtbudrhknjohf.supabase.co";
-    const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBwb213dnJydGJ1ZHJoa25qb2hmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAzOTYwOTgsImV4cCI6MjEwNTk3MjA5OH0.Zfu1Nj5pcSOnV1k6v9PJxuxwdhAcO4SYtbKstBOZ5is";
+    const SUPABASE_URL = "https://ppomwvrrtbudrhknjohf.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_K_v1zMLqYebE7qDYrNRGaQ_IRb5d5hC";
 
     let supabaseClient = null;
     try {
@@ -2722,7 +2722,7 @@
   </script>
 
 <script>
-window.atualizarPendentesManual = function(ev) {
+window.atualizarPendentesManual = async function(ev) {
   const btn = (ev && ev.currentTarget) || Array.from(document.querySelectorAll('button')).find(b => (b.innerText || '').includes('Atualizar Pendentes'));
   const textoOriginal = btn ? btn.innerHTML : '🔄 Atualizar Pendentes';
   if (btn) {
@@ -2738,7 +2738,20 @@ window.atualizarPendentesManual = function(ev) {
         pendingRegistrations = mesclarPorIdOuCodigo(pendingRegistrations, parsedP, true);
       }
     }
-  } catch (e) {}
+    if (supabaseClient) {
+      const { data: stateRow } = await supabaseClient
+        .from('kosmo_data')
+        .select('payload')
+        .eq('id', 'main_state')
+        .maybeSingle();
+      if (stateRow && stateRow.payload && Array.isArray(stateRow.payload.pendingRegistrations)) {
+        pendingRegistrations = mesclarPorIdOuCodigo(pendingRegistrations, stateRow.payload.pendingRegistrations, true);
+        localStorage.setItem('kosmo_safe_pendings', JSON.stringify(pendingRegistrations));
+      }
+    }
+  } catch (e) {
+    console.warn("Erro ao sincronizar pendentes da nuvem:", e);
+  }
 
   if (typeof renderPendingBadge === 'function') renderPendingBadge();
   if (typeof renderPendings === 'function') renderPendings();
