@@ -4018,5 +4018,239 @@ window.kosmoImgFallback = function(img) {
   setInterval(renderUnifiedAdminFiles, 1500);
 })();
 </script>
+
+<script>
+(function() {
+  const ATTACHMENTS_KEY = 'kosmo_safe_expense_attachments';
+  window.kosmoExpenseAttachments = window.kosmoExpenseAttachments || {};
+  try {
+    const rawAtt = localStorage.getItem(ATTACHMENTS_KEY);
+    if (rawAtt) {
+      const parsedAtt = JSON.parse(rawAtt);
+      if (parsedAtt && typeof parsedAtt === 'object') {
+        window.kosmoExpenseAttachments = parsedAtt;
+      }
+    }
+  } catch (e) {}
+
+  function saveAttachments() {
+    try {
+      localStorage.setItem(ATTACHMENTS_KEY, JSON.stringify(window.kosmoExpenseAttachments));
+    } catch (e) {}
+  }
+
+  function scrapeSalariesFromDom() {
+    const tables = Array.from(document.querySelectorAll('table'));
+    for (const tbl of tables) {
+      if (tbl.closest('#kosmo-central-arquivos-panel')) return [];
+      const headTxt = (tbl.tHead ? tbl.tHead.innerText : tbl.innerText.split('\n')[0] || '').toLowerCase();
+      if (headTxt.includes('colaborador') && (headTxt.includes('s') || headTxt.includes('valor'))) {
+        const out = [];
+        const rows = Array.from((tbl.tBodies[0] || tbl).querySelectorAll('tr'));
+        rows.forEach((tr, idx) => {
+          const cells = Array.from(tr.querySelectorAll('td')).map(td => (td.innerText || '').trim());
+          if (cells.length >= 3 && !cells[0].toLowerCase().includes('sem registo')) {
+            out.push({
+              _domRow: tr,
+              _domIndex: idx,
+              date: cells[0] || '',
+              staff: cells[1] || '',
+              month: cells[2] || '',
+              amount: cells[3] || cells[2] || 0
+            });
+          }
+        });
+        if (out.length > 0) return out;
+      }
+    }
+    return [];
+  }
+
+  function injectExpenseClipButton() {
+    const expSec =
+      document.getElementById('view-expenses') ||
+      document.getElementById('view-despesas') ||
+      Array.from(document.querySelectorAll('section, div[id^="view-"]')).find(el =>
+        /registar\s+despesa/i.test(el.innerText || '')
+      );
+    if (!expSec) return;
+
+    const btnSubmit = Array.from(expSec.querySelectorAll('button')).find(b =>
+      /registar\s+despesa/i.test(b.innerText || '')
+    );
+    if (!btnSubmit || document.getElementById('kosmo-expense-clip-btn')) return;
+
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.id = 'kosmo-expense-file-input';
+    fileInput.accept = 'image/*,.pdf,.doc,.docx,.xls,.xlsx';
+    fileInput.style.display = 'none';
+
+    const clipBtn = document.createElement('button');
+    clipBtn.type = 'button';
+    clipBtn.id = 'kosmo-expense-clip-btn';
+    clipBtn.className = 'btn-sm';
+    clipBtn.style.cssText = 'margin-left:8px;background:#495057;color:#ffffff;padding:8px 12px;border-radius:6px;cursor:pointer;';
+    clipBtn.innerHTML = '📎 Anexar Recibo / Doc';
+
+    const statusSpan = document.createElement('span');
+    statusSpan.id = 'kosmo-expense-clip-status';
+    statusSpan.style.cssText = 'margin-left:10px;font-size:0.8rem;color:#495057;font-weight:600;';
+
+    clipBtn.addEventListener('click', function() {
+      fileInput.click();
+    });
+
+    fileInput.addEventListener('change', function() {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(ev) {
+        const dataUrl = ev.target && ev.target.result ? String(ev.target.result) : '';
+        window.kosmoPendingExpenseAttachment = {
+          name: file.name,
+          type: file.type || 'documento',
+          size: file.size || 0,
+          dataUrl: dataUrl
+        };
+        statusSpan.textContent = '📎 ' + file.name;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    btnSubmit.parentElement.appendChild(fileInput);
+    btnSubmit.parentElement.appendChild(clipBtn);
+    btnSubmit.parentElement.appendChild(statusSpan);
+
+    btnSubmit.addEventListener('click', function() {
+      setTimeout(function() {
+        if (window.kosmoPendingExpenseAttachment) {
+          const descInput = expSec.querySelector('input[type="text"]');
+          const chave = (descInput && descInput.value ? descInput.value.trim() : '') || ('despesa_' + Date.now());
+          window.kosmoExpenseAttachments[chave] = window.kosmoPendingExpenseAttachment;
+          window.kosmoExpenseAttachments['ultimo_anexo'] = window.kosmoPendingExpenseAttachment;
+          saveAttachments();
+          window.kosmoPendingExpenseAttachment = null;
+          fileInput.value = '';
+          statusSpan.textContent = '✅ Anexo guardado';
+        }
+        if (typeof saveAll === 'function') {
+          try { saveAll(); } catch (e) {}
+        }
+        if (typeof kosmoRefreshCentralNow === 'function') {
+          try { kosmoRefreshCentralNow(); } catch (e) {}
+        }
+      }, 250);
+    }, true);
+  }
+
+  window.kosmoOpenExpenseAttachment = function(descKey) {
+    const att =
+      (window.kosmoExpenseAttachments && window.kosmoExpenseAttachments[descKey]) ||
+      (window.kosmoExpenseAttachments && window.kosmoExpenseAttachments['ultimo_anexo']);
+    if (!att || !att.dataUrl) {
+      alert('Sem ficheiro anexado neste registo.');
+      return;
+    }
+    const win = window.open('', '_blank', 'width=820,height=640');
+    if (!win) return;
+    if (String(att.type || '').startsWith('image/') || String(att.dataUrl).startsWith('data:image/')) {
+      win.document.write(`
+        <html><head><title>Anexo - ${att.name}</title></head>
+        <body style="font-family:Arial,sans-serif;padding:20px;">
+          <h3>📎 ${att.name}</h3>
+          <img src="${att.dataUrl}" style="max-width:100%;height:auto;border:1px solid #dee2e6;" />
+          <br><br><button onclick="window.print()">🖨️ Imprimir Anexo</button>
+        </body></html>
+      `);
+    } else {
+      win.document.write(`
+        <html><head><title>Anexo - ${att.name}</title></head>
+        <body style="font-family:Arial,sans-serif;padding:20px;">
+          <h3>📎 ${att.name}</h3>
+          <p><a href="${att.dataUrl}" download="${att.name}">Clique aqui para abrir / descarregar ${att.name}</a></p>
+        </body></html>
+      `);
+    }
+    win.document.close();
+  };
+
+  function syncSalariesIntoCentral() {
+    const panel = document.getElementById('kosmo-central-arquivos-panel');
+    if (!panel) return;
+
+    const hasSalArray =
+      (Array.isArray(window.salaries) && window.salaries.length > 0) ||
+      (Array.isArray(window.salarios) && window.salarios.length > 0);
+
+    if (!hasSalArray) {
+      const domSal = scrapeSalariesFromDom();
+      if (domSal.length > 0) {
+        window.salaries = domSal;
+      }
+    }
+
+    const salList = Array.isArray(window.salaries) ? window.salaries : (Array.isArray(window.salarios) ? window.salarios : []);
+    const salTabBtn = Array.from(panel.querySelectorAll('button')).find(b =>
+      (b.innerText || '').includes('Folha de Salários')
+    );
+    if (salTabBtn) {
+      const isSelected = salTabBtn.style.background.includes('201, 42, 42') || salTabBtn.style.background.includes('#c92a2a');
+      salTabBtn.innerHTML = `📁 Folha de Salários (${salList.length})`;
+      if (isSelected) {
+        const tbody = panel.querySelector('tbody');
+        if (tbody && salList.length > 0) {
+          tbody.innerHTML = salList.map((s, idx) => {
+            const dt = s.date || s.data || '';
+            const colab = s.staff || s.collaborator || s.colaborador || 'Colaborador';
+            const mes = s.month || s.mes || '';
+            const val = s.amount != null ? s.amount : (s.valor || 0);
+            return `
+              <tr>
+                <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${dt || '-'}</td>
+                <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;"><strong>${colab}</strong></td>
+                <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${mes}</td>
+                <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${val}</td>
+                <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;white-space:nowrap;">
+                  <button type="button" class="btn-sm btn-blue" onclick="kosmoAdminEditAny('salarios', ${idx})">✏️ Editar</button>
+                  <button type="button" class="btn-sm btn-red" onclick="kosmoAdminDeleteAny('salarios', ${idx})">🗑️ Excluir</button>
+                  <button type="button" class="btn-sm" style="background:#343a40;color:#fff;" onclick="kosmoAdminPrintAny('salarios', ${idx})">🖨️ Imprimir</button>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        }
+      }
+    }
+
+    const tbody = panel.querySelector('tbody');
+    if (tbody) {
+      Array.from(tbody.querySelectorAll('tr')).forEach(tr => {
+        const tituloCell = tr.cells && tr.cells[1] ? (tr.cells[1].innerText || '').trim() : '';
+        const actionCell = tr.cells && tr.cells[4] ? tr.cells[4] : null;
+        if (tituloCell && actionCell && !actionCell.querySelector('.kosmo-view-att-btn')) {
+          const att =
+            (window.kosmoExpenseAttachments && window.kosmoExpenseAttachments[tituloCell]) ||
+            null;
+          if (att && att.dataUrl) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn-sm kosmo-view-att-btn';
+            b.style.cssText = 'background:#0b7285;color:#fff;margin-left:4px;';
+            b.textContent = '📎 Anexo';
+            b.onclick = function() { window.kosmoOpenExpenseAttachment(tituloCell); };
+            actionCell.appendChild(b);
+          }
+        }
+      });
+    }
+  }
+
+  setInterval(function() {
+    injectExpenseClipButton();
+    syncSalariesIntoCentral();
+  }, 1500);
+})();
+</script>
 </body>
 </html>
