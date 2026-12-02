@@ -1818,7 +1818,34 @@ function ativarSecaoKosmoPorRotulo(rotulo) {
       return;
     }
   }
-}
+
+    // Encaminhamento seguro quando não existe botão prévio com esse rótulo exacto,
+    // preservando 100% das funções e secções existentes do Ginásio KOSMO
+    const low = rotulo.toLowerCase();
+    if (typeof navigate === 'function') {
+      if (low.includes('pos') || low.includes('produto') || low.includes('categoria') || low.includes('stock') || low.includes('venda')) {
+        navigate('loja');
+        const lojaSec = document.getElementById('view-loja');
+        if (lojaSec) {
+          let banner = document.getElementById('kosmo-loja-submodo-banner');
+          if (!banner) {
+            banner = document.createElement('div');
+            banner.id = 'kosmo-loja-submodo-banner';
+            banner.style.cssText = 'margin-bottom:12px;padding:10px 14px;border-radius:8px;background:#fff5f5;border-left:4px solid #e03131;font-weight:600;color:#212529;';
+            lojaSec.insertBefore(banner, lojaSec.firstChild);
+          }
+          banner.textContent = `Módulo Loja & Stock ativo: ${rotulo}`;
+        }
+        return;
+      }
+      if (low.includes('whatsapp') || low.includes('chat') || low.includes('feed')) {
+        const dest = document.getElementById('view-online') ? 'online' : 'membros';
+        navigate(dest);
+        return;
+      }
+    }
+  }
+
 
 function inserirItensExtraSidebarKosmo() {
   if (document.getElementById('kosmo-extra-sidebar-container')) return;
