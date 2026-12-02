@@ -6,10 +6,8 @@
   <title>Ginásio KOSMO - Gestão Integrada</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
- <style>
+  <style>
     :root {
       --primary: #c92a2a;
       --primary-dark: #a61e1e;
@@ -45,7 +43,7 @@
       text-align: center; border-top: 5px solid var(--primary); box-shadow: 0 10px 30px rgba(0,0,0,0.5);
     }
     .login-logo-img {
-      width: 100%; height: 140px; object-fit: contain; margin-bottom: 12px; display: block; margin: 0 auto;
+      width: 100%; height: 140px; object-fit: contain; display: block; margin: 0 auto 12px;
     }
 
     aside {
@@ -59,8 +57,11 @@
     aside.collapsed .gym-header h3,
     aside.collapsed .gym-header p,
     aside.collapsed .nav-group-title,
-    aside.collapsed .user-info { display: none !important; }
-    aside.collapsed .nav-item { justify-content: center; padding: 12px 0; }
+    aside.collapsed .user-info,
+    aside.collapsed #kosmo-extra-sidebar-container .kosmo-nav-group-title,
+    aside.collapsed #kosmo-extra-sidebar-container .kosmo-nav-nif-sub { display: none !important; }
+    aside.collapsed .nav-item,
+    aside.collapsed .kosmo-nav-extra-item { justify-content: center; padding: 12px 0; }
     aside.collapsed .gym-logo-sidebar { height: 40px; }
 
     .gym-header { padding: 16px 12px; text-align: center; background: #14171a; border-bottom: 1px solid rgba(255,255,255,0.08); }
@@ -131,11 +132,12 @@
       margin-bottom: 14px; font-size: 0.88rem; color: #1864ab;
     }
 
-    .btn {
+    .btn, .btn-sm {
       background: var(--primary); color: #fff; border: none; padding: 9px 18px; border-radius: 5px;
       font-weight: 700; font-size: 0.88rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     }
-    .btn:hover { background: var(--primary-dark); }
+    .btn-sm { padding: 5px 10px; font-size: 0.78rem; }
+    .btn:hover, .btn-sm:hover { opacity: 0.92; }
     .btn-green { background: var(--success); }
     .btn-blue { background: #1971c2; }
     .btn-action { background: none; border: none; font-size: 1.1rem; cursor: pointer; padding: 4px 6px; border-radius: 4px; }
@@ -166,7 +168,6 @@
     }
     .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #dee2e6; padding-bottom: 10px; margin-bottom: 15px; }
 
-    /* AUTO-INSCRIÇÃO */
     #public-registration-view {
       display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
       background: #eef2f6; z-index: 9999999; overflow-y: auto; padding: 25px 15px;
@@ -186,190 +187,83 @@
     }
     canvas#sig-canvas { border: 1px solid #dee2e6; border-radius: 4px; background: #fff; cursor: crosshair; touch-action: none; }
 
-    /* CARTÃO DIGITAL */
-    .id-card-wrap {
-      width: 360px; background: #111417; color: #fff; border-radius: 12px; padding: 18px 16px;
-      margin: 0 auto; border: 2px solid #333; box-shadow: 0 10px 25px rgba(0,0,0,0.4); text-align: left; position: relative; overflow: hidden;
-    }
-    .id-card-wrap::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 5px; background: var(--primary); }
-    .id-card-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.15); padding-bottom: 10px; margin-bottom: 12px; }
-    .id-card-logo { height: 42px; max-width: 140px; object-fit: contain; background: #fff; border-radius: 4px; padding: 2px; }
-    .id-card-title { text-align: right; }
-    .id-card-title h4 { font-size: 0.95rem; letter-spacing: 1px; color: #fff; }
-    .id-card-title span { font-size: 0.65rem; color: #88929b; text-transform: uppercase; }
-    .id-card-body { display: flex; gap: 14px; align-items: center; margin-bottom: 12px; }
-    .id-card-photo { width: 78px; height: 78px; border-radius: 8px; object-fit: cover; border: 2px solid var(--primary); background: #fff; }
-    .id-card-avatar-sub { width: 78px; height: 78px; border-radius: 8px; background: #2a3038; border: 2px solid var(--primary); display: flex; align-items: center; justify-content: center; font-size: 1.8rem; font-weight: 800; color: #fff; }
-    .id-card-info p { font-size: 0.8rem; margin-bottom: 3px; color: #ced4da; }
-    .id-card-info strong { color: #fff; }
-    .id-card-barcode-box { background: #ffffff; padding: 8px 4px 4px; border-radius: 6px; text-align: center; margin-top: 6px; }
-    .id-card-barcode-box svg { width: 100%; height: 55px; max-width: 320px; display: block; margin: 0 auto; }
+    .totem-view { text-align: center; padding: 20px; background: #f8f9fa; border-radius: 8px; border: 1px solid #dee2e6; }
+  </style>
 
+  <style id="kosmo-digital-card-style">
+    .kosmo-card-shell {
+      max-width: 490px;
+      margin: 18px auto 12px;
+      padding: 22px 24px 24px;
+      border-radius: 14px;
+      background: linear-gradient(160deg, #1b1c20 0%, #111215 100%);
+      color: #f8f9fa;
+      border-top: 4px solid #e03131;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
+      text-align: left;
+      font-family: inherit;
+    }
+    .kosmo-card-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; }
+    .kosmo-card-brand { color: #fcc419; font-size: 1.15rem; font-weight: 800; letter-spacing: 0.3px; line-height: 1.2; }
+    .kosmo-card-sub { color: #adb5bd; font-size: 0.82rem; margin-top: 2px; }
+    .kosmo-card-nif-top { color: #ced4da; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+    .kosmo-card-body { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+    .kosmo-card-photo { width: 108px; height: 108px; border-radius: 50%; object-fit: cover; border: 2.5px solid #e03131; flex-shrink: 0; background: #2b2d33; }
+    .kosmo-card-photo-fallback { width: 108px; height: 108px; border-radius: 50%; border: 2.5px solid #e03131; background: #2b2d33; color: #fcc419; display: flex; align-items: center; justify-content: center; font-size: 2.15rem; font-weight: 800; flex-shrink: 0; }
+    .kosmo-card-meta { min-width: 0; flex: 1; }
+    .kosmo-card-name { font-size: 1.08rem; font-weight: 700; color: #ffffff; border-left: 3px solid #e03131; padding-left: 8px; margin-bottom: 6px; line-height: 1.25; }
+    .kosmo-card-line { font-size: 0.84rem; color: #dee2e6; margin: 2px 0; }
+    .kosmo-card-barcode-box { background: #ffffff; color: #111317; border-radius: 10px; padding: 12px 14px 10px; text-align: center; }
+    .kosmo-card-barcode-code { margin-top: 6px; font-size: 0.92rem; font-weight: 700; letter-spacing: 2px; color: #111317; }
+    .kosmo-card-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+    .kosmo-btn-pdf { background: #1c7ed6; color: #ffffff; border: none; border-radius: 7px; padding: 9px 16px; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
+    .kosmo-btn-wa { background: #2b8a3e; color: #ffffff; border: none; border-radius: 7px; padding: 9px 16px; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
     @media print {
-      body * { visibility: hidden !important; }
-      #digital-card-container, #digital-card-container * { visibility: visible !important; }
-      #digital-card-container { position: absolute; left: 50%; top: 20%; transform: translate(-50%, -20%); margin: 0 !important; padding: 0 !important; }
+      body.kosmo-printing-card * { visibility: hidden !important; }
+      body.kosmo-printing-card #kosmo-print-host,
+      body.kosmo-printing-card #kosmo-print-host * { visibility: visible !important; }
+      body.kosmo-printing-card #kosmo-print-host {
+        position: fixed !important; inset: 0 !important; display: flex !important;
+        align-items: center !important; justify-content: center !important;
+        background: #ffffff !important; padding: 20px !important; z-index: 999999 !important;
+      }
+      body.kosmo-printing-card .kosmo-card-actions { display: none !important; }
+      body.kosmo-printing-card .kosmo-card-shell { margin: 0 !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     }
   </style>
 
-<style id="kosmo-digital-card-style">
-  .kosmo-card-shell {
-    max-width: 490px;
-    margin: 18px auto 12px;
-    padding: 22px 24px 24px;
-    border-radius: 14px;
-    background: linear-gradient(160deg, #1b1c20 0%, #111215 100%);
-    color: #f8f9fa;
-    border-top: 4px solid #e03131;
-    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
-    text-align: left;
-    font-family: inherit;
-  }
-  .kosmo-card-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    margin-bottom: 18px;
-  }
-  .kosmo-card-brand {
-    color: #fcc419;
-    font-size: 1.15rem;
-    font-weight: 800;
-    letter-spacing: 0.3px;
-    line-height: 1.2;
-  }
-  .kosmo-card-sub {
-    color: #adb5bd;
-    font-size: 0.82rem;
-    margin-top: 2px;
-  }
-  .kosmo-card-nif-top {
-    color: #ced4da;
-    font-size: 0.8rem;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  .kosmo-card-body {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    margin-bottom: 18px;
-  }
-  .kosmo-card-photo {
-    width: 108px;
-    height: 108px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 2.5px solid #e03131;
-    flex-shrink: 0;
-    background: #2b2d33;
-  }
-  .kosmo-card-photo-fallback {
-    width: 108px;
-    height: 108px;
-    border-radius: 50%;
-    border: 2.5px solid #e03131;
-    background: #2b2d33;
-    color: #fcc419;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 2.15rem;
-    font-weight: 800;
-    flex-shrink: 0;
-  }
-  .kosmo-card-meta {
-    min-width: 0;
-    flex: 1;
-  }
-  .kosmo-card-name {
-    font-size: 1.08rem;
-    font-weight: 700;
-    color: #ffffff;
-    border-left: 3px solid #e03131;
-    padding-left: 8px;
-    margin-bottom: 6px;
-    line-height: 1.25;
-  }
-  .kosmo-card-line {
-    font-size: 0.84rem;
-    color: #dee2e6;
-    margin: 2px 0;
-  }
-  .kosmo-card-barcode-box {
-    background: #ffffff;
-    color: #111317;
-    border-radius: 10px;
-    padding: 12px 14px 10px;
-    text-align: center;
-  }
-  .kosmo-card-barcode-code {
-    margin-top: 6px;
-    font-size: 0.92rem;
-    font-weight: 700;
-    letter-spacing: 2px;
-    color: #111317;
-  }
-  .kosmo-card-actions {
-    display: flex;
-    justify-content: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-top: 14px;
-  }
-  .kosmo-btn-pdf {
-    background: #1c7ed6;
-    color: #ffffff;
-    border: none;
-    border-radius: 7px;
-    padding: 9px 16px;
-    font-size: 0.88rem;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .kosmo-btn-wa {
-    background: #2b8a3e;
-    color: #ffffff;
-    border: none;
-    border-radius: 7px;
-    padding: 9px 16px;
-    font-size: 0.88rem;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  @media print {
-    body.kosmo-printing-card * {
-      visibility: hidden !important;
+  <style id="kosmo-sidebar-additions-style">
+    .kosmo-nav-group-title {
+      margin: 12px 14px 4px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #9ca3af;
     }
-    body.kosmo-printing-card #kosmo-print-host,
-    body.kosmo-printing-card #kosmo-print-host * {
-      visibility: visible !important;
+    .kosmo-nav-extra-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      font-size: 0.88rem;
+      color: #e5e7eb;
+      cursor: pointer;
+      border-radius: 6px;
+      margin: 2px 8px;
+      text-decoration: none;
+      background: transparent;
+      border: none;
+      width: calc(100% - 16px);
+      text-align: left;
     }
-    body.kosmo-printing-card #kosmo-print-host {
-      position: fixed !important;
-      inset: 0 !important;
-      display: flex !important;
-      align-items: center !important;
-      justify-content: center !important;
-      background: #ffffff !important;
-      padding: 20px !important;
-      z-index: 999999 !important;
-    }
-    body.kosmo-printing-card .kosmo-card-actions {
-      display: none !important;
-    }
-    body.kosmo-printing-card .kosmo-card-shell {
-      margin: 0 !important;
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-    }
-  }
-</style>
-
+    .kosmo-nav-extra-item:hover { background: rgba(255, 255, 255, 0.08); color: #ffffff; }
+    .kosmo-nav-nif-sub { font-size: 0.72rem; color: #cbd5e1; margin-top: 2px; }
+  </style>
 </head>
 <body>
 
-  <!-- MODAL DE AUTO-INSCRIÇÃO ONLINE -->
+  <!-- AUTO-INSCRIÇÃO ONLINE -->
   <div id="public-registration-view">
     <div class="contract-card">
       <div class="contract-header">
@@ -395,16 +289,8 @@
           <div><label>Idade</label><input type="number" id="c-age" required readonly></div>
           <div><label>Contacto Móvel (WhatsApp)</label><input type="tel" id="c-phone" required placeholder="Ex: 9232000"></div>
           <div><label>Residência</label><input type="text" id="c-address" required placeholder="Ex: Terra Branca, Praia"></div>
-
-          <div>
-            <label>NIF (Número de Identificação Fiscal)</label>
-            <input type="text" id="c-nif" placeholder="Indique o NIF">
-          </div>
-          <div>
-            <label>Comprovativo Plano Casal / Estudante</label>
-            <input type="file" id="c-casal-doc" accept="image/*">
-          </div>
-
+          <div><label>NIF (Número de Identificação Fiscal)</label><input type="text" id="c-nif" placeholder="Indique o NIF"></div>
+          <div><label>Comprovativo Plano Casal / Estudante</label><input type="file" id="c-casal-doc" accept="image/*"></div>
           <div>
             <label>Ocupação</label>
             <select id="c-occup" onchange="toggleStudentDocOnline()">
@@ -412,22 +298,13 @@
               <option value="Estudante">Estudante (Mensalidade 2000$00)</option>
             </select>
           </div>
-          <div>
-            <label>Plano Pretendido</label>
-            <select id="c-plan" required onchange="updatePublicPriceSummary()"></select>
-          </div>
+          <div><label>Plano Pretendido</label><select id="c-plan" required onchange="updatePublicPriceSummary()"></select></div>
         </div>
 
         <div class="contract-section-title">2. DOCUMENTOS E FOTOGRAFIAS</div>
         <div class="form-grid">
-          <div>
-            <label>Foto de Perfil</label>
-            <input type="file" id="c-photo" accept="image/*" required>
-          </div>
-          <div>
-            <label>Foto do Documento de Identificação (BI / CNI / Passaporte)</label>
-            <input type="file" id="c-doc-id" accept="image/*" required>
-          </div>
+          <div><label>Foto de Perfil</label><input type="file" id="c-photo" accept="image/*" required></div>
+          <div><label>Foto do Documento de Identificação (BI / CNI / Passaporte)</label><input type="file" id="c-doc-id" accept="image/*" required></div>
           <div id="c-box-student-doc" style="display: none; grid-column: 1 / -1;">
             <label style="color: var(--primary);">Foto de Comprovativo de Estudante (Cartão ou Declaração)</label>
             <input type="file" id="c-student-doc" accept="image/*">
@@ -489,7 +366,7 @@
     </div>
   </div>
 
-  <!-- MODAL DE LOGIN (ADMIN/RECEÇÃO) -->
+  <!-- LOGIN (ADMIN/RECEÇÃO) -->
   <div id="login-overlay">
     <div class="login-box">
       <img src="logo.jpg.jpg" alt="Ginásio KOSMO" class="login-logo-img" id="login-main-logo" onerror="this.onerror=null; this.src='logo.jpg';">
@@ -507,75 +384,6 @@
     </div>
   </div>
 
-  <!-- MODAL: EDITAR MEMBRO -->
-  <div class="modal-backdrop" id="modal-edit-member">
-    <div class="modal-box">
-      <div class="modal-header">
-        <h3>Editar Dados do Membro</h3>
-        <button class="btn-action" onclick="closeModal('modal-edit-member')">✕</button>
-      </div>
-      <form onsubmit="saveMemberEdit(event)">
-        <input type="hidden" id="em-id">
-        <div class="form-grid">
-          <div style="grid-column: 1 / -1;">
-            <label>Nome Completo</label>
-            <input type="text" id="em-name" required>
-          </div>
-          <div>
-            <label>Código de Barras / ID</label>
-            <input type="text" id="em-barcode" required>
-          </div>
-          <div>
-            <label>Telemóvel (WhatsApp)</label>
-            <input type="tel" id="em-phone">
-          </div>
-          <div>
-            <label>Ocupação</label>
-            <select id="em-occup" onchange="toggleEditStudentDoc()">
-              <option value="Trabalhador(a)">Trabalhador(a)</option>
-              <option value="Estudante">Estudante</option>
-            </select>
-          </div>
-          <div>
-            <label>Plano</label>
-            <select id="em-plan"></select>
-          </div>
-          <div>
-            <label>Data de Ingresso</label>
-            <input type="date" id="em-join">
-          </div>
-          <div>
-            <label style="color:var(--primary); font-weight:bold;">Data Último Pagamento / Início</label>
-            <input type="date" id="em-date" required>
-          </div>
-        </div>
-
-        <div style="background:#f8f9fa; border:1px solid #dee2e6; border-radius:6px; padding:12px; margin-top:10px;">
-          <h4 style="font-size:0.85rem; margin-bottom:8px; color:var(--dark);">Substituir / Atualizar Documentos e Fotografias:</h4>
-          <div class="form-grid">
-            <div>
-              <label>Substituir Foto de Perfil</label>
-              <input type="file" id="em-photo" accept="image/*">
-            </div>
-            <div>
-              <label>Substituir Foto do BI / CNI</label>
-              <input type="file" id="em-doc-id" accept="image/*">
-            </div>
-            <div id="em-box-student-doc" style="grid-column: 1 / -1; display: none;">
-              <label style="color:var(--primary);">Substituir Comprovativo de Estudante</label>
-              <input type="file" id="em-student-doc" accept="image/*">
-            </div>
-          </div>
-        </div>
-
-        <div style="margin-top: 20px; display: flex; justify-content: flex-end; gap: 8px;">
-          <button type="button" class="btn" style="background:#868e96;" onclick="closeModal('modal-edit-member')">Cancelar</button>
-          <button type="submit" class="btn btn-green">Guardar Alterações</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <!-- MODAL: EDITAR STAFF -->
   <div class="modal-backdrop" id="modal-edit-staff">
     <div class="modal-box">
@@ -588,15 +396,15 @@
         <div class="form-grid">
           <div style="grid-column: 1 / -1;">
             <label>Nome Completo</label>
-            <input type="text" id="edit-st-name" required placeholder="Nome do utilizador ou administrador">
+            <input type="text" id="edit-st-name" required>
           </div>
           <div>
             <label>Nome de Utilizador (Login)</label>
-            <input type="text" id="edit-st-user" required placeholder="Ex: admin">
+            <input type="text" id="edit-st-user" required>
           </div>
           <div>
             <label>Código de Acesso / Palavra-passe</label>
-            <input type="text" id="edit-st-pass" required placeholder="Nova palavra-passe">
+            <input type="text" id="edit-st-pass" required>
           </div>
           <div style="grid-column: 1 / -1;">
             <label>Função / Cargo</label>
@@ -615,40 +423,6 @@
     </div>
   </div>
 
-  <!-- MODAL: VER DETALHES DO MEMBRO -->
-  <div class="modal-backdrop" id="modal-view-member">
-    <div class="modal-box">
-      <div class="modal-header">
-        <h3 id="vm-name-title">Ficha do Membro</h3>
-        <button class="btn-action" onclick="closeModal('modal-view-member')">✕</button>
-      </div>
-      <div style="text-align: center; margin-bottom: 15px;">
-        <div id="vm-photo-container" style="margin-bottom: 10px;"></div>
-        <h2 id="vm-fullname" style="border: none; margin: 0; padding: 0;"></h2>
-        <span id="vm-badge" class="badge badge-ok" style="margin-top: 5px;"></span>
-      </div>
-      <div style="font-size: 0.9rem; line-height: 1.8; background: #f8f9fa; padding: 15px; border-radius: 6px;">
-        <p><strong>Código / ID:</strong> <span id="vm-code"></span></p>
-        <p><strong>Telemóvel:</strong> <span id="vm-phone"></span></p>
-        <p><strong>Ocupação:</strong> <span id="vm-occup"></span></p>
-        <p><strong>Plano Subscrito:</strong> <span id="vm-plan"></span></p>
-        <p style="color: #1971c2;"><strong>Data de Ingresso no Ginásio:</strong> <span id="vm-join" style="font-weight: bold;"></span></p>
-        <p><strong>Último Pagamento / Renovação:</strong> <span id="vm-start"></span></p>
-        <p><strong>Data de Vencimento:</strong> <span id="vm-due"></span></p>
-      </div>
-
-      <div style="margin-top: 15px; background: #f1f3f5; padding: 12px; border-radius: 6px;">
-        <h4 style="font-size: 0.85rem; margin-bottom: 8px;">Documentos Anexados:</h4>
-        <div id="vm-docs-container" style="display: flex; gap: 10px; flex-wrap: wrap;"></div>
-      </div>
-
-      <div style="margin-top: 15px; display: flex; justify-content: space-between; align-items: center;">
-        <button class="btn btn-green btn-sm" id="vm-btn-edit">✏️ Alterar Todos os Dados</button>
-        <button class="btn btn-blue" onclick="closeModal('modal-view-member')">Fechar</button>
-      </div>
-    </div>
-  </div>
-
   <!-- MENU LATERAL -->
   <aside id="sidebar-panel">
     <div class="gym-header">
@@ -659,63 +433,63 @@
 
     <div class="menu-scroll">
       <div class="nav-group-title">Plataforma</div>
-      <button class="nav-item" onclick="navigate('dashboard')">
+      <button type="button" class="nav-item active" onclick="navigate('dashboard')">
         <span class="icon">📊</span><span class="nav-text">Dashboard</span>
       </button>
 
       <div class="nav-group-title">Membros</div>
-      <button class="nav-item active" onclick="navigate('membros')">
+      <button type="button" class="nav-item" onclick="navigate('membros')">
         <span class="icon">👤</span><span class="nav-text">Membros Ativos</span>
       </button>
       <button type="button" class="nav-item" id="nav-relatorio-turno" onclick="navigate('relatorio-turno')">
         <span class="icon">📋</span><span class="nav-text">Relatório de Turno (Passagem)</span>
       </button>
-      <button class="nav-item" onclick="navigate('pendentes')" style="color:#ffd43b;">
+      <button type="button" class="nav-item" onclick="navigate('pendentes')" style="color:#ffd43b;">
         <span class="icon">⏳</span><span class="nav-text">Pendentes Aprovação</span>
         <span id="badge-pendentes-count" class="badge-nav">0</span>
       </button>
-      <button class="nav-item" onclick="navigate('checkins')">
+      <button type="button" class="nav-item" onclick="navigate('checkins')">
         <span class="icon">🔔</span><span class="nav-text">Check-ins</span>
       </button>
-      <button class="nav-item" onclick="navigate('planos')">
+      <button type="button" class="nav-item" onclick="navigate('planos')">
         <span class="icon">📋</span><span class="nav-text">Planos</span>
       </button>
-      <button class="nav-item" onclick="navigate('cartaodigital')">
+      <button type="button" class="nav-item" onclick="navigate('cartaodigital')">
         <span class="icon">🪪</span><span class="nav-text">Cartão Digital</span>
       </button>
-      <button class="nav-item" onclick="navigate('online')">
+      <button type="button" class="nav-item" onclick="navigate('online')">
         <span class="icon">📱</span><span class="nav-text">Link de Inscrição</span>
       </button>
 
       <div class="nav-group-title">Financeiro</div>
-      <button class="nav-item" onclick="navigate('pagamentos')">
+      <button type="button" class="nav-item" onclick="navigate('pagamentos')">
         <span class="icon">💳</span><span class="nav-text">Pagamentos & Faturas</span>
       </button>
-      <button class="nav-item" onclick="navigate('despesas')">
+      <button type="button" class="nav-item" onclick="navigate('despesas')">
         <span class="icon">📉</span><span class="nav-text">Despesas & Contas</span>
       </button>
-      <button class="nav-item" onclick="navigate('salarios')">
+      <button type="button" class="nav-item" onclick="navigate('salarios')">
         <span class="icon">💵</span><span class="nav-text">Salários</span>
       </button>
 
       <div class="nav-group-title">Operações & Loja</div>
-      <button class="nav-item" onclick="navigate('loja')">
+      <button type="button" class="nav-item" onclick="navigate('loja')">
         <span class="icon">🛒</span><span class="nav-text">Loja</span>
       </button>
-      <button class="nav-item" onclick="navigate('manutencao')">
+      <button type="button" class="nav-item" onclick="navigate('manutencao')">
         <span class="icon">🛠️</span><span class="nav-text">Reportes & Manutenção</span>
       </button>
 
       <div class="nav-group-title">Colaboradores</div>
-      <button class="nav-item" onclick="navigate('colaboradores')">
+      <button type="button" class="nav-item" onclick="navigate('colaboradores')">
         <span class="icon">👥</span><span class="nav-text">Gerir Staff</span>
       </button>
-      <button class="nav-item" onclick="navigate('picaponto')">
+      <button type="button" class="nav-item" onclick="navigate('picaponto')">
         <span class="icon">⏰</span><span class="nav-text">Pica Ponto</span>
       </button>
 
       <div class="nav-group-title">Relatórios & Dados</div>
-      <button class="nav-item" onclick="navigate('backup')">
+      <button type="button" class="nav-item" onclick="navigate('backup')">
         <span class="icon">💾</span><span class="nav-text">Backup & Migração GYMMER</span>
       </button>
     </div>
@@ -725,7 +499,7 @@
         <strong id="logged-name" style="color:#fff; font-size:0.85rem; display:block;">Administrador</strong>
         <span id="logged-role" style="font-size:0.75rem; color:#88929b;">Proprietário</span>
       </div>
-      <button onclick="handleLogout()" class="btn-sm" style="background:#e03131;">Sair</button>
+      <button type="button" onclick="handleLogout()" class="btn-sm" style="background:#e03131;">Sair</button>
     </div>
   </aside>
 
@@ -733,12 +507,12 @@
   <div class="main-wrapper">
     <header>
       <div class="top-left-actions">
-        <button class="btn-toggle-sidebar" onclick="toggleSidebar()" title="Recolher / Expandir Menu Lateral">☰</button>
-        <div class="top-title" id="page-title">Membros</div>
+        <button type="button" class="btn-toggle-sidebar" onclick="toggleSidebar()" title="Recolher / Expandir Menu Lateral">☰</button>
+        <div class="top-title" id="page-title">Dashboard Geral</div>
         <span id="cloud-status-badge" class="cloud-pill cloud-online">Nuvem Ativa (Supabase)</span>
       </div>
       <div>
-        <button class="btn btn-blue btn-sm" onclick="openTotemWindow()">Ecrã Totem (2º Monitor)</button>
+        <button type="button" class="btn btn-blue btn-sm" onclick="openTotemWindow()">Ecrã Totem (2º Monitor)</button>
       </div>
     </header>
 
@@ -748,15 +522,15 @@
         <div class="card">
           <h2>Balanço Financeiro Global</h2>
           <div style="display:flex; gap:15px; flex-wrap:wrap;">
-            <div style="flex:1; background:#f8f9fa; padding:12px; border-radius:5px;">
+            <div style="flex:1; min-width:180px; background:#f8f9fa; padding:12px; border-radius:5px;">
               <small style="color:#666;">Total Entradas:</small>
               <h3 id="dash-inflows" style="color:var(--success); font-size:1.3rem;">0 ECV</h3>
             </div>
-            <div style="flex:1; background:#f8f9fa; padding:12px; border-radius:5px;">
+            <div style="flex:1; min-width:180px; background:#f8f9fa; padding:12px; border-radius:5px;">
               <small style="color:#666;">Total Saídas:</small>
               <h3 id="dash-outflows" style="color:var(--danger); font-size:1.3rem;">0 ECV</h3>
             </div>
-            <div style="flex:1; background:#f8f9fa; padding:12px; border-radius:5px;">
+            <div style="flex:1; min-width:180px; background:#f8f9fa; padding:12px; border-radius:5px;">
               <small style="color:#666;">Saldo Líquido:</small>
               <h3 id="dash-net" style="color:#1971c2; font-size:1.3rem;">0 ECV</h3>
             </div>
@@ -808,14 +582,14 @@
             </div>
           </div>
 
-          <button class="btn btn-green" style="margin-top:15px;" onclick="salvarRelatorioTurno()">💾 Submeter e Guardar Relatório de Turno</button>
+          <button type="button" class="btn btn-green" style="margin-top:15px;" onclick="salvarRelatorioTurno()">💾 Submeter e Guardar Relatório de Turno</button>
         </div>
 
         <div class="card">
           <h2>Histórico de Relatórios de Turno</h2>
           <table>
-            <thead><tr><th>Data</th><th>Saída ➔ Entrada</th><th>Higiene / Pesos</th><th>Vendas & Mensalidades</th><th>Estado</th><th>Ações</th></tr></thead>
-            <tbody id="turno-table-body"><tr><td colspan="6" style="text-align:center; color:#777;">Sem relatórios registados.</td></tr></tbody>
+            <thead><tr><th>Data</th><th>Saída ➔ Entrada</th><th>Higiene / Pesos</th><th>Vendas & Mensalidades</th><th>Estado</th></tr></thead>
+            <tbody id="turno-table-body"><tr><td colspan="5" style="text-align:center; color:#777;">Sem relatórios registados.</td></tr></tbody>
           </table>
         </div>
       </section>
@@ -854,10 +628,7 @@
             <div><label>Nome Completo</label><input type="text" id="m-name" placeholder="Ex: Nilton Silva"></div>
             <div><label>Código de Barras / ID</label><input type="text" id="m-barcode" placeholder="Ex: 1001"></div>
             <div><label>Telemóvel</label><input type="tel" id="m-phone" placeholder="Ex: 9232000"></div>
-            <div>
-              <label>NIF do Membro</label>
-              <input type="text" id="m-nif" placeholder="NIF para faturas profissionais">
-            </div>
+            <div><label>NIF do Membro</label><input type="text" id="m-nif" placeholder="NIF para faturas profissionais"></div>
             <div>
               <label>Ocupação</label>
               <select id="m-occup" onchange="toggleStudentDocInternal()">
@@ -990,7 +761,7 @@
           </div>
           <div id="digital-card-container"></div>
           <div style="margin-top:20px;">
-            <button class="btn btn-blue" onclick="printCardOnly()">Imprimir Cartão</button>
+            <button type="button" class="btn btn-blue" onclick="printCardOnly()">Imprimir Cartão</button>
           </div>
         </div>
       </section>
@@ -1007,9 +778,9 @@
             <p style="font-weight:bold; margin-top:12px; font-size:0.85rem; word-break:break-all;" id="share-link-text"></p>
           </div>
           <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
-            <button class="btn btn-green" onclick="sendInviteWhatsapp()">Enviar no WhatsApp</button>
-            <button class="btn btn-blue" onclick="copyShareLink()">Copiar Link</button>
-            <button class="btn" style="background:#343a40;" onclick="testPublicLink()">Testar Ficha Online</button>
+            <button type="button" class="btn btn-green" onclick="sendInviteWhatsapp()">Enviar no WhatsApp</button>
+            <button type="button" class="btn btn-blue" onclick="copyShareLink()">Copiar Link</button>
+            <button type="button" class="btn" style="background:#343a40;" onclick="testPublicLink()">Testar Ficha Online</button>
           </div>
         </div>
       </section>
@@ -1042,7 +813,6 @@
                 <th>Membro</th>
                 <th>Valor</th>
                 <th>Método</th>
-                <th style="text-align:center;">Fatura / Recibo</th>
               </tr>
             </thead>
             <tbody id="payments-table-body"></tbody>
@@ -1072,7 +842,7 @@
         <div class="card">
           <h2>Registo de Despesas</h2>
           <table>
-            <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th><th>Ação</th></tr></thead>
+            <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th></tr></thead>
             <tbody id="expense-table-body"></tbody>
           </table>
         </div>
@@ -1140,7 +910,7 @@
         <div class="card">
           <h2>Equipamentos em Manutenção</h2>
           <table>
-            <thead><tr><th>Data</th><th>Equipamento</th><th>Problema</th><th>Prioridade</th><th>Estado</th><th>Ação</th></tr></thead>
+            <thead><tr><th>Data</th><th>Equipamento</th><th>Problema</th><th>Prioridade</th><th>Estado</th></tr></thead>
             <tbody id="maint-table-body"></tbody>
           </table>
         </div>
@@ -1176,7 +946,6 @@
               <tr>
                 <th>Nome Completo</th>
                 <th>Nome de Utilizador</th>
-                <th>Código de Acesso</th>
                 <th>Função</th>
                 <th style="text-align: center;">Ações</th>
               </tr>
@@ -1216,39 +985,38 @@
         <div class="card" style="border: 2px solid #1971c2;">
           <h2 style="color: #1971c2; border-left-color: #1971c2;">Importar Dados do GYMMER (.CSV)</h2>
           <p style="margin-bottom: 12px; color: #555;">Carregue o ficheiro descarregado do GYMMER para importar todos os membros diretamente para o sistema.</p>
-          <input type="file" id="import-gymmer-file" accept=".csv, .txt" onchange="importFromGymmerCSV(event)" style="max-width: 450px; padding: 10px; border: 2px dashed #1971c2; border-radius: 6px;">
+          <input type="file" id="import-gymmer-file" accept=".csv, .txt" onchange="importUniversalBackup(event)" style="max-width: 450px; padding: 10px; border: 2px dashed #1971c2; border-radius: 6px;">
         </div>
 
         <div class="card">
           <h2>Cópia de Segurança (.JSON)</h2>
-          <button class="btn btn-green" onclick="exportData()">Descarregar Backup Completo</button>
+          <button type="button" class="btn btn-green" onclick="exportData()">Descarregar Backup Completo</button>
           <hr style="margin:15px 0; border:none; border-top:1px solid #dee2e6;">
           <label>Restaurar Backup:</label>
-          <input type="file" id="restore-file" accept=".json" onchange="importData(event)" style="max-width: 380px; margin-top:4px;">
+          <input type="file" id="restore-file" accept=".json" onchange="importUniversalBackup(event)" style="max-width: 380px; margin-top:4px;">
         </div>
-      
-      <div class="card" id="universal-backup-card" style="border: 2px solid #2b8a3e; margin-top: 16px;">
-        <h2 style="color: #2b8a3e; border-left-color: #2b8a3e;">Carregador Universal de Backup (.JSON / .XLSX / .XLS / .CSV)</h2>
-        <p style="margin-bottom: 12px; color: #555;">
-          Selecione um ficheiro de backup em <strong>JSON</strong> ou <strong>Excel/CSV</strong>. O sistema deteta o formato automaticamente e atualiza os dados sem apagar funções existentes.
-        </p>
-        <div style="margin-bottom: 12px;">
-          <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-weight:600;">
-            <input type="checkbox" id="universal-merge-mode" checked style="width:auto;">
-            Mesclar com dados atuais (recomendado para não perder registos já existentes)
-          </label>
-        </div>
-        <input
-          type="file"
-          id="universal-backup-file"
-          accept=".json,.xlsx,.xls,.csv,.txt"
-          onchange="importUniversalBackup(event)"
-          style="max-width: 480px; padding: 10px; border: 2px dashed #2b8a3e; border-radius: 6px;"
-        >
-        <div id="universal-backup-status" style="margin-top: 10px; font-size: 0.88rem; color: #495057;"></div>
-      </div>
 
-    </section>
+        <div class="card" id="universal-backup-card" style="border: 2px solid #2b8a3e; margin-top: 16px;">
+          <h2 style="color: #2b8a3e; border-left-color: #2b8a3e;">Carregador Universal de Backup (.JSON / .XLSX / .XLS / .CSV)</h2>
+          <p style="margin-bottom: 12px; color: #555;">
+            Selecione um ficheiro de backup em <strong>JSON</strong> ou <strong>Excel/CSV</strong>. O sistema deteta o formato automaticamente e atualiza os dados sem apagar funções existentes.
+          </p>
+          <div style="margin-bottom: 12px;">
+            <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-weight:600;">
+              <input type="checkbox" id="universal-merge-mode" checked style="width:auto;">
+              Mesclar com dados atuais (recomendado para não perder registos já existentes)
+            </label>
+          </div>
+          <input
+            type="file"
+            id="universal-backup-file"
+            accept=".json,.xlsx,.xls,.csv,.txt"
+            onchange="importUniversalBackup(event)"
+            style="max-width: 480px; padding: 10px; border: 2px dashed #2b8a3e; border-radius: 6px;"
+          >
+          <div id="universal-backup-status" style="margin-top: 10px; font-size: 0.88rem; color: #495057;"></div>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -1256,6 +1024,10 @@
     function toggleSidebar() {
       const aside = document.getElementById('sidebar-panel');
       if (aside) aside.classList.toggle('collapsed');
+    }
+
+    function openTotemWindow() {
+      window.open('totem.html', 'TotemKosmo', 'width=1280,height=800');
     }
 
     const SUPABASE_URL = "https://ppomwvrtbudrhknjohf.supabase.co";
@@ -1289,18 +1061,14 @@
 
     async function loadCloudData() {
       if (!supabaseClient) return;
-
       setTimeout(async () => {
         try {
           updateCloudBadge(true);
           const { data, error } = await supabaseClient.from('kosmo_membros').select('*');
-
           if (error) {
-            console.warn("Supabase restrito (Modo Local Ativo):", error.message);
             updateCloudBadge(false);
             return;
           }
-
           if (data && data.length > 0) {
             members = data.map(m => ({
               id: m.id,
@@ -1315,18 +1083,17 @@
               docId: m.docId || '',
               studentDoc: m.studentDoc || ''
             }));
-            saveAll();
+            saveAll(true);
             renderAll();
           }
           updateCloudBadge(false);
         } catch (err) {
-          console.warn("Exceção ignorada na nuvem, mantendo operação local:", err);
           updateCloudBadge(false);
         }
       }, 1000);
     }
 
-    async function saveAll() {
+    async function saveAll(skipCloud = false) {
       localStorage.setItem('kosmo_safe_m', JSON.stringify(members));
       localStorage.setItem('kosmo_safe_pendings', JSON.stringify(pendingRegistrations));
       localStorage.setItem('kosmo_safe_p', JSON.stringify(plans));
@@ -1337,23 +1104,24 @@
       localStorage.setItem('kosmo_safe_maint', JSON.stringify(maints));
       localStorage.setItem('kosmo_safe_pun', JSON.stringify(punches));
       localStorage.setItem('kosmo_safe_st', JSON.stringify(staffs));
+      localStorage.setItem('kosmo_safe_turnos', JSON.stringify(turnos));
       updateDashboard();
       renderPendingBadge();
 
-      if (supabaseClient) {
+      if (supabaseClient && !skipCloud) {
         updateCloudBadge(true);
         try {
-          const payload = { members, pendingRegistrations, plans, products, payments, expenses, salaries, maints, punches, staffs };
-          await supabaseClient.from('kosmo_data').upsert({ id: 'main_state', payload: payload, updated_at: new Date() });
+          const payload = { members, pendingRegistrations, plans, products, payments, expenses, salaries, maints, punches, staffs, turnos };
+          await supabaseClient.from('kosmo_data').upsert({ id: 'main_state', payload, updated_at: new Date() });
         } catch (e) {
-          console.error("Erro ao guardar na nuvem:", e);
+          console.warn("Erro ao guardar na nuvem, dados mantidos localmente:", e);
         }
         updateCloudBadge(false);
       }
     }
 
     function setupImages() {
-      const candidates = ['logo.jpg.jpg', 'logo.jpg', 'screeshot kosmo.jpg', 'logo.png'];
+      const candidates = ['logo.jpg.jpg', 'logo.jpg'];
       candidates.forEach(src => {
         const testImg = new Image();
         testImg.onload = () => {
@@ -1387,9 +1155,13 @@
     let staffs = JSON.parse(localStorage.getItem('kosmo_safe_st')) || [
       { id: 1, name: 'Silvio Cabral', user: 'admin', pass: 'admin123', role: 'admin' }
     ];
+    let turnos = JSON.parse(localStorage.getItem('kosmo_safe_turnos')) || [];
     let currentUser = null;
-    let totemWindowRef = null;
     let sigCanvas, sigCtx, isDrawing = false;
+
+    window.members = members;
+    window.plans = plans;
+    window.products = products;
 
     function initSignaturePad() {
       sigCanvas = document.getElementById('sig-canvas');
@@ -1434,13 +1206,9 @@
 
     function checkPublicMode() {
       if (window.location.hash === '#inscricao') {
-        document.querySelectorAll('#login-overlay').forEach(el => {
-          el.style.display = 'none';
-        });
-
+        document.querySelectorAll('#login-overlay').forEach(el => { el.style.display = 'none'; });
         const pubView = document.getElementById('public-registration-view');
         if (pubView) pubView.style.display = 'block';
-
         populateSelects();
         updatePublicPriceSummary();
         setTimeout(initSignaturePad, 300);
@@ -1466,7 +1234,6 @@
       const val = document.getElementById('c-occup').value;
       const box = document.getElementById('c-box-student-doc');
       const planSelect = document.getElementById('c-plan');
-
       if (val.includes('Estudante')) {
         box.style.display = 'block';
         for (let i = 0; i < planSelect.options.length; i++) {
@@ -1485,7 +1252,6 @@
       const val = document.getElementById('m-occup').value;
       const box = document.getElementById('m-box-student-doc');
       const planSelect = document.getElementById('m-plan');
-
       if (val.includes('Estudante')) {
         box.style.display = 'block';
         for (let i = 0; i < planSelect.options.length; i++) {
@@ -1499,21 +1265,11 @@
       }
     }
 
-    function toggleEditStudentDoc() {
-      const val = document.getElementById('em-occup').value;
-      const box = document.getElementById('em-box-student-doc');
-      if (box) {
-        box.style.display = val.includes('Estudante') ? 'block' : 'none';
-      }
-    }
-
     function updatePublicPriceSummary() {
       const planName = document.getElementById('c-plan').value;
       const pl = plans.find(p => p.name === planName);
       const planPrice = pl ? pl.price : 2000;
-      const regFee = 500;
-      const total = planPrice + regFee;
-
+      const total = planPrice + 500;
       const pPlan = document.getElementById('c-sum-plan-price');
       const pTot = document.getElementById('c-sum-total-price');
       if (pPlan) pPlan.innerText = planPrice + '$00';
@@ -1553,7 +1309,7 @@
       const studentDocData = await readFileAsBase64(studentDocFile);
       const sigData = sigCanvas ? sigCanvas.toDataURL('image/png') : '';
 
-      const pendingItem = {
+      pendingRegistrations.unshift({
         id: Date.now(),
         subDate: new Date().toLocaleDateString('pt-PT'),
         name: document.getElementById('c-name').value,
@@ -1563,7 +1319,8 @@
         age: document.getElementById('c-age').value,
         phone: document.getElementById('c-phone').value,
         address: document.getElementById('c-address').value,
-        occup: occup,
+        nif: document.getElementById('c-nif').value || '',
+        occup,
         weight: document.getElementById('c-weight').value,
         hasDisease: document.getElementById('c-has-disease').value,
         diseaseDesc: document.getElementById('c-disease-desc').value || 'Nenhuma patologia declarada.',
@@ -1576,13 +1333,11 @@
         studentDoc: studentDocData,
         signature: sigData,
         status: 'Pendente'
-      };
+      });
 
-      pendingRegistrations.unshift(pendingItem);
-      saveAll();
+      await saveAll();
       e.target.reset();
       document.getElementById('contract-success-box').style.display = 'block';
-      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
     }
 
     function renderPendingBadge() {
@@ -1592,6 +1347,7 @@
 
     function renderPendings() {
       const tbody = document.getElementById('pending-table-body');
+      if (!tbody) return;
       tbody.innerHTML = '';
 
       if (pendingRegistrations.length === 0) {
@@ -1612,12 +1368,10 @@
             <td><span class="badge ${p.occup.includes('Estudante') ? 'badge-ok' : 'badge-warn'}">${p.occup || 'Geral'}</span></td>
             <td>${p.plan}</td>
             <td><strong style="color:var(--primary);">${totalToPay}$00</strong><br><small style="color:#666;">(500$ taxa + ${planPrice}$ plano)</small></td>
-            <td>
-              <button onclick="printPendingContract(${p.id})" class="btn-sm btn-blue">Ver Ficha</button>
-            </td>
+            <td><button type="button" onclick="printPendingContract(${p.id})" class="btn-sm btn-blue">Ver Ficha</button></td>
             <td style="text-align:center; white-space:nowrap;">
-              <button onclick="approveRegistration(${p.id})" class="btn-sm btn-green" style="font-weight:bold;">Aprovar</button>
-              <button onclick="rejectRegistration(${p.id})" class="btn-sm" style="background:#e03131;">Rejeitar</button>
+              <button type="button" onclick="approveRegistration(${p.id})" class="btn-sm btn-green">Aprovar</button>
+              <button type="button" onclick="rejectRegistration(${p.id})" class="btn-sm" style="background:#e03131;">Rejeitar</button>
             </td>
           </tr>
         `;
@@ -1627,16 +1381,16 @@
     async function approveRegistration(id) {
       const p = pendingRegistrations.find(x => x.id === id);
       if (!p) return;
-
       const autoBarcode = prompt(`Aprovar entrada de ${p.name}?\nConfirme ou digite o Código / ID do Membro:`, 'K' + (Math.floor(1000 + Math.random() * 9000)));
       if (!autoBarcode) return;
 
       const today = new Date().toISOString().split('T')[0];
-      const newMember = {
+      members.unshift({
         id: Date.now(),
         name: p.name,
         barcode: autoBarcode,
         phone: p.phone,
+        nif: p.nif || '',
         occup: p.occup,
         plan: p.plan,
         joinDate: today,
@@ -1655,9 +1409,8 @@
         goal: p.goal,
         experience: p.experience,
         signature: p.signature
-      };
-
-      members.unshift(newMember);
+      });
+      window.members = members;
       pendingRegistrations = pendingRegistrations.filter(x => x.id !== id);
 
       const pl = plans.find(x => x.name === p.plan);
@@ -1670,9 +1423,8 @@
         method: 'Numerário / Admissão'
       });
 
-      saveAll();
-      renderMembers();
-      renderPendings();
+      await saveAll();
+      renderAll();
       alert(`Membro "${p.name}" aprovado com sucesso!`);
     }
 
@@ -1688,310 +1440,22 @@
     function printPendingContract(id) {
       const p = pendingRegistrations.find(x => x.id === id);
       if (!p) return;
-
       const w = window.open('', 'ContratoKOSMO', 'width=900,height=950');
+      if (!w) return;
       w.document.write(`
-        <!DOCTYPE html>
-        <html lang="pt">
-        <head>
-          <title>Ficha e Contrato - Ginásio KOSMO</title>
-          <style>
-            body { font-family: 'Times New Roman', serif; padding: 40px; color: #111; line-height: 1.6; }
-            .header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 12px; margin-bottom: 25px; }
-            .fill { font-weight: bold; text-decoration: underline; }
-            .clause-box { border: 1px solid #333; padding: 15px; margin: 20px 0; background: #fafafa; }
-            .doc-preview { max-width: 300px; max-height: 200px; object-fit: contain; border: 1px solid #333; margin: 8px 0; display: block; }
-            .sigs { display: flex; justify-content: space-between; margin-top: 50px; text-align: center; }
-            .sig-col { width: 30%; }
-            .sig-line { border-top: 1px solid #000; margin-top: 45px; }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <h1>GINÁSIO KOSMO</h1>
-            <p>Praia, Terra Branca | Tel: 9232000 | email: ginasiokosmo@gmail.com</p>
-            <h2 style="margin: 10px 0 0; text-decoration: underline;">CONTRATO DE INSCRIÇÃO & ADMISSÃO</h2>
-          </div>
-          <p>Nome: <span class="fill">${p.name}</span>, filho(a) de <span class="fill">${p.father}</span> e de <span class="fill">${p.mother}</span>, nascido(a) aos <span class="fill">${p.birth}</span> (${p.age} anos), contacto: <span class="fill">${p.phone}</span>, residente em <span class="fill">${p.address}</span>.</p>
-          <p>Ocupação: <span class="fill">${p.occup || 'Trabalhador(a)'}</span> | Plano: <span class="fill">${p.plan}</span></p>
-          <p>Taxa de Inscrição: <span class="fill">500$00</span> | Peso: <span class="fill">${p.weight} kg</span>.</p>
-          <p>Doenças/Patologias: <span class="fill">${p.hasDisease}</span> (${p.diseaseDesc}).</p>
-          <p>Objetivo: <span class="fill">${p.goal}</span>. Experiência: <span class="fill">${p.experience}</span>.</p>
-
-          <hr style="margin: 20px 0;">
-          <h3>Documentos Anexados:</h3>
-          <div style="display: flex; gap: 20px; flex-wrap: wrap;">
-            <div>
-              <strong>Foto de Perfil:</strong><br>
-              ${p.photo ? `<img src="${p.photo}" class="doc-preview">` : '<em>Não anexada</em>'}
-            </div>
-            <div>
-              <strong>Doc. Identificação:</strong><br>
-              ${p.docId ? `<img src="${p.docId}" class="doc-preview">` : '<em>Não anexado</em>'}
-            </div>
-            ${p.occup.includes('Estudante') ? `
-            <div>
-              <strong>Comprovativo de Estudante:</strong><br>
-              ${p.studentDoc ? `<img src="${p.studentDoc}" class="doc-preview">` : '<em>Não anexado</em>'}
-            </div>` : ''}
-          </div>
-
-          <div class="clause-box">Compromisso com os pesos e aparelhos: <span class="fill">CONCORDO PLENAMENTE</span>.</div>
-          <div class="sigs">
-            <div class="sig-col">${p.signature ? `<img src="${p.signature}" style="max-height:45px;">` : ''}<div class="sig-line">Inscrito(a)</div></div>
-            <div class="sig-col"><div class="sig-line">Receção / Funcionário</div></div>
-            <div class="sig-col"><div class="sig-line">Homologação da Gerência</div></div>
-          </div>
-        `);
-        
-
-}
-</script>
-<style id="kosmo-sidebar-additions-style">
-  .kosmo-nav-group-title {
-    margin: 12px 14px 4px;
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: #9ca3af;
-  }
-  .kosmo-nav-extra-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 14px;
-    font-size: 0.88rem;
-    color: #e5e7eb;
-    cursor: pointer;
-    border-radius: 6px;
-    margin: 2px 8px;
-    text-decoration: none;
-    background: transparent;
-    border: none;
-    width: calc(100% - 16px);
-    text-align: left;
-  }
-  .kosmo-nav-extra-item:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: #ffffff;
-  }
-  .kosmo-nav-nif-sub {
-    font-size: 0.72rem;
-    color: #cbd5e1;
-    margin-top: 2px;
-  }
-</style>
-<script>
-
-</script>
-<script id="kosmo-sidebar-additions-js">
-function ativarSecaoKosmoPorRotulo(rotulo) {
-  const mapaPreferencias = {
-    'Dashboard Geral': ['dashboard', 'home', 'overview'],
-    'Membros Ativos & Gestão': ['members', 'membros', 'ativos'],
-    'Check-ins / Totem': ['checkins', 'check-in', 'totem'],
-    'POS (Carrinho)': ['pos', 'carrinho', 'loja', 'shop', 'store'],
-    'Produtos (A a Z)': ['produtos', 'products', 'loja', 'shop', 'store'],
-    'Categorias': ['categorias', 'categories', 'loja', 'shop', 'store'],
-    'Stock': ['stock', 'loja', 'shop', 'store'],
-    'Histórico de Vendas': ['vendas', 'sales', 'pagamentos', 'loja', 'shop'],
-    'Enviar WhatsApp': ['whatsapp', 'comunicacao', 'members', 'membros'],
-    'Chat & Feed Online': ['chat', 'feed', 'online', 'comunicacao'],
-    'Gerir Staff & Cartão Ponto': ['staff', 'ponto', 'colaboradores'],
-    'Pica Ponto (Manual)': ['ponto', 'picaponto', 'staff', 'colaboradores']
-  };
-
-  const palavras = (mapaPreferencias[rotulo] || [rotulo.toLowerCase()]);
-  const alvos = Array.from(document.querySelectorAll('aside a, aside button, nav a, nav button, [data-view], [onclick]'));
-
-  for (const p of palavras) {
-    const match = alvos.find(el => {
-      if (el.closest('#kosmo-extra-sidebar-container')) return false;
-      const txt = (el.innerText || '').toLowerCase();
-      const oc = (el.getAttribute('onclick') || '').toLowerCase();
-      const dv = (el.getAttribute('data-view') || '').toLowerCase();
-      return txt.includes(p) || oc.includes(p) || dv.includes(p);
-    });
-    if (match) {
-      match.click();
-      return;
-    }
-  }
-
-    // Encaminhamento seguro quando não existe botão prévio com esse rótulo exacto,
-    // preservando 100% das funções e secções existentes do Ginásio KOSMO
-    const low = rotulo.toLowerCase();
-    if (typeof navigate === 'function') {
-      if (low.includes('pos') || low.includes('produto') || low.includes('categoria') || low.includes('stock') || low.includes('venda')) {
-        navigate('loja');
-        const lojaSec = document.getElementById('view-loja');
-        if (lojaSec) {
-          let banner = document.getElementById('kosmo-loja-submodo-banner');
-          if (!banner) {
-            banner = document.createElement('div');
-            banner.id = 'kosmo-loja-submodo-banner';
-            banner.style.cssText = 'margin-bottom:12px;padding:10px 14px;border-radius:8px;background:#fff5f5;border-left:4px solid #e03131;font-weight:600;color:#212529;';
-            lojaSec.insertBefore(banner, lojaSec.firstChild);
-          }
-          banner.textContent = `Módulo Loja & Stock ativo: ${rotulo}`;
-        }
-        return;
-      }
-      if (low.includes('whatsapp') || low.includes('chat') || low.includes('feed')) {
-        const dest = document.getElementById('view-online') ? 'online' : 'membros';
-        navigate(dest);
-        return;
-      }
-    }
-  }
-
-
-function inserirItensExtraSidebarKosmo() {
-  if (document.getElementById('kosmo-extra-sidebar-container')) return;
-
-  const sidebar = document.querySelector('aside, nav, .sidebar, #sidebar');
-  if (!sidebar) return;
-
-  // Acrescenta informação de NIF e morada da primeira imagem sem apagar o cabeçalho existente
-  const cabecalho = sidebar.querySelector('h1, h2, .brand, .logo-area, .sidebar-header') || sidebar.firstElementChild;
-  if (cabecalho && !document.getElementById('kosmo-extra-nif-line')) {
-    const nifDiv = document.createElement('div');
-    nifDiv.id = 'kosmo-extra-nif-line';
-    nifDiv.className = 'kosmo-nav-nif-sub';
-    nifDiv.innerHTML = 'Frente Escola Amor De Deus &middot; NIF: 283023805';
-    cabecalho.appendChild(nifDiv);
-  }
-
-  const extraBox = document.createElement('div');
-  extraBox.id = 'kosmo-extra-sidebar-container';
-
-  const grupos = [
-    {
-      titulo: 'LOJA & STOCK',
-      itens: ['POS (Carrinho)', 'Produtos (A a Z)', 'Categorias', 'Stock', 'Histórico de Vendas']
-    },
-    {
-      titulo: 'COMUNICAÇÃO',
-      itens: ['Enviar WhatsApp', 'Chat & Feed Online']
-    }
-  ];
-
-  grupos.forEach(grupo => {
-    const gTitle = document.createElement('div');
-    gTitle.className = 'kosmo-nav-group-title';
-    gTitle.textContent = grupo.titulo;
-    extraBox.appendChild(gTitle);
-
-    grupo.itens.forEach(rotulo => {
-      const jaExiste = Array.from(sidebar.querySelectorAll('button, a')).some(el => (el.innerText || '').trim().toLowerCase().includes(rotulo.toLowerCase()));
-      if (jaExiste) return;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'kosmo-nav-extra-item';
-      btn.textContent = `• ${rotulo}`;
-      btn.addEventListener('click', () => ativarSecaoKosmoPorRotulo(rotulo));
-      extraBox.appendChild(btn);
-    });
-  });
-
-  // Insere antes do rodapé da sidebar (ou no final se não houver rodapé)
-  const rodape = Array.from(sidebar.children).reverse().find(el =>
-    /sair|terminar sessão|admin/i.test(el.innerText || '')
-  );
-  if (rodape) {
-    sidebar.insertBefore(extraBox, rodape);
-  } else {
-    sidebar.appendChild(extraBox);
-  }
-}
-
-document.addEventListener('DOMContentLoaded', () => setTimeout(inserirItensExtraSidebarKosmo, 120));
-setTimeout(inserirItensExtraSidebarKosmo, 450);
-</script>
-
-
-<script id="kosmo-direct-login-final">
-window.directLogin = function() {
-  var funcoesLogin = ['handleLogin', 'processLogin', 'login', 'doLogin', 'entrar', 'entrarNoSistema', 'fazerLogin'];
-  for (var i = 0; i < funcoesLogin.length; i++) {
-    var nomeFn = funcoesLogin[i];
-    if (typeof window[nomeFn] === 'function' && window[nomeFn] !== window.directLogin) {
+        <!DOCTYPE html><html lang="pt"><head><title>Ficha e Contrato - Ginásio KOSMO</title>
+        <style>body{font-family:'Times New Roman',serif;padding:40px;color:#111;line-height:1.6;}.header{text-align:center;border-bottom:2px solid #000;padding-bottom:12px;margin-bottom:25px;}.fill{font-weight:bold;text-decoration:underline;}</style>
+        </head><body>
+          <div class="header"><h1>GINÁSIO KOSMO</h1><p>Praia, Terra Branca | NIF: 283023805</p></div>
+          <p>Nome: <span class="fill">${p.name}</span> | Contacto: <span class="fill">${p.phone}</span> | Plano: <span class="fill">${p.plan}</span></p>
+          <p>Ocupação: <span class="fill">${p.occup || 'Trabalhador(a)'}</span> | Residência: <span class="fill">${p.address || '---'}</span></p>
+        </body></html>
+      `);
       try {
-        window[nomeFn]();
+        w.document.close();
+        setTimeout(() => { try { w.print(); } catch (err) {} }, 500);
       } catch (e) {}
     }
-  }
-
-  var userInput = document.getElementById('login-user') || document.getElementById('username') || document.querySelector('input[type="text"]');
-  var passInput = document.getElementById('login-pass') || document.getElementById('password') || document.querySelector('input[type="password"]');
-  var usuario = (userInput && userInput.value ? userInput.value : 'admin').trim() || 'admin';
-
-  try {
-    localStorage.setItem('kosmo_logged_in', 'true');
-    localStorage.setItem('kosmo_session_user', usuario);
-    localStorage.setItem('kosmo_session_role', 'ADMIN');
-  } catch (e) {}
-
-  // Esconde qualquer overlay/ecrã de login visível
-  var seletoresLogin = [
-    '#login-screen', '#loginOverlay', '#login-overlay', '#login-box',
-    '#login-modal', '#auth-screen', '.login-screen', '.login-overlay', '.login-container'
-  ];
-  seletoresLogin.forEach(function(sel) {
-    document.querySelectorAll(sel).forEach(function(el) {
-      if (el && !el.closest('aside, nav, .sidebar')) {
-        el.style.setProperty('display', 'none', 'important');
-        el.classList.add('hidden', 'd-none');
-      }
-    });
-  });
-
-  // Se o cartão de login estiver dentro de um wrapper de ecrã inteiro, esconde o pai direto sem esconder o app
-  var btnLogin = document.querySelector('button[onclick*="directLogin"]');
-  if (btnLogin) {
-    var cursor = btnLogin.parentElement;
-    while (cursor && cursor !== document.body) {
-      var estilo = window.getComputedStyle(cursor);
-      var temSidebar = cursor.querySelector('aside, nav, .sidebar');
-      if (!temSidebar && (estilo.position === 'fixed' || cursor.id.toLowerCase().includes('login'))) {
-        cursor.style.setProperty('display', 'none', 'important');
-        break;
-      }
-      cursor = cursor.parentElement;
-    }
-  }
-
-  // Mostra o painel / aplicação principal
-  var seletoresApp = [
-    '#app', '#main-app', '#dashboard', '#dashboard-container',
-    '#panel', '#admin-panel', '.app-container', '.main-layout', '.dashboard-wrapper'
-  ];
-  seletoresApp.forEach(function(sel) {
-    document.querySelectorAll(sel).forEach(function(el) {
-      if (el) {
-        el.style.setProperty('display', 'flex', 'important');
-        el.classList.remove('hidden', 'd-none', 'hide');
-      }
-    });
-  });
-
-  if (typeof renderAll === 'function') {
-    try { renderAll(); } catch (e) {}
-  }
-  if (typeof popularSelectCartaoDigital === 'function') {
-    try { popularSelectCartaoDigital(); } catch (e) {}
-  }
-};
-</script>
-<script>
-
-      try {
-        if (typeof w !== 'undefined' && w && w.document) {
-          w.document.close();
-          setTimeout(() => { try { w.print(); } catch (err) {} }, 500);
-        }
-      } catch (e) {}
 
     function getRegistrationUrl() {
       return window.location.origin + window.location.pathname + '#inscricao';
@@ -2012,7 +1476,7 @@ window.directLogin = function() {
     }
 
     function copyShareLink() {
-      navigator.clipboard.writeText(getRegistrationUrl());
+      navigator.clipboard?.writeText(getRegistrationUrl());
       alert('Link de inscrição copiado!');
     }
 
@@ -2023,52 +1487,25 @@ window.directLogin = function() {
     function directLogin() {
       const userEl = document.getElementById('log-user');
       const passEl = document.getElementById('log-pass');
-
       const u = (userEl ? userEl.value : 'admin').trim().toLowerCase();
       const p = (passEl ? passEl.value : '').trim();
 
-      const listaStaff = typeof staffs !== 'undefined' && Array.isArray(staffs)
-        ? staffs
-        : (Array.isArray(window.staffs) ? window.staffs : []);
-
-      const user = listaStaff.find(
-        s => s && s.user && String(s.user).trim().toLowerCase() === u && String(s.pass || '') === p
+      const listaStaff = Array.isArray(staffs) ? staffs : [];
+      const found = listaStaff.find(
+        s => s && s.user && String(s.user).trim().toLowerCase() === u && String(s.pass || s.code || '') === p
       );
 
-      if (user || (u === 'admin' && p === 'admin123')) {
-        const defaultUser = { name: 'Administrador', role: 'Admin' };
-        window.currentUser = user || defaultUser;
-        if (typeof currentUser !== 'undefined') {
-          currentUser = window.currentUser;
-        }
-
+      if (found || (u === 'admin' && p === 'admin123')) {
+        currentUser = found || { name: 'Administrador', role: 'admin' };
+        window.currentUser = currentUser;
         document.querySelectorAll('#login-overlay').forEach(el => {
           el.style.setProperty('display', 'none', 'important');
         });
-
         const nameEl = document.getElementById('logged-name');
-        if (nameEl) nameEl.innerText = window.currentUser.name;
-
         const roleEl = document.getElementById('logged-role');
-        if (roleEl) roleEl.innerText = String(window.currentUser.role || 'Admin').toUpperCase();
-
-        try {
-          if (typeof navigate === 'function') {
-            navigate('membros');
-          } else if (typeof showTab === 'function') {
-            showTab('membros');
-          }
-        } catch (err) {
-          console.error('Erro ao navegar para membros:', err);
-        }
-
-        try {
-          if (typeof renderAll === 'function') {
-            renderAll();
-          }
-        } catch (err) {
-          console.error('Erro ao renderizar dados:', err);
-        }
+        if (nameEl) nameEl.innerText = currentUser.name;
+        if (roleEl) roleEl.innerText = String(currentUser.role || 'Admin').toUpperCase();
+        renderAll();
       } else {
         alert('Credenciais incorretas.');
       }
@@ -2081,49 +1518,57 @@ window.directLogin = function() {
       });
     }
 
-function toggleSidebar() {
-  const aside = document.getElementById('sidebar-panel');
-  if (aside) aside.classList.toggle('collapsed');
-}
-
-function openTotemWindow() {
-  window.open('totem.html', 'TotemKosmo', 'width=1280,height=800');
-}
-
     function navigate(viewId) {
       document.querySelectorAll('.view-section').forEach(el => el.classList.remove('active'));
       document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
       const titles = {
-        dashboard: 'Dashboard Geral', membros: 'Membros Ativos', pendentes: 'Inscrições Pendentes de Aprovação',
-        'relatorio-turno': 'Relatório de Turno', checkins: 'Check-ins', planos: 'Planos', cartaodigital: 'Cartão Digital',
-        online: 'Link & QR Code de Inscrição', pagamentos: 'Pagamentos & Faturas', despesas: 'Despesas & Contas',
-        salarios: 'Salários', loja: 'Loja', manutencao: 'Reportes & Manutenção', colaboradores: 'Gerir Staff',
-        picaponto: 'Pica Ponto', backup: 'Backup & Migração GYMMER'
+        dashboard: 'Dashboard Geral',
+        membros: 'Membros Ativos',
+        pendentes: 'Inscrições Pendentes de Aprovação',
+        'relatorio-turno': 'Relatório de Turno',
+        checkins: 'Check-ins',
+        planos: 'Planos',
+        cartaodigital: 'Cartão Digital',
+        online: 'Link & QR Code de Inscrição',
+        pagamentos: 'Pagamentos & Faturas',
+        despesas: 'Despesas & Contas',
+        salarios: 'Salários',
+        loja: 'Loja',
+        manutencao: 'Reportes & Manutenção',
+        colaboradores: 'Gerir Staff',
+        picaponto: 'Pica Ponto',
+        backup: 'Backup & Migração GYMMER'
       };
-      document.getElementById('page-title').innerText = titles[viewId] || 'Gestão KOSMO';
+      const titleEl = document.getElementById('page-title');
+      if (titleEl) titleEl.innerText = titles[viewId] || 'Gestão KOSMO';
+
+      const navBtn = Array.from(document.querySelectorAll('.nav-item')).find(btn => {
+        const oc = btn.getAttribute('onclick') || '';
+        return oc.includes(`'${viewId}'`);
+      });
+      if (navBtn) navBtn.classList.add('active');
+
+      const target = document.getElementById('view-' + viewId);
+      if (target) target.classList.add('active');
+
       if (viewId === 'checkins' && document.getElementById('chk-input')) document.getElementById('chk-input').focus();
       if (viewId === 'pendentes') renderPendings();
       if (viewId === 'online') initShareModule();
-      if (viewId === 'cartaodigital' && typeof renderDigitalCard === 'function') renderDigitalCard();
-      if (viewId === 'colaboradores' && typeof renderStaffs === 'function') renderStaffs();
-      const target = document.getElementById('view-' + viewId);
-      if (target) target.classList.add('active');
+      if (viewId === 'cartaodigital' && typeof renderDigitalCard === 'function') {
+        popularSelectCartaoDigital();
+        renderDigitalCard();
+      }
+      if (viewId === 'colaboradores') renderStaffs();
+      if (viewId === 'planos') atualizarTabelaPlanosKosmo();
     }
 
     function closeModal(id) {
-      document.getElementById(id).style.display = 'none';
-    }
-
-    function renderAvatar(photoUrl, name, size = 110) {
-      if (photoUrl && photoUrl.trim() !== '') {
-        return `<img src="${photoUrl}" style="width:${size}px; height:${size}px; border-radius:50%; object-fit:cover; border:3px solid #ced4da;">`;
-      }
-      const initials = (name || 'K').split(' ').map(n => n[0]).filter((_, i) => i < 2).join('');
-      return `<div class="avatar-circle" style="width:${size}px; height:${size}px; font-size:${size > 100 ? '2rem' : '1.2rem'};">${initials}</div>`;
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
     }
 
     function populateSelects() {
-      const planSelects = document.querySelectorAll('#m-plan, #em-plan, #c-plan');
+      const planSelects = document.querySelectorAll('#m-plan, #c-plan');
       planSelects.forEach(sel => {
         if (!sel) return;
         const currentVal = sel.value;
@@ -2131,34 +1576,132 @@ function openTotemWindow() {
         plans.forEach(p => {
           sel.innerHTML += `<option value="${p.name}">${p.name} (${p.price}$00)</option>`;
         });
-        sel.value = currentVal;
+        if (currentVal) sel.value = currentVal;
+      });
+
+      const paySel = document.getElementById('pay-member');
+      if (paySel) {
+        paySel.innerHTML = `<option value="">-- Selecione o Membro --</option>` +
+          members.map(m => `<option value="${m.name}">${m.name} (${m.barcode || ''})</option>`).join('');
+      }
+
+      const staffSelects = document.querySelectorAll('#sal-staff, #punch-staff, #turno-sai, #turno-entra');
+      staffSelects.forEach(sel => {
+        if (!sel) return;
+        sel.innerHTML = `<option value="">-- Selecione --</option>` +
+          staffs.map(s => `<option value="${s.name}">${s.name}</option>`).join('');
       });
     }
 
     function updateDashboard() {
       const total = members.length;
-      let active = 0, expired = 0;
+      let active = 0, expiring = 0, expired = 0;
       const now = new Date();
 
       members.forEach(m => {
         const pl = plans.find(p => p.name === m.plan);
         const days = pl ? pl.days : 30;
-        const due = new Date(m.date);
-        due.setDate(due.getDate() + days);
-        if ((due - now) >= 0) active++;
-        else expired++;
+        const baseDate = new Date(m.date || m.joinDate || Date.now());
+        const due = new Date(baseDate);
+        due.setDate(due.getDate() + Number(days || 30));
+        const diffDays = Math.ceil((due - now) / (1000 * 60 * 60 * 24));
+        if (diffDays < 0) expired++;
+        else {
+          active++;
+          if (diffDays <= 7) expiring++;
+        }
       });
 
       if (document.getElementById('sum-total')) document.getElementById('sum-total').innerText = total;
       if (document.getElementById('sum-active')) document.getElementById('sum-active').innerText = active;
+      if (document.getElementById('sum-expiring')) document.getElementById('sum-expiring').innerText = expiring;
       if (document.getElementById('sum-expired')) document.getElementById('sum-expired').innerText = expired;
+
+      const inflows = payments.reduce((acc, p) => acc + Number(p.amount || 0), 0);
+      const outflows = expenses.reduce((acc, e) => acc + Number(e.amount || 0), 0) + salaries.reduce((acc, s) => acc + Number(s.amount || 0), 0);
+      const net = inflows - outflows;
+
+      if (document.getElementById('dash-inflows')) document.getElementById('dash-inflows').innerText = inflows + ' ECV';
+      if (document.getElementById('dash-outflows')) document.getElementById('dash-outflows').innerText = outflows + ' ECV';
+      if (document.getElementById('dash-net')) document.getElementById('dash-net').innerText = net + ' ECV';
     }
 
-    function renderAll() {
-      if (typeof updateDashboard === 'function') updateDashboard();
-      if (typeof renderMembers === 'function') renderMembers();
-      if (typeof renderProducts === 'function') renderProducts();
-      if (typeof renderPendingBadge === 'function') renderPendingBadge();
+    async function addMember() {
+      const name = (document.getElementById('m-name')?.value || '').trim();
+      const barcode = (document.getElementById('m-barcode')?.value || '').trim() || ('K' + Math.floor(1000 + Math.random() * 9000));
+      const phone = (document.getElementById('m-phone')?.value || '').trim();
+      const nif = (document.getElementById('m-nif')?.value || '').trim();
+      const occup = document.getElementById('m-occup')?.value || 'Trabalhador(a)';
+      const plan = document.getElementById('m-plan')?.value || 'Musculação Simples';
+      const joinDate = document.getElementById('m-join')?.value || new Date().toISOString().split('T')[0];
+
+      if (!name) {
+        alert('Indique o nome completo do membro.');
+        return;
+      }
+
+      const photo = await readFileAsBase64(document.getElementById('m-photo')?.files?.[0]);
+      const docId = await readFileAsBase64(document.getElementById('m-doc-id')?.files?.[0]);
+      const studentDoc = await readFileAsBase64(document.getElementById('m-student-doc')?.files?.[0]);
+
+      members.unshift({
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        name,
+        barcode,
+        phone,
+        nif,
+        occup,
+        plan,
+        joinDate,
+        date: joinDate,
+        photo,
+        foto: photo,
+        docId,
+        studentDoc
+      });
+      window.members = members;
+
+      ['m-name', 'm-barcode', 'm-phone', 'm-nif'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+
+      await saveAll();
+      renderAll();
+      populateSelects();
+    }
+
+    function filterMembers() {
+      const q = (document.getElementById('member-search')?.value || '').trim().toLowerCase();
+      if (!q) {
+        renderMembers(members);
+        return;
+      }
+      const filtrados = members.filter(m =>
+        String(m.name || '').toLowerCase().includes(q) ||
+        String(m.barcode || '').toLowerCase().includes(q) ||
+        String(m.phone || '').toLowerCase().includes(q)
+      );
+      renderMembers(filtrados);
+    }
+
+    async function renewMember(memberId) {
+      const m = encontrarMembroPorId(memberId);
+      if (!m) return;
+      const today = new Date().toISOString().split('T')[0];
+      m.date = today;
+      const pl = plans.find(p => p.name === m.plan);
+      const valor = pl ? Number(pl.price || 2500) : 2500;
+      payments.unshift({
+        id: Date.now(),
+        date: new Date().toLocaleDateString('pt-PT'),
+        member: `${m.name} (Renovação ${m.plan})`,
+        amount: valor,
+        method: 'Numerário'
+      });
+      await saveAll();
+      renderAll();
+      alert(`Subscrição de "${m.name}" renovada com sucesso!`);
     }
 
     function renderMembers(list = members) {
@@ -2170,36 +1713,181 @@ function openTotemWindow() {
       list.forEach(m => {
         const pl = plans.find(p => p.name === m.plan);
         const days = pl ? pl.days : 30;
-        const due = new Date(m.date);
-        due.setDate(due.getDate() + days);
+        const baseDate = new Date(m.date || m.joinDate || Date.now());
+        const due = new Date(baseDate);
+        due.setDate(due.getDate() + Number(days || 30));
         const diff = Math.ceil((due - now) / (1000 * 60 * 60 * 24));
 
-        let badge = `<span class="badge ${diff >= 0 ? 'badge-ok' : 'badge-err'}">${diff >= 0 ? diff + ' dias' : 'Expirado'}</span>`;
-        const zap = `https://wa.me/${(m.phone||'').replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Olá ' + m.name + ', saudações do Ginásio KOSMO!')}`;
+        const badge = `<span class="badge ${diff >= 0 ? 'badge-ok' : 'badge-err'}">${diff >= 0 ? diff + ' dias' : 'Expirado'}</span>`;
+        const zap = `https://wa.me/${(m.phone || '').replace(/[^0-9]/g, '')}?text=${encodeURIComponent('Olá ' + m.name + ', saudações do Ginásio KOSMO!')}`;
 
         tbody.innerHTML += `
           <tr>
-            <td><strong>${m.barcode}</strong></td>
-            <td><strong>${m.name}</strong></td>
+            <td><strong>${m.barcode || '-'}</strong></td>
+            <td><strong>${m.name || '-'}</strong></td>
             <td>${m.phone || '---'}</td>
-            <td>${m.plan}</td>
-            <td>${due.toLocaleDateString('pt-PT')}</td>
+            <td>${m.plan || '-'}</td>
+            <td>${isNaN(due.getTime()) ? '-' : due.toLocaleDateString('pt-PT')}</td>
             <td>${badge}</td>
             <td><a href="${zap}" target="_blank" style="background:#25d366; color:#fff; text-decoration:none; padding:3px 7px; border-radius:4px; font-weight:bold; font-size:0.75rem;">WhatsApp</a></td>
             <td style="text-align: center; white-space: nowrap;">
-              <button class="btn-action" title="Ver Detalhes" onclick="openViewMember(${m.id})">👁️</button>
-              <button class="btn-action" title="Editar Dados e Documentos" onclick="openEditMember(${m.id})" style="color:#1971c2;">✏️</button>
-              <button class="btn-action" title="Renovar Subscrição" onclick="renewMember(${m.id})">🔄</button>
-              <button class="btn-action" title="Eliminar Membro" style="color:#d9480f;" onclick="deleteMember(${m.id})">🗑️</button>
+              <button type="button" class="btn-action" title="Ver Detalhes" onclick="openViewMember('${m.id}')">👁️</button>
+              <button type="button" class="btn-action" title="Editar Dados e Documentos" onclick="openEditMember('${m.id}')" style="color:#1971c2;">✏️</button>
+              <button type="button" class="btn-action" title="Renovar Subscrição" onclick="renewMember('${m.id}')">🔄</button>
+              <button type="button" class="btn-action" title="Eliminar Membro" style="color:#d9480f;" onclick="deleteMember('${m.id}')">🗑️</button>
             </td>
           </tr>
         `;
       });
-      updateStripStats();
+    }
+
+    function renderPayments() {
+      const tbody = document.getElementById('payments-table-body');
+      if (!tbody) return;
+      tbody.innerHTML = payments.map(p => `
+        <tr><td>${p.date}</td><td>${p.member}</td><td>${p.amount}$00</td><td>${p.method}</td></tr>
+      `).join('');
+    }
+
+    function renderExpenses() {
+      const tbody = document.getElementById('expense-table-body');
+      if (!tbody) return;
+      tbody.innerHTML = expenses.map(e => `
+        <tr><td>${e.date}</td><td>${e.desc}</td><td>${e.category}</td><td>${e.amount}$00</td></tr>
+      `).join('');
+    }
+
+    function renderSalaries() {
+      const tbody = document.getElementById('salaries-table-body');
+      if (!tbody) return;
+      tbody.innerHTML = salaries.map(s => `
+        <tr><td>${s.date}</td><td>${s.staff}</td><td>${s.month || '-'}</td><td>${s.amount}$00</td></tr>
+      `).join('');
+    }
+
+    function renderMaintenance() {
+      const tbody = document.getElementById('maint-table-body');
+      if (!tbody) return;
+      tbody.innerHTML = maints.map(m => `
+        <tr><td>${m.date}</td><td>${m.equip}</td><td>${m.issue}</td><td>${m.priority}</td><td>${m.status}</td></tr>
+      `).join('');
+    }
+
+    function renderPunches() {
+      const tbody = document.getElementById('punch-table-body');
+      if (!tbody) return;
+      tbody.innerHTML = punches.map(p => `
+        <tr><td>${p.datetime}</td><td>${p.staff}</td><td>${p.type}</td></tr>
+      `).join('');
+    }
+
+    function renderStaffs() {
+      const tbody = document.getElementById('staff-table-body');
+      if (!tbody) return;
+      tbody.innerHTML = staffs.map(s => `
+        <tr>
+          <td><strong>${s.name}</strong></td>
+          <td>${s.user || s.username || '-'}</td>
+          <td>${s.role || 'Receção'}</td>
+          <td style="text-align:center;">
+            <button type="button" class="btn-sm btn-blue" onclick="openEditStaff('${s.id}')">Editar</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function openEditStaff(id) {
+      const st = staffs.find(s => String(s.id) === String(id));
+      if (!st) return;
+      document.getElementById('edit-st-id').value = st.id;
+      document.getElementById('edit-st-name').value = st.name || '';
+      document.getElementById('edit-st-user').value = st.user || st.username || '';
+      document.getElementById('edit-st-pass').value = st.pass || st.code || '';
+      document.getElementById('edit-st-role').value = st.role || 'rececao';
+      document.getElementById('modal-edit-staff').style.display = 'flex';
+    }
+
+    async function saveStaffEdit(e) {
+      e.preventDefault();
+      const id = document.getElementById('edit-st-id').value;
+      const idx = staffs.findIndex(s => String(s.id) === String(id));
+      if (idx < 0) return;
+      staffs[idx] = {
+        ...staffs[idx],
+        name: document.getElementById('edit-st-name').value.trim(),
+        user: document.getElementById('edit-st-user').value.trim(),
+        username: document.getElementById('edit-st-user').value.trim(),
+        pass: document.getElementById('edit-st-pass').value.trim(),
+        code: document.getElementById('edit-st-pass').value.trim(),
+        role: document.getElementById('edit-st-role').value
+      };
+      closeModal('modal-edit-staff');
+      await saveAll();
+      renderStaffs();
+      populateSelects();
+    }
+
+    async function salvarRelatorioTurno() {
+      const item = {
+        id: Date.now(),
+        data: new Date().toLocaleDateString('pt-PT'),
+        sai: document.getElementById('turno-sai')?.value || '-',
+        entra: document.getElementById('turno-entra')?.value || '-',
+        higiene: document.getElementById('turno-higiene')?.value || '-',
+        pesos: document.getElementById('turno-pesos')?.value || '-',
+        vendas: document.getElementById('turno-vendas-resumo')?.value || '-',
+        mensalidades: document.getElementById('turno-mensalidades-qtd')?.value || '0',
+        concordancia: document.getElementById('turno-concordancia')?.value || 'Concordo Plenamente'
+      };
+      turnos.unshift(item);
+      await saveAll();
+      renderTurnos();
+      alert('Relatório de turno guardado com sucesso!');
+    }
+
+    function renderTurnos() {
+      const tbody = document.getElementById('turno-table-body');
+      if (!tbody) return;
+      if (!turnos.length) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#777;">Sem relatórios registados.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = turnos.map(t => `
+        <tr>
+          <td>${t.data}</td>
+          <td>${t.sai} ➔ ${t.entra}</td>
+          <td>${t.higiene} / ${t.pesos}</td>
+          <td>${t.vendas} (${t.mensalidades} mens.)</td>
+          <td>${t.concordancia}</td>
+        </tr>
+      `).join('');
+    }
+
+    function onScan(ev) {
+      if (ev.key !== 'Enter') return;
+      const code = (ev.target.value || '').trim().toLowerCase();
+      ev.target.value = '';
+      const m = members.find(x => String(x.barcode || '').toLowerCase() === code);
+      const standby = document.getElementById('totem-standby');
+      const activeBox = document.getElementById('totem-active');
+      if (!m) {
+        alert('Código não encontrado.');
+        return;
+      }
+      if (standby) standby.style.display = 'none';
+      if (activeBox) activeBox.style.display = 'block';
+      document.getElementById('chk-name').innerText = m.name || '';
+      document.getElementById('chk-plan').innerText = 'Plano: ' + (m.plan || '-');
+      document.getElementById('chk-valid').innerText = 'Data: ' + (m.date || m.joinDate || '-');
+      const b = document.getElementById('chk-badge');
+      if (b) {
+        b.style.background = '#2b8a3e';
+        b.innerText = 'ACESSO AUTORIZADO';
+      }
     }
 
     function renderProducts() {
-      const tbody = document.getElementById('product-table-body') || document.getElementById('products-table-body');
+      const tbody = document.getElementById('product-table-body');
       if (!tbody) return;
       tbody.innerHTML = '';
       (window.products || []).forEach(p => {
@@ -2209,25 +1897,52 @@ function openTotemWindow() {
             <td>${p.price}$00</td>
             <td>${p.stock ?? 0}</td>
             <td>
-              <button class="btn-action" onclick="editProduct(${p.id})">✏️</button>
-              <button class="btn-action" style="color:#d9480f;" onclick="deleteProduct(${p.id})">🗑️</button>
+              <button type="button" class="btn-action" onclick="editProduct(${p.id})">✏️</button>
+              <button type="button" class="btn-action" style="color:#d9480f;" onclick="deleteProduct(${p.id})">🗑️</button>
             </td>
           </tr>
         `;
       });
     }
 
-    function updateStripStats() {
-      const activeCount = members.filter(m => {
-        const pl = plans.find(p => p.name === m.plan);
-        const days = pl ? pl.days : 30;
-        const due = new Date(m.date);
-        due.setDate(due.getDate() + days);
-        return (due - new Date()) >= 0;
-      }).length;
+    async function editProduct(id) {
+      const p = products.find(x => String(x.id) === String(id));
+      if (!p) return;
+      const novoNome = prompt('Nome do produto:', p.name);
+      if (!novoNome) return;
+      const novoPreco = Number(prompt('Preço (ECV):', p.price) || p.price);
+      const novoStock = Number(prompt('Stock:', p.stock) ?? p.stock);
+      p.name = novoNome.trim();
+      p.price = novoPreco;
+      p.stock = novoStock;
+      window.products = products;
+      await saveAll();
+      renderProducts();
+    }
 
-      const el = document.getElementById('strip-active-count');
-      if (el) el.innerText = activeCount;
+    async function deleteProduct(id) {
+      if (!confirm('Eliminar este produto?')) return;
+      products = products.filter(x => String(x.id) !== String(id));
+      window.products = products;
+      await saveAll();
+      renderProducts();
+    }
+
+    function renderAll() {
+      updateDashboard();
+      renderMembers();
+      renderProducts();
+      renderPendingBadge();
+      renderPendings();
+      renderPayments();
+      renderExpenses();
+      renderSalaries();
+      renderMaintenance();
+      renderPunches();
+      renderStaffs();
+      renderTurnos();
+      atualizarTabelaPlanosKosmo();
+      if (typeof popularSelectCartaoDigital === 'function') popularSelectCartaoDigital();
     }
 
     window.onload = function() {
@@ -2236,17 +1951,13 @@ function openTotemWindow() {
         if (!isPublic) {
           const logOverlay = document.getElementById('login-overlay');
           if (logOverlay) logOverlay.style.display = 'flex';
-
-          if (typeof setupImages === 'function') setupImages();
-          if (typeof populateSelects === 'function') populateSelects();
-          if (typeof updateDashboard === 'function') updateDashboard();
-          if (typeof renderMembers === 'function') renderMembers();
-          if (typeof renderProducts === 'function') renderProducts();
-          if (typeof renderPendingBadge === 'function') renderPendingBadge();
-          if (typeof loadCloudData === 'function') loadCloudData();
+          setupImages();
+          populateSelects();
+          renderAll();
+          loadCloudData();
         }
       } catch (err) {
-        console.error("Erro crítico no carregamento, ativando modo de segurança:", err);
+        console.error("Erro no carregamento, mantendo modo local:", err);
         const logOverlay = document.getElementById('login-overlay');
         if (logOverlay) logOverlay.style.display = 'flex';
       }
@@ -2255,7 +1966,87 @@ function openTotemWindow() {
     window.onhashchange = function() {
       checkPublicMode();
     };
-  
+  </script>
+
+  <script id="kosmo-sidebar-additions-js">
+    function ativarSecaoKosmoPorRotulo(rotulo) {
+      const low = String(rotulo || '').toLowerCase();
+      if (typeof navigate === 'function') {
+        if (low.includes('pos') || low.includes('produto') || low.includes('categoria') || low.includes('stock') || low.includes('venda') || low.includes('loja')) {
+          navigate('loja');
+          const lojaSec = document.getElementById('view-loja');
+          if (lojaSec) {
+            let banner = document.getElementById('kosmo-loja-submodo-banner');
+            if (!banner) {
+              banner = document.createElement('div');
+              banner.id = 'kosmo-loja-submodo-banner';
+              banner.style.cssText = 'margin-bottom:12px;padding:10px 14px;border-radius:8px;background:#fff5f5;border-left:4px solid #e03131;font-weight:600;color:#212529;';
+              lojaSec.insertBefore(banner, lojaSec.firstChild);
+            }
+            banner.textContent = `Módulo Loja & Stock ativo: ${rotulo}`;
+          }
+          return;
+        }
+        if (low.includes('whatsapp') || low.includes('chat') || low.includes('feed')) {
+          navigate('online');
+          return;
+        }
+      }
+    }
+
+    function inserirItensExtraSidebarKosmo() {
+      if (document.getElementById('kosmo-extra-sidebar-container')) return;
+      const sidebar = document.querySelector('aside#sidebar-panel') || document.querySelector('aside, nav');
+      if (!sidebar) return;
+
+      const cabecalho = sidebar.querySelector('.gym-header');
+      if (cabecalho && !document.getElementById('kosmo-extra-nif-line')) {
+        const nifDiv = document.createElement('div');
+        nifDiv.id = 'kosmo-extra-nif-line';
+        nifDiv.className = 'kosmo-nav-nif-sub';
+        nifDiv.innerHTML = 'Frente Escola Amor De Deus &middot; NIF: 283023805';
+        cabecalho.appendChild(nifDiv);
+      }
+
+      const menuScroll = sidebar.querySelector('.menu-scroll') || sidebar;
+      const extraBox = document.createElement('div');
+      extraBox.id = 'kosmo-extra-sidebar-container';
+
+      const grupos = [
+        {
+          titulo: 'LOJA & STOCK',
+          itens: ['POS (Carrinho)', 'Produtos (A a Z)', 'Categorias', 'Stock', 'Histórico de Vendas']
+        },
+        {
+          titulo: 'COMUNICAÇÃO',
+          itens: ['Enviar WhatsApp', 'Chat & Feed Online']
+        }
+      ];
+
+      grupos.forEach(grupo => {
+        const gTitle = document.createElement('div');
+        gTitle.className = 'kosmo-nav-group-title';
+        gTitle.textContent = grupo.titulo;
+        extraBox.appendChild(gTitle);
+
+        grupo.itens.forEach(rotulo => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'kosmo-nav-extra-item';
+          btn.textContent = `• ${rotulo}`;
+          btn.addEventListener('click', () => ativarSecaoKosmoPorRotulo(rotulo));
+          extraBox.appendChild(btn);
+        });
+      });
+
+      menuScroll.appendChild(extraBox);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => setTimeout(inserirItensExtraSidebarKosmo, 120));
+    setTimeout(inserirItensExtraSidebarKosmo, 450);
+  </script>
+
+  <script>
     function normalizarChaveLinha(obj) {
       const mapa = {};
       Object.keys(obj || {}).forEach(k => {
@@ -2329,9 +2120,8 @@ function openTotemWindow() {
 
       if (Array.isArray(raiz)) {
         const convertidos = raiz.map(normalizarChaveLinha).filter(Boolean);
-        if (typeof members !== 'undefined') {
-          members = mesclarPorIdOuCodigo(members, convertidos, mesclar);
-        }
+        members = mesclarPorIdOuCodigo(members, convertidos, mesclar);
+        window.members = members;
         return convertidos.length;
       }
 
@@ -2340,43 +2130,21 @@ function openTotemWindow() {
       }
 
       let totalImportados = 0;
-
-      if (Array.isArray(raiz.members) && typeof members !== 'undefined') {
+      if (Array.isArray(raiz.members)) {
         const membrosNorm = raiz.members.map(m => normalizarChaveLinha(m) || m);
         members = mesclarPorIdOuCodigo(members, membrosNorm, mesclar);
+        window.members = members;
         totalImportados += membrosNorm.length;
       }
-      if (Array.isArray(raiz.pendingRegistrations) && typeof pendingRegistrations !== 'undefined') {
-        pendingRegistrations = mesclarPorIdOuCodigo(pendingRegistrations, raiz.pendingRegistrations, mesclar);
-      }
-      if (Array.isArray(raiz.plans) && typeof plans !== 'undefined') {
-        plans = mesclarPorIdOuCodigo(plans, raiz.plans, mesclar);
-      }
-      if (Array.isArray(raiz.products) && typeof products !== 'undefined') {
-        products = mesclarPorIdOuCodigo(products, raiz.products, mesclar);
-      }
-      if (Array.isArray(raiz.payments) && typeof payments !== 'undefined') {
-        payments = mesclarPorIdOuCodigo(payments, raiz.payments, mesclar);
-      }
-      if (Array.isArray(raiz.expenses) && typeof expenses !== 'undefined') {
-        expenses = mesclarPorIdOuCodigo(expenses, raiz.expenses, mesclar);
-      }
-      if (Array.isArray(raiz.salaries) && typeof salaries !== 'undefined') {
-        salaries = mesclarPorIdOuCodigo(salaries, raiz.salaries, mesclar);
-      }
-      if (Array.isArray(raiz.maints) && typeof maints !== 'undefined') {
-        maints = mesclarPorIdOuCodigo(maints, raiz.maints, mesclar);
-      }
-      if (Array.isArray(raiz.punches) && typeof punches !== 'undefined') {
-        punches = mesclarPorIdOuCodigo(punches, raiz.punches, mesclar);
-      }
-      if (Array.isArray(raiz.staffs) && typeof staffs !== 'undefined') {
-        staffs = mesclarPorIdOuCodigo(staffs, raiz.staffs, mesclar);
-      }
-      if (Array.isArray(raiz.attendanceLogs)) {
-        localStorage.setItem('kosmo_attendance_logs', JSON.stringify(raiz.attendanceLogs));
-      }
-
+      if (Array.isArray(raiz.pendingRegistrations)) pendingRegistrations = mesclarPorIdOuCodigo(pendingRegistrations, raiz.pendingRegistrations, mesclar);
+      if (Array.isArray(raiz.plans)) { plans = mesclarPorIdOuCodigo(plans, raiz.plans, mesclar); window.plans = plans; }
+      if (Array.isArray(raiz.products)) { products = mesclarPorIdOuCodigo(products, raiz.products, mesclar); window.products = products; }
+      if (Array.isArray(raiz.payments)) payments = mesclarPorIdOuCodigo(payments, raiz.payments, mesclar);
+      if (Array.isArray(raiz.expenses)) expenses = mesclarPorIdOuCodigo(expenses, raiz.expenses, mesclar);
+      if (Array.isArray(raiz.salaries)) salaries = mesclarPorIdOuCodigo(salaries, raiz.salaries, mesclar);
+      if (Array.isArray(raiz.maints)) maints = mesclarPorIdOuCodigo(maints, raiz.maints, mesclar);
+      if (Array.isArray(raiz.punches)) punches = mesclarPorIdOuCodigo(punches, raiz.punches, mesclar);
+      if (Array.isArray(raiz.staffs)) staffs = mesclarPorIdOuCodigo(staffs, raiz.staffs, mesclar);
       return totalImportados;
     }
 
@@ -2385,7 +2153,6 @@ function openTotemWindow() {
       const statusEl = document.getElementById('universal-backup-status');
       const mergeCheckbox = document.getElementById('universal-merge-mode');
       const mesclar = mergeCheckbox ? mergeCheckbox.checked : true;
-
       if (!file) return;
 
       const nomeFicheiro = file.name.toLowerCase();
@@ -2393,36 +2160,23 @@ function openTotemWindow() {
 
       try {
         let dadosLidos = null;
-
         if (nomeFicheiro.endsWith('.json')) {
-          const texto = await file.text();
-          dadosLidos = JSON.parse(texto);
-        } else if (
-          nomeFicheiro.endsWith('.xlsx') ||
-          nomeFicheiro.endsWith('.xls') ||
-          nomeFicheiro.endsWith('.csv') ||
-          nomeFicheiro.endsWith('.txt')
-        ) {
-          if (typeof XLSX === 'undefined') {
-            throw new Error('Biblioteca XLSX não carregada. Confirme o script do SheetJS no <head>.');
-          }
+          dadosLidos = JSON.parse(await file.text());
+        } else if (nomeFicheiro.endsWith('.xlsx') || nomeFicheiro.endsWith('.xls') || nomeFicheiro.endsWith('.csv') || nomeFicheiro.endsWith('.txt')) {
+          if (typeof XLSX === 'undefined') throw new Error('Biblioteca XLSX não carregada.');
           const buffer = await file.arrayBuffer();
           const workbook = XLSX.read(buffer, { type: 'array' });
           const primeiraFolha = workbook.SheetNames[0];
-          if (!primeiraFolha) {
-            throw new Error('A folha do ficheiro Excel/CSV está vazia.');
-          }
-          const worksheet = workbook.Sheets[primeiraFolha];
-          dadosLidos = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+          if (!primeiraFolha) throw new Error('A folha do ficheiro está vazia.');
+          dadosLidos = XLSX.utils.sheet_to_json(workbook.Sheets[primeiraFolha], { defval: '' });
         } else {
           throw new Error('Formato não suportado. Use .json, .xlsx, .xls ou .csv.');
         }
 
         const qtd = aplicarPayloadUniversal(dadosLidos, mesclar);
-
-        if (typeof saveAll === 'function') await saveAll();
-        if (typeof renderAll === 'function') renderAll();
-        if (typeof populateSelects === 'function') populateSelects();
+        await saveAll();
+        renderAll();
+        populateSelects();
 
         const msg = 'Backup "' + file.name + '" carregado com sucesso (' + qtd + ' registos processados).';
         if (statusEl) {
@@ -2431,7 +2185,6 @@ function openTotemWindow() {
         }
         alert(msg);
       } catch (err) {
-        console.error('Erro no carregamento universal de backup:', err);
         const errMsg = 'Falha ao carregar backup: ' + (err && err.message ? err.message : 'erro desconhecido');
         if (statusEl) {
           statusEl.style.color = '#d9480f';
@@ -2443,19 +2196,22 @@ function openTotemWindow() {
       }
     }
 
-  
+    function exportData() {
+      const blob = new Blob([JSON.stringify({ members, pendingRegistrations, plans, products, payments, expenses, salaries, maints, punches, staffs, turnos }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'kosmo-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      a.click();
+    }
+
     function encontrarMembroPorId(memberId) {
-      if (typeof members === 'undefined' || !Array.isArray(members)) return null;
+      if (!Array.isArray(members)) return null;
       return members.find(m => String(m.id) === String(memberId)) || null;
     }
 
     function openViewMember(memberId) {
       const m = encontrarMembroPorId(memberId);
-      if (!m) {
-        alert('Membro não encontrado.');
-        return;
-      }
-
+      if (!m) { alert('Membro não encontrado.'); return; }
       const modalId = 'kosmo-view-member-modal';
       let modal = document.getElementById(modalId);
       if (!modal) {
@@ -2464,14 +2220,13 @@ function openTotemWindow() {
         modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
         document.body.appendChild(modal);
       }
-
       const foto = m.foto || m.photo || '';
       const imgHtml = foto
         ? `<img src="${foto}" alt="${m.name || ''}" style="width:84px;height:84px;border-radius:50%;object-fit:cover;border:2px solid #d92626;">`
         : `<div style="width:84px;height:84px;border-radius:50%;background:#2b303a;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.4rem;">GK</div>`;
 
       modal.innerHTML = `
-        <div style="background:#fff;color:#111;max-width:480px;width:100%;border-radius:10px;padding:20px;box-shadow:0 12px 32px rgba(0,0,0,0.35);position:relative;">
+        <div style="background:#fff;color:#111;max-width:480px;width:100%;border-radius:10px;padding:20px;box-shadow:0 12px 32px rgba(0,0,0,0.35);">
           <h3 style="margin:0 0 14px;border-left:4px solid #d92626;padding-left:10px;">Detalhes do Membro</h3>
           <div style="display:flex;gap:14px;align-items:center;margin-bottom:14px;">
             ${imgHtml}
@@ -2497,962 +2252,456 @@ function openTotemWindow() {
     }
 
     function lerFicheiroComoDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    if (!file) { resolve(''); return; }
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(reader.error || new Error('Erro ao ler ficheiro.'));
-    reader.readAsDataURL(file);
-  });
-}
-
-function previewEditUpload(inputId, previewId, isRound) {
-  const input = document.getElementById(inputId);
-  const preview = document.getElementById(previewId);
-  if (!input || !preview || !input.files || !input.files[0]) return;
-  const file = input.files[0];
-  const reader = new FileReader();
-  reader.onload = () => {
-    const src = String(reader.result || '');
-    if (file.type === 'application/pdf') {
-      preview.innerHTML = `<span style="font-size:0.8rem;color:#1971c2;font-weight:600;">PDF selecionado: ${file.name}</span>`;
-    } else if (isRound) {
-      preview.innerHTML = `<img src="${src}" alt="Foto de Perfil" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:1px solid #ced4da;">`;
-    } else {
-      preview.innerHTML = `<img src="${src}" alt="Foto do BI / Documento" style="max-height:56px;border-radius:4px;border:1px solid #ced4da;">`;
+      return new Promise((resolve, reject) => {
+        if (!file) { resolve(''); return; }
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(reader.error || new Error('Erro ao ler ficheiro.'));
+        reader.readAsDataURL(file);
+      });
     }
-  };
-  reader.readAsDataURL(file);
-}
 
-function openEditMember(memberId) {
-  const m = typeof encontrarMembroPorId === 'function'
-    ? encontrarMembroPorId(memberId)
-    : (typeof members !== 'undefined' && Array.isArray(members) ? members.find(x => String(x.id) === String(memberId)) : null);
+    function previewEditUpload(inputId, previewId, isRound) {
+      const input = document.getElementById(inputId);
+      const preview = document.getElementById(previewId);
+      if (!input || !preview || !input.files || !input.files[0]) return;
+      const file = input.files[0];
+      const reader = new FileReader();
+      reader.onload = () => {
+        const src = String(reader.result || '');
+        if (file.type === 'application/pdf') {
+          preview.innerHTML = `<span style="font-size:0.8rem;color:#1971c2;font-weight:600;">PDF selecionado: ${file.name}</span>`;
+        } else if (isRound) {
+          preview.innerHTML = `<img src="${src}" alt="Foto de Perfil" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:1px solid #ced4da;">`;
+        } else {
+          preview.innerHTML = `<img src="${src}" alt="Foto do BI / Documento" style="max-height:56px;border-radius:4px;border:1px solid #ced4da;">`;
+        }
+      };
+      reader.readAsDataURL(file);
+    }
 
-  if (!m) {
-    alert('Membro não encontrado.');
-    return;
-  }
+    function openEditMember(memberId) {
+      const m = encontrarMembroPorId(memberId);
+      if (!m) { alert('Membro não encontrado.'); return; }
+      const modalId = 'kosmo-edit-member-modal';
+      let modal = document.getElementById(modalId);
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = modalId;
+        modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto;';
+        document.body.appendChild(modal);
+      }
 
-  const modalId = 'kosmo-edit-member-modal';
-  let modal = document.getElementById(modalId);
-  if (!modal) {
-    modal = document.createElement('div');
-    modal.id = modalId;
-    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto;';
-    document.body.appendChild(modal);
-  }
+      const listaPlanos = plans.map(p => p.name).filter(Boolean);
+      const planoAtual = m.plan || '';
+      if (planoAtual && !listaPlanos.includes(planoAtual)) listaPlanos.unshift(planoAtual);
 
-  const listaPlanos = (typeof plans !== 'undefined' && Array.isArray(plans) && plans.length > 0)
-    ? plans.map(p => (typeof p === 'string' ? p : (p.name || ''))).filter(Boolean)
-    : [];
-  const planoAtual = m.plan || '';
-  if (planoAtual && !listaPlanos.includes(planoAtual)) {
-    listaPlanos.unshift(planoAtual);
-  }
+      const ocupacaoAtual = m.occup || 'Trabalhador(a)';
+      const listaOcupacoes = ['Trabalhador(a)', 'Estudante', 'Casal', 'Outro'];
+      if (ocupacaoAtual && !listaOcupacoes.includes(ocupacaoAtual)) listaOcupacoes.unshift(ocupacaoAtual);
 
-  const opcoesPlanoHtml = listaPlanos.length > 0
-    ? `<select id="edit-m-plan" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
-         ${listaPlanos.map(p => `<option value="${String(p).replace(/"/g, '&quot;')}" ${String(p) === String(planoAtual) ? 'selected' : ''}>${p}</option>`).join('')}
-       </select>`
-    : `<input id="edit-m-plan" type="text" value="${String(planoAtual).replace(/"/g, '&quot;')}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">`;
+      const fotoPerfilAtual = m.foto || m.photo || '';
+      const fotoDocAtual = m.docPhoto || m.biPhoto || m.documento || m.docId || '';
+      const rawDataIngresso = m.joinDate || m.date || '';
+      const dataIngressoInput = /^\d{4}-\d{2}-\d{2}$/.test(String(rawDataIngresso).slice(0, 10)) ? String(rawDataIngresso).slice(0, 10) : '';
 
-  const ocupacaoAtual = m.occup || 'Trabalhador(a)';
-  const listaOcupacoes = ['Trabalhador(a)', 'Estudante', 'Casal', 'Outro'];
-  if (ocupacaoAtual && !listaOcupacoes.includes(ocupacaoAtual)) {
-    listaOcupacoes.unshift(ocupacaoAtual);
-  }
-
-  const fotoPerfilAtual = m.foto || m.photo || '';
-  const fotoDocAtual = m.docPhoto || m.biPhoto || m.documento || '';
-  const rawDataIngresso = m.joinDate || m.date || '';
-  const dataIngressoInput = /^\d{4}-\d{2}-\d{2}$/.test(String(rawDataIngresso).slice(0, 10))
-    ? String(rawDataIngresso).slice(0, 10)
-    : '';
-
-  modal.innerHTML = `
-    <div style="background:#fff;color:#111;max-width:740px;width:100%;border-radius:10px;padding:22px;box-shadow:0 12px 32px rgba(0,0,0,0.35);max-height:92vh;overflow-y:auto;">
-      <h3 style="margin:0 0 16px;border-left:4px solid #1971c2;padding-left:10px;">Editar Membro</h3>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:16px;">
-        <label style="font-size:0.85rem;font-weight:600;">Nome Completo
-          <input id="edit-m-name" type="text" value="${String(m.name || '').replace(/"/g, '&quot;')}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
-        </label>
-        <label style="font-size:0.85rem;font-weight:600;">Código de Barras / ID
-          <input id="edit-m-barcode" type="text" value="${String(m.barcode || '').replace(/"/g, '&quot;')}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
-        </label>
-        <label style="font-size:0.85rem;font-weight:600;">Telemóvel
-          <input id="edit-m-phone" type="text" value="${String(m.phone || '').replace(/"/g, '&quot;')}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
-        </label>
-        <label style="font-size:0.85rem;font-weight:600;">NIF do Membro
-          <input id="edit-m-nif" type="text" value="${String(m.nif || '').replace(/"/g, '&quot;')}" placeholder="NIF para faturas profissionais" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
-        </label>
-        <label style="font-size:0.85rem;font-weight:600;">Ocupação
-          <select id="edit-m-occup" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
-            ${listaOcupacoes.map(o => `<option value="${String(o).replace(/"/g, '&quot;')}" ${String(o) === String(ocupacaoAtual) ? 'selected' : ''}>${o}</option>`).join('')}
-          </select>
-        </label>
-        <label style="font-size:0.85rem;font-weight:600;">Plano
-          ${opcoesPlanoHtml}
-        </label>
-        <label style="font-size:0.85rem;font-weight:600;">Data de Ingresso
-          <input id="edit-m-join-date" type="date" value="${dataIngressoInput}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
-        </label>
-        <div style="font-size:0.85rem;font-weight:600;">
-          <label style="display:block;">Foto de Perfil
-            <input id="edit-m-photo-file" type="file" accept="image/*" onchange="previewEditUpload('edit-m-photo-file','edit-m-photo-preview',true)" style="width:100%;padding:6px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
-          </label>
-          <div id="edit-m-photo-preview" style="margin-top:6px;">
-            ${fotoPerfilAtual ? `<img src="${fotoPerfilAtual}" alt="Foto de Perfil" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:1px solid #ced4da;">` : '<span style="font-size:0.78rem;color:#6c757d;">Nenhum ficheiro selecionado</span>'}
+      modal.innerHTML = `
+        <div style="background:#fff;color:#111;max-width:740px;width:100%;border-radius:10px;padding:22px;box-shadow:0 12px 32px rgba(0,0,0,0.35);max-height:92vh;overflow-y:auto;">
+          <h3 style="margin:0 0 16px;border-left:4px solid #1971c2;padding-left:10px;">Editar Membro</h3>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:16px;">
+            <label style="font-size:0.85rem;font-weight:600;">Nome Completo
+              <input id="edit-m-name" type="text" value="${String(m.name || '').replace(/"/g, '&quot;')}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
+            </label>
+            <label style="font-size:0.85rem;font-weight:600;">Código de Barras / ID
+              <input id="edit-m-barcode" type="text" value="${String(m.barcode || '').replace(/"/g, '&quot;')}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
+            </label>
+            <label style="font-size:0.85rem;font-weight:600;">Telemóvel
+              <input id="edit-m-phone" type="text" value="${String(m.phone || '').replace(/"/g, '&quot;')}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
+            </label>
+            <label style="font-size:0.85rem;font-weight:600;">NIF do Membro
+              <input id="edit-m-nif" type="text" value="${String(m.nif || '').replace(/"/g, '&quot;')}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
+            </label>
+            <label style="font-size:0.85rem;font-weight:600;">Ocupação
+              <select id="edit-m-occup" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
+                ${listaOcupacoes.map(o => `<option value="${o}" ${o === ocupacaoAtual ? 'selected' : ''}>${o}</option>`).join('')}
+              </select>
+            </label>
+            <label style="font-size:0.85rem;font-weight:600;">Plano
+              <select id="edit-m-plan" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
+                ${listaPlanos.map(p => `<option value="${p}" ${p === planoAtual ? 'selected' : ''}>${p}</option>`).join('')}
+              </select>
+            </label>
+            <label style="font-size:0.85rem;font-weight:600;">Data de Ingresso
+              <input id="edit-m-join-date" type="date" value="${dataIngressoInput}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
+            </label>
+            <div style="font-size:0.85rem;font-weight:600;">
+              <label style="display:block;">Foto de Perfil
+                <input id="edit-m-photo-file" type="file" accept="image/*" onchange="previewEditUpload('edit-m-photo-file','edit-m-photo-preview',true)" style="width:100%;padding:6px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
+              </label>
+              <div id="edit-m-photo-preview" style="margin-top:6px;">
+                ${fotoPerfilAtual ? `<img src="${fotoPerfilAtual}" alt="Foto de Perfil" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:1px solid #ced4da;">` : '<span style="font-size:0.78rem;color:#6c757d;">Nenhum ficheiro selecionado</span>'}
+              </div>
+            </div>
+            <div style="font-size:0.85rem;font-weight:600;">
+              <label style="display:block;">Foto do BI / Documento
+                <input id="edit-m-doc-file" type="file" accept="image/*,.pdf" onchange="previewEditUpload('edit-m-doc-file','edit-m-doc-preview',false)" style="width:100%;padding:6px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
+              </label>
+              <div id="edit-m-doc-preview" style="margin-top:6px;">
+                ${fotoDocAtual ? `<img src="${fotoDocAtual}" alt="Foto do BI / Documento" style="max-height:56px;border-radius:4px;border:1px solid #ced4da;">` : '<span style="font-size:0.78rem;color:#6c757d;">Nenhum ficheiro selecionado</span>'}
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:10px;">
+            <button type="button" onclick="document.getElementById('${modalId}').style.display='none'" style="padding:8px 14px;background:#e9ecef;color:#212529;border:none;border-radius:6px;cursor:pointer;">Cancelar</button>
+            <button type="button" onclick="saveEditedMember('${m.id}')" style="padding:8px 16px;background:#2b8a3e;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">Guardar Alterações</button>
           </div>
         </div>
-        <div style="font-size:0.85rem;font-weight:600;">
-          <label style="display:block;">Foto do BI / Documento
-            <input id="edit-m-doc-file" type="file" accept="image/*,.pdf" onchange="previewEditUpload('edit-m-doc-file','edit-m-doc-preview',false)" style="width:100%;padding:6px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
-          </label>
-          <div id="edit-m-doc-preview" style="margin-top:6px;">
-            ${fotoDocAtual ? `<img src="${fotoDocAtual}" alt="Foto do BI / Documento" style="max-height:56px;border-radius:4px;border:1px solid #ced4da;">` : '<span style="font-size:0.78rem;color:#6c757d;">Nenhum ficheiro selecionado</span>'}
-          </div>
-        </div>
-      </div>
-      <div style="display:flex;justify-content:flex-end;gap:10px;">
-        <button type="button" onclick="document.getElementById('${modalId}').style.display='none'" style="padding:8px 14px;background:#e9ecef;color:#212529;border:none;border-radius:6px;cursor:pointer;">Cancelar</button>
-        <button type="button" id="btn-save-edit-member" onclick="saveEditedMember('${m.id}')" style="padding:8px 16px;background:#2b8a3e;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">Guardar Alterações</button>
-      </div>
-    </div>
-  `;
-  modal.style.display = 'flex';
-}
+      `;
+      modal.style.display = 'flex';
+    }
 
-async function saveEditedMember(memberId) {
-  if (typeof members === 'undefined' || !Array.isArray(members)) return;
-  const idx = members.findIndex(m => String(m.id) === String(memberId));
-  if (idx < 0) return;
+    async function saveEditedMember(memberId) {
+      const idx = members.findIndex(m => String(m.id) === String(memberId));
+      if (idx < 0) return;
+      const nameVal = (document.getElementById('edit-m-name')?.value || '').trim();
+      if (!nameVal) { alert('O nome do membro é obrigatório.'); return; }
 
-  const nameVal = (document.getElementById('edit-m-name')?.value || '').trim();
-  if (!nameVal) {
-    alert('O nome do membro é obrigatório.');
-    return;
-  }
+      const atual = members[idx];
+      const photoInput = document.getElementById('edit-m-photo-file');
+      const docInput = document.getElementById('edit-m-doc-file');
 
-  const atual = members[idx];
-  const photoInput = document.getElementById('edit-m-photo-file');
-  const docInput = document.getElementById('edit-m-doc-file');
+      let novaFotoPerfil = atual.foto || atual.photo || '';
+      if (photoInput && photoInput.files && photoInput.files[0]) {
+        novaFotoPerfil = await lerFicheiroComoDataUrl(photoInput.files[0]);
+      }
 
-  let novaFotoPerfil = atual.foto || atual.photo || '';
-  if (photoInput && photoInput.files && photoInput.files[0]) {
-    novaFotoPerfil = await lerFicheiroComoDataUrl(photoInput.files[0]);
-  }
+      let novoDocFoto = atual.docPhoto || atual.biPhoto || atual.documento || atual.docId || '';
+      if (docInput && docInput.files && docInput.files[0]) {
+        novoDocFoto = await lerFicheiroComoDataUrl(docInput.files[0]);
+      }
 
-  let novoDocFoto = atual.docPhoto || atual.biPhoto || atual.documento || '';
-  if (docInput && docInput.files && docInput.files[0]) {
-    novoDocFoto = await lerFicheiroComoDataUrl(docInput.files[0]);
-  }
+      const joinDateVal = (document.getElementById('edit-m-join-date')?.value || '').trim() || atual.joinDate || atual.date || '';
+      members[idx] = {
+        ...atual,
+        name: nameVal,
+        barcode: (document.getElementById('edit-m-barcode')?.value || '').trim(),
+        phone: (document.getElementById('edit-m-phone')?.value || '').trim(),
+        nif: (document.getElementById('edit-m-nif')?.value || '').trim(),
+        occup: (document.getElementById('edit-m-occup')?.value || '').trim() || 'Trabalhador(a)',
+        plan: (document.getElementById('edit-m-plan')?.value || '').trim() || atual.plan || '',
+        joinDate: joinDateVal,
+        foto: novaFotoPerfil,
+        photo: novaFotoPerfil,
+        docPhoto: novoDocFoto,
+        biPhoto: novoDocFoto,
+        documento: novoDocFoto,
+        docId: novoDocFoto
+      };
+      window.members = members;
 
-  const joinDateVal = (document.getElementById('edit-m-join-date')?.value || '').trim() || atual.joinDate || atual.date || '';
-  const nifVal = (document.getElementById('edit-m-nif')?.value || '').trim();
-  const occupVal = (document.getElementById('edit-m-occup')?.value || '').trim() || 'Trabalhador(a)';
-  const planVal = (document.getElementById('edit-m-plan')?.value || '').trim() || atual.plan || '';
+      const modal = document.getElementById('kosmo-edit-member-modal');
+      if (modal) modal.style.display = 'none';
 
-  members[idx] = {
-    ...atual,
-    name: nameVal,
-    barcode: (document.getElementById('edit-m-barcode')?.value || '').trim(),
-    phone: (document.getElementById('edit-m-phone')?.value || '').trim(),
-    nif: nifVal,
-    occup: occupVal,
-    plan: planVal,
-    joinDate: joinDateVal,
-    foto: novaFotoPerfil,
-    photo: novaFotoPerfil,
-    docPhoto: novoDocFoto,
-    biPhoto: novoDocFoto,
-    documento: novoDocFoto
-  };
-
-  const modal = document.getElementById('kosmo-edit-member-modal');
-  if (modal) modal.style.display = 'none';
-
-  if (typeof saveAll === 'function') await saveAll();
-  if (typeof renderAll === 'function') renderAll();
-  if (typeof populateSelects === 'function') populateSelects();
-}
-
-    
+      await saveAll();
+      renderAll();
+      populateSelects();
+    }
 
     async function deleteMember(memberId) {
-      if (typeof members === 'undefined' || !Array.isArray(members)) return;
       const m = encontrarMembroPorId(memberId);
       const label = m && m.name ? `"${m.name}"` : 'este membro';
       if (!confirm(`Tem certeza que deseja eliminar ${label}?`)) return;
-
       members = members.filter(item => String(item.id) !== String(memberId));
-
-      if (typeof saveAll === 'function') await saveAll();
-      if (typeof renderAll === 'function') renderAll();
-      if (typeof populateSelects === 'function') populateSelects();
-    }
-
-  
-function printCardOnly() {
-  const selectEl = document.getElementById('card-member-select') || document.querySelector('#view-card select, [id*="card"] select');
-  const previewEl = document.getElementById('digital-card-preview') || document.getElementById('card-preview') || document.querySelector('#view-card .card-preview, #view-card [id*="preview"]');
-
-  if (selectEl && !selectEl.value) {
-    alert('Selecione um membro antes de imprimir o cartão.');
-    return;
-  }
-
-  const areaHtml = previewEl && previewEl.innerHTML.trim()
-    ? previewEl.innerHTML
-    : null;
-
-  if (areaHtml) {
-    const win = window.open('', '_blank', 'width=820,height=600');
-    if (win) {
-      win.document.write(`
-        <!DOCTYPE html>
-        <html lang="pt">
-        <head>
-          <meta charset="UTF-8">
-          <title>Cartão Digital - Ginásio KOSMO</title>
-          <style>
-            body { font-family: Arial, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #fff; }
-            @media print { body { margin: 0; } }
-          </style>
-        </head>
-        <body>
-          <div>${areaHtml}</div>
-          <script>
-            window.onload = function() {
-              setTimeout(function() {
-                window.print();
-              }, 250);
-            };
-          <\/script>
-        </body>
-        </html>
-      `);
-      win.document.close();
-      return;
-    }
-  }
-
-  window.print();
-}
-
-
-async function persistirERenderizarKosmo() {
-  try {
-    if (Array.isArray(window.plans)) {
-      localStorage.setItem('kosmo_plans', JSON.stringify(window.plans));
-      localStorage.setItem('plans', JSON.stringify(window.plans));
-    }
-    if (Array.isArray(window.members)) {
-      localStorage.setItem('kosmo_members', JSON.stringify(window.members));
-      localStorage.setItem('members', JSON.stringify(window.members));
-    }
-  } catch (e) {}
-
-  if (typeof saveAll === 'function') {
-    try {
+      window.members = members;
       await saveAll();
-    } catch (e) {
-      console.warn('Modo local ativo: gravação mantida no navegador.', e);
+      renderAll();
+      populateSelects();
     }
-  }
 
-  if (typeof renderAll === 'function') {
-    try { renderAll(); } catch (e) {}
-  }
-
-  if (typeof renderPlans === 'function') {
-    try { renderPlans(); } catch (e) {}
-  }
-
-  if (typeof atualizarTabelaPlanosKosmo === 'function') {
-    try { atualizarTabelaPlanosKosmo(); } catch (e) {}
-  }
-
-  if (typeof populateSelects === 'function') {
-    try { populateSelects(); } catch (e) {}
-  }
-}
-
-async function addPlan() {
-  if (!Array.isArray(window.plans)) {
-    window.plans = (typeof plans !== 'undefined' && Array.isArray(plans)) ? plans : [];
-  }
-
-  const priceEl = document.getElementById('pl-price');
-  const daysEl = document.getElementById('pl-days');
-  let nameEl = document.getElementById('pl-name');
-
-  if (!nameEl && priceEl) {
-    const container = priceEl.closest('.card') || priceEl.closest('section') || document;
-    const textInputs = Array.from(container.querySelectorAll('input[type="text"], input:not([type])'));
-    nameEl = textInputs.find(inp => inp.offsetParent !== null) || textInputs[0] || null;
-  }
-
-  const name = (nameEl && typeof nameEl.value === 'string' ? nameEl.value : '').trim();
-  const rawPrice = priceEl && typeof priceEl.value === 'string' ? priceEl.value : '';
-  const rawDays = daysEl && typeof daysEl.value === 'string' ? daysEl.value : '';
-
-  const price = Number(String(rawPrice).replace(/[^0-9.-]+/g, '') || 0);
-  const days = Number(String(rawDays).replace(/[^0-9.-]+/g, '') || 30);
-
-  if (!name) {
-    alert('Indique o nome do plano.');
-    if (nameEl) nameEl.focus();
-    return;
-  }
-
-  window.plans.push({
-    id: Date.now() + Math.floor(Math.random() * 1000),
-    name,
-    price,
-    days
-  });
-
-  if (nameEl) nameEl.value = '';
-  if (priceEl) priceEl.value = '';
-  if (daysEl) daysEl.value = '30';
-
-  await persistirERenderizarKosmo();
-  atualizarTabelaPlanosKosmo();
-}
-
-async function recordPayment() {
-  if (typeof payments === 'undefined' || !Array.isArray(payments)) window.payments = window.payments || [];
-  const member = lerValorVisivel(['pay-member', 'payment-member', 'membro-pagamento'], 'select');
-  const amountRaw = lerValorVisivel(['pay-amount', 'payment-amount', 'valor-pagamento'], 'input[type="number"]');
-  const method = lerValorVisivel(['pay-method', 'payment-method', 'forma-pagamento'], 'select') || 'Numerário / Dinheiro';
-  const amount = Number(String(amountRaw).replace(/[^0-9.-]+/g, '') || 0);
-
-  if (!member || amount <= 0) {
-    alert('Selecione o membro e indique um valor válido.');
-    return;
-  }
-
-  payments.unshift({
-    id: Date.now() + Math.floor(Math.random() * 1000),
-    date: new Date().toLocaleDateString('pt-PT'),
-    member,
-    amount,
-    method
-  });
-  limparCamposVisiveis(['pay-amount'], 'input[type="number"]');
-  await persistirERenderizarKosmo();
-}
-
-async function addExpense() {
-  if (typeof expenses === 'undefined' || !Array.isArray(expenses)) window.expenses = window.expenses || [];
-  const desc = lerValorVisivel(['exp-desc', 'expense-desc', 'descricao-despesa'], 'input[type="text"]');
-  const category = lerValorVisivel(['exp-cat', 'expense-cat', 'categoria-despesa'], 'select') || 'Geral';
-  const valRaw = lerValorVisivel(['exp-amount', 'expense-amount', 'valor-despesa'], 'input[type="number"]');
-  const amount = Number(String(valRaw).replace(/[^0-9.-]+/g, '') || 0);
-
-  if (!desc || amount <= 0) {
-    alert('Preencha a descrição e o valor da despesa.');
-    return;
-  }
-
-  expenses.unshift({
-    id: Date.now() + Math.floor(Math.random() * 1000),
-    date: new Date().toLocaleDateString('pt-PT'),
-    desc,
-    category,
-    amount
-  });
-  limparCamposVisiveis(['exp-desc', 'exp-amount'], 'input[type="text"], input[type="number"]');
-  await persistirERenderizarKosmo();
-}
-
-async function addSalary() {
-  if (typeof salaries === 'undefined' || !Array.isArray(salaries)) window.salaries = window.salaries || [];
-  const staff = lerValorVisivel(['sal-staff', 'salary-staff', 'colaborador-salario'], 'select');
-  const month = lerValorVisivel(['sal-month', 'salary-month', 'mes-salario'], 'input[type="month"], input[type="text"]');
-  const valRaw = lerValorVisivel(['sal-amount', 'salary-amount', 'valor-salario'], 'input[type="number"]');
-  const amount = Number(String(valRaw).replace(/[^0-9.-]+/g, '') || 0);
-
-  if (!staff || amount <= 0) {
-    alert('Selecione o colaborador e indique o valor do salário.');
-    return;
-  }
-
-  salaries.unshift({
-    id: Date.now() + Math.floor(Math.random() * 1000),
-    date: new Date().toLocaleDateString('pt-PT'),
-    staff,
-    month,
-    amount
-  });
-  limparCamposVisiveis(['sal-amount'], 'input[type="number"]');
-  await persistirERenderizarKosmo();
-}
-
-async function addProduct() {
-  if (typeof products === 'undefined' || !Array.isArray(products)) window.products = window.products || [];
-  const name = lerValorVisivel(['prod-name', 'product-name', 'nome-produto'], 'input[type="text"]');
-  const priceRaw = lerValorVisivel(['prod-price', 'product-price', 'preco-produto'], 'input[type="number"]');
-  const stockRaw = lerValorVisivel(['prod-stock', 'product-stock', 'stock-produto'], 'input[type="number"]');
-  const price = Number(String(priceRaw).replace(/[^0-9.-]+/g, '') || 0);
-  const stock = Number(String(stockRaw).replace(/[^0-9.-]+/g, '') || 0);
-
-  if (!name) {
-    alert('Indique o nome do produto.');
-    return;
-  }
-
-  products.push({ id: Date.now() + Math.floor(Math.random() * 1000), name, price, stock });
-  limparCamposVisiveis(['prod-name', 'prod-price', 'prod-stock'], 'input[type="text"], input[type="number"]');
-  await persistirERenderizarKosmo();
-}
-
-async function addMaintenance() {
-  if (typeof maints === 'undefined' || !Array.isArray(maints)) window.maints = window.maints || [];
-  const equip = lerValorVisivel(['maint-equip', 'equipamento-manutencao'], 'input[type="text"]');
-  const issue = lerValorVisivel(['maint-issue', 'problema-manutencao'], 'input[type="text"]');
-  const priority = lerValorVisivel(['maint-prio', 'prioridade-manutencao'], 'select') || 'Normal';
-
-  if (!equip || !issue) {
-    alert('Indique o equipamento e o problema.');
-    return;
-  }
-
-  maints.unshift({
-    id: Date.now() + Math.floor(Math.random() * 1000),
-    date: new Date().toLocaleDateString('pt-PT'),
-    equip,
-    issue,
-    priority,
-    status: 'Pendente'
-  });
-  limparCamposVisiveis(['maint-equip', 'maint-issue'], 'input[type="text"]');
-  await persistirERenderizarKosmo();
-}
-
-async function addStaff() {
-  if (typeof staffs === 'undefined' || !Array.isArray(staffs)) window.staffs = window.staffs || [];
-  const inputsVisiveis = Array.from(document.querySelectorAll('input')).filter(el => el.offsetParent !== null && !['month', 'date', 'number'].includes(el.type));
-  const name = lerValorVisivel(['staff-name', 'nome-staff'], null) || (inputsVisiveis[0]?.value || '').trim();
-  const username = lerValorVisivel(['staff-user', 'user-staff', 'login-staff'], null) || (inputsVisiveis[1]?.value || '').trim();
-  const code = lerValorVisivel(['staff-code', 'code-staff', 'senha-staff'], null) || (inputsVisiveis[2]?.value || '').trim();
-  const role = lerValorVisivel(['staff-role', 'role-staff', 'cargo-staff'], 'select') || 'Receção';
-
-  if (!name || !username) {
-    alert('Preencha o nome completo e o nome de utilizador.');
-    return;
-  }
-
-  staffs.push({ id: Date.now() + Math.floor(Math.random() * 1000), name, username, code, role });
-  inputsVisiveis.forEach(el => { if (el.type !== 'password') el.value = ''; else el.value = ''; });
-  await persistirERenderizarKosmo();
-}
-
-async function registerPunch() {
-  if (typeof punches === 'undefined' || !Array.isArray(punches)) window.punches = window.punches || [];
-  const staff = lerValorVisivel(['punch-staff', 'colaborador-ponto'], 'select');
-  const type = lerValorVisivel(['punch-type', 'movimento-ponto', 'tipo-ponto'], 'select') || 'Entrada';
-
-  if (!staff) {
-    alert('Selecione um colaborador.');
-    return;
-  }
-
-  const agora = new Date();
-  punches.unshift({
-    id: Date.now() + Math.floor(Math.random() * 1000),
-    datetime: agora.toLocaleDateString('pt-PT') + ' ' + agora.toLocaleTimeString('pt-PT'),
-    staff,
-    type
-  });
-  await persistirERenderizarKosmo();
-}
-
-
-function lerValorVisivel(ids, fallbackSelector) {
-  for (const id of (ids || [])) {
-    const el = document.getElementById(id);
-    if (el && typeof el.value === 'string' && el.value.trim() !== '') {
-      return el.value.trim();
+    function atualizarTabelaPlanosKosmo() {
+      const tbody = document.getElementById('plans-table-body');
+      if (!tbody) return;
+      tbody.innerHTML = plans.map((p, i) => `
+        <tr>
+          <td>${String(p.name || '').replace(/</g, '&lt;')}</td>
+          <td>${Number(p.price || 0)}$00</td>
+          <td>${Number(p.days || 30)} dias</td>
+          <td><button type="button" class="btn-sm" style="background:#d9480f;" onclick="removerPlanoKosmo(${i})">Remover</button></td>
+        </tr>
+      `).join('');
     }
-  }
-  if (fallbackSelector) {
-    const nodes = Array.from(document.querySelectorAll(fallbackSelector));
-    const visivel = nodes.find(n => n.offsetParent !== null && typeof n.value === 'string' && n.value.trim() !== '');
-    if (visivel) return visivel.value.trim();
-    const primeiroVisivel = nodes.find(n => n.offsetParent !== null);
-    if (primeiroVisivel && typeof primeiroVisivel.value === 'string') {
-      return primeiroVisivel.value.trim();
+
+    async function removerPlanoKosmo(index) {
+      plans.splice(index, 1);
+      window.plans = plans;
+      await saveAll();
+      atualizarTabelaPlanosKosmo();
+      populateSelects();
     }
-  }
-  return '';
-}
 
-function limparCamposVisiveis(ids, fallbackSelector) {
-  for (const id of (ids || [])) {
-    const el = document.getElementById(id);
-    if (el && el.type !== 'select-one' && el.type !== 'month' && el.type !== 'date') {
-      el.value = '';
+    async function addPlan() {
+      const nameEl = document.getElementById('pl-name');
+      const priceEl = document.getElementById('pl-price');
+      const daysEl = document.getElementById('pl-days');
+      const name = (nameEl?.value || '').trim();
+      const price = Number(String(priceEl?.value || '0').replace(/[^0-9.-]+/g, '') || 0);
+      const days = Number(String(daysEl?.value || '30').replace(/[^0-9.-]+/g, '') || 30);
+
+      if (!name) { alert('Indique o nome do plano.'); return; }
+      plans.push({ id: Date.now() + Math.floor(Math.random() * 1000), name, price, days });
+      window.plans = plans;
+      if (nameEl) nameEl.value = '';
+      if (priceEl) priceEl.value = '';
+      if (daysEl) daysEl.value = '30';
+      await saveAll();
+      atualizarTabelaPlanosKosmo();
+      populateSelects();
     }
-  }
-  if (fallbackSelector) {
-    document.querySelectorAll(fallbackSelector).forEach(n => {
-      if (n.offsetParent !== null && n.tagName === 'INPUT' && !['select-one', 'month', 'date'].includes(n.type)) {
-        n.value = '';
-      }
-    });
-  }
-}
 
-
-
-function atualizarTabelaPlanosKosmo() {
-  const tbody = document.getElementById('plans-table-body');
-  if (!tbody || !Array.isArray(window.plans)) return;
-  tbody.innerHTML = window.plans.map((p, i) => `
-    <tr>
-      <td>${String(p.name || '').replace(/</g, '&lt;')}</td>
-      <td>${Number(p.price || 0)}</td>
-      <td>${Number(p.days || 30)}</td>
-      <td><button type="button" onclick="window.plans.splice(${i},1); localStorage.setItem('kosmo_plans', JSON.stringify(window.plans)); localStorage.setItem('plans', JSON.stringify(window.plans)); atualizarTabelaPlanosKosmo();">Remover</button></td>
-    </tr>
-  `).join('');
-}
-
-
-
-function obterListaMembrosKosmo() {
-  if (typeof members !== 'undefined' && Array.isArray(members) && members.length > 0) {
-    return members;
-  }
-  if (Array.isArray(window.members) && window.members.length > 0) {
-    return window.members;
-  }
-  for (const chave of ['kosmo_members', 'members', 'kosmo_backup_members']) {
-    try {
-      const raw = localStorage.getItem(chave);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-        if (parsed && Array.isArray(parsed.members) && parsed.members.length > 0) return parsed.members;
-      }
-    } catch (e) {}
-  }
-  return [];
-}
-
-function encontrarSelectCartaoDigital() {
-  const porId = [
-    'card-member-select',
-    'digital-card-member',
-    'cartao-membro-select',
-    'cardMemberSelect',
-    'select-card-member'
-  ];
-  for (const id of porId) {
-    const el = document.getElementById(id);
-    if (el && el.tagName === 'SELECT') return el;
-  }
-
-  const secao = document.getElementById('view-cartaodigital')
-    || document.getElementById('view-card')
-    || Array.from(document.querySelectorAll('section, div')).find(el =>
-      /Gerador de Cartão Digital de Membro|Selecione o Membro/i.test(el.innerText || '')
-    );
-
-  if (secao) {
-    const sel = secao.querySelector('select');
-    if (sel) return sel;
-  }
-
-  const todosSelects = Array.from(document.querySelectorAll('select'));
-  return todosSelects.find(s => /membro|card|cartão/i.test((s.id || '') + ' ' + (s.name || '') + ' ' + (s.ariaLabel || ''))) || null;
-}
-
-function encontrarPreviewCartaoDigital() {
-  const porId = [
-    'digital-card-preview',
-    'card-preview',
-    'cartao-digital-preview',
-    'digitalCardPreview'
-  ];
-  for (const id of porId) {
-    const el = document.getElementById(id);
-    if (el) return el;
-  }
-
-  const secao = document.getElementById('view-cartaodigital')
-    || document.getElementById('view-card')
-    || Array.from(document.querySelectorAll('section, div')).find(el =>
-      /Gerador de Cartão Digital de Membro|Imprimir Cartão/i.test(el.innerText || '')
-    );
-
-  if (secao) {
-    const btn = Array.from(secao.querySelectorAll('button')).find(b => /Imprimir Cartão/i.test(b.innerText || ''));
-    if (btn && btn.parentElement) {
-      let box = btn.parentElement.querySelector('[id*="preview"], [class*="preview"], [id*="card"], [class*="card-box"]');
-      if (!box) {
-        box = document.createElement('div');
-        box.id = 'kosmo-digital-card-box';
-        box.style.marginTop = '16px';
-        btn.parentElement.appendChild(box);
-      }
-      return box;
+    async function recordPayment() {
+      const member = (document.getElementById('pay-member')?.value || '').trim();
+      const amount = Number(String(document.getElementById('pay-amount')?.value || '0').replace(/[^0-9.-]+/g, '') || 0);
+      const method = document.getElementById('pay-method')?.value || 'Numerário';
+      if (!member || amount <= 0) { alert('Selecione o membro e indique um valor válido.'); return; }
+      payments.unshift({ id: Date.now(), date: new Date().toLocaleDateString('pt-PT'), member, amount, method });
+      if (document.getElementById('pay-amount')) document.getElementById('pay-amount').value = '';
+      await saveAll();
+      renderPayments();
     }
-  }
-  return null;
-}
 
-function renderCartaoDigitalSelecionado() {
-  const sel = encontrarSelectCartaoDigital();
-  const preview = encontrarPreviewCartaoDigital();
-  if (!sel || !preview) return;
-
-  const lista = obterListaMembrosKosmo();
-  const escolhido = lista.find((m, idx) => String(m.id ?? m.barcode ?? idx) === String(sel.value));
-  if (!escolhido) {
-    preview.innerHTML = '';
-    return;
-  }
-
-  const nome = String(escolhido.name || escolhido.nome || 'Membro').trim();
-  const codigo = String(escolhido.barcode || escolhido.codigo || escolhido.id || '').trim();
-  const plano = String(escolhido.plan || escolhido.plano || 'Sem plano').trim();
-  const validade = String(escolhido.validUntil || escolhido.expiry || escolhido.joinDate || escolhido.date || '').trim();
-  const foto = escolhido.photo || escolhido.foto || escolhido.avatar || '';
-
-  preview.innerHTML = `
-    <div style="max-width:420px;margin:12px auto;padding:18px;border:1px solid #d0d7de;border-radius:12px;background:#ffffff;color:#111827;box-shadow:0 4px 14px rgba(0,0,0,0.08);text-align:left;">
-      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #1971c2;padding-bottom:8px;margin-bottom:12px;">
-        <strong>GINÁSIO KOSMO</strong>
-        <span style="font-size:0.8rem;color:#1971c2;font-weight:700;">CARTÃO DIGITAL</span>
-      </div>
-      <div style="display:flex;gap:14px;align-items:center;">
-        ${foto
-          ? `<img src="${foto}" alt="${nome.replace(/"/g, '&quot;')}" style="width:72px;height:72px;border-radius:50%;object-fit:cover;border:2px solid #1971c2;">`
-          : `<div style="width:72px;height:72px;border-radius:50%;background:#e7f5ff;color:#1971c2;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.3rem;">${nome.charAt(0).toUpperCase()}</div>`
-        }
-        <div>
-          <div style="font-size:1.05rem;font-weight:700;">${nome.replace(/</g, '&lt;')}</div>
-          <div style="font-size:0.85rem;color:#4b5563;">Código: <strong>${codigo.replace(/</g, '&lt;') || 'N/D'}</strong></div>
-          <div style="font-size:0.85rem;color:#4b5563;">Plano: ${plano.replace(/</g, '&lt;')}</div>
-          ${validade ? `<div style="font-size:0.8rem;color:#6b7280;">Data / Validade: ${validade.replace(/</g, '&lt;')}</div>` : ''}
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-function popularSelectCartaoDigital() {
-  const sel = encontrarSelectCartaoDigital();
-  if (!sel) return;
-
-  const lista = obterListaMembrosKosmo();
-  const valorAnterior = sel.value;
-
-  const ordenados = [...lista].sort((a, b) =>
-    String(a.name || a.nome || '').localeCompare(String(b.name || b.nome || ''), 'pt', { sensitivity: 'base' })
-  );
-
-  sel.innerHTML = `<option value="">-- Selecione o Membro (${ordenados.length}) --</option>` +
-    ordenados.map((m, idx) => {
-      const val = String(m.id ?? m.barcode ?? idx);
-      const nome = String(m.name || m.nome || 'Sem nome');
-      const cod = m.barcode || m.codigo ? ` (${m.barcode || m.codigo})` : '';
-      return `<option value="${val.replace(/"/g, '&quot;')}">${(nome + cod).replace(/</g, '&lt;')}</option>`;
-    }).join('');
-
-  if (valorAnterior && Array.from(sel.options).some(o => o.value === valorAnterior)) {
-    sel.value = valorAnterior;
-  }
-
-  if (!sel.dataset.kosmoCardBound) {
-    sel.dataset.kosmoCardBound = '1';
-    sel.addEventListener('change', renderCartaoDigitalSelecionado);
-  }
-
-  renderCartaoDigitalSelecionado();
-}
-
-const _origPopulateSelectsKosmo = typeof populateSelects === 'function' ? populateSelects : null;
-window.populateSelects = function(...args) {
-  let res;
-  if (_origPopulateSelectsKosmo) res = _origPopulateSelectsKosmo.apply(this, args);
-  popularSelectCartaoDigital();
-  return res;
-};
-
-const _origRenderAllKosmo = typeof renderAll === 'function' ? renderAll : null;
-window.renderAll = function(...args) {
-  let res;
-  if (_origRenderAllKosmo) res = _origRenderAllKosmo.apply(this, args);
-  popularSelectCartaoDigital();
-  return res;
-};
-
-document.addEventListener('click', function(ev) {
-  const alvo = ev.target && ev.target.closest('a, button, [onclick]');
-  if (!alvo) return;
-  const txt = (alvo.innerText || alvo.getAttribute('onclick') || '');
-  if (/Cartão Digital|cartaodigital|view-card/i.test(txt)) {
-    setTimeout(popularSelectCartaoDigital, 80);
-  }
-});
-
-document.addEventListener('DOMContentLoaded', function() {
-  setTimeout(popularSelectCartaoDigital, 150);
-});
-setTimeout(popularSelectCartaoDigital, 500);
-
-
-
-function gerarCodigoBarrasSvgKosmo(textoCodigo) {
-  const limpo = String(textoCodigo || '00000000').replace(/[^A-Za-z0-9]/g, '') || '00000000';
-  let hash = 2166136261;
-  for (let i = 0; i < limpo.length; i++) {
-    hash ^= limpo.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  let x = 0;
-  let barras = [];
-  for (let i = 0; i < limpo.length; i++) {
-    const code = limpo.charCodeAt(i);
-    for (let b = 0; b < 7; b++) {
-      const bit = ((code + b * 3 + i) % 2 === 0) || (((hash >>> ((i * 7 + b) % 24)) & 1) === 1);
-      const w = ((code + b) % 3 === 0) ? 3 : (((code + b) % 2 === 0) ? 2 : 1);
-      if (bit) {
-        barras.push(`<rect x="${x}" y="0" width="${w}" height="54" fill="#111317"/>`);
-      }
-      x += w + 1;
+    async function addExpense() {
+      const desc = (document.getElementById('exp-desc')?.value || '').trim();
+      const category = document.getElementById('exp-cat')?.value || 'Outros';
+      const amount = Number(String(document.getElementById('exp-amount')?.value || '0').replace(/[^0-9.-]+/g, '') || 0);
+      if (!desc || amount <= 0) { alert('Preencha a descrição e o valor da despesa.'); return; }
+      expenses.unshift({ id: Date.now(), date: new Date().toLocaleDateString('pt-PT'), desc, category, amount });
+      ['exp-desc', 'exp-amount'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+      await saveAll();
+      renderExpenses();
     }
-    x += 2;
-  }
-  const larguraTotal = Math.max(x, 180);
-  return `<svg viewBox="0 0 ${larguraTotal} 54" width="100%" height="54" preserveAspectRatio="none" role="img" aria-label="Código de barras ${limpo}">${barras.join('')}</svg>`;
-}
 
-function obterMembroSelecionadoCartao() {
-  const sel = typeof encontrarSelectCartaoDigital === 'function' ? encontrarSelectCartaoDigital() : null;
-  if (!sel || !sel.value) return null;
-  const lista = typeof obterListaMembrosKosmo === 'function'
-    ? obterListaMembrosKosmo()
-    : (Array.isArray(window.members) ? window.members : []);
-  return lista.find((m, idx) => String(m.id ?? m.barcode ?? idx) === String(sel.value)) || null;
-}
-
-function enviarCartaoWhatsappKosmo(membro) {
-  const alvo = membro || obterMembroSelecionadoCartao();
-  if (!alvo) {
-    alert('Selecione um membro antes de enviar pelo WhatsApp.');
-    return;
-  }
-  const nome = String(alvo.name || alvo.nome || 'Membro').trim();
-  const codigo = String(alvo.barcode || alvo.codigo || alvo.id || '').trim();
-  const plano = String(alvo.plan || alvo.plano || 'Sem plano').trim();
-  const telefoneRaw = String(alvo.phone || alvo.telemovel || alvo.telefone || '').replace(/\D+/g, '');
-  const msg = encodeURIComponent(
-    `Ginásio KOSMO — Cartão Digital de Membro\nNome: ${nome}\nCódigo de Acesso: ${codigo}\nPlano: ${plano}`
-  );
-  const url = telefoneRaw
-    ? `https://wa.me/${telefoneRaw}?text=${msg}`
-    : `https://wa.me/?text=${msg}`;
-  window.open(url, '_blank', 'noopener,noreferrer');
-}
-
-function imprimirCartaoKosmoVisual() {
-  const membro = obterMembroSelecionadoCartao();
-  if (!membro) {
-    alert('Selecione um membro antes de imprimir o cartão.');
-    return;
-  }
-  renderDigitalCard(membro);
-  const preview = typeof encontrarPreviewCartaoDigital === 'function' ? encontrarPreviewCartaoDigital() : null;
-  const cardEl = preview ? preview.querySelector('.kosmo-card-shell') : null;
-  if (!cardEl) {
-    window.print();
-    return;
-  }
-
-  let host = document.getElementById('kosmo-print-host');
-  if (!host) {
-    host = document.createElement('div');
-    host.id = 'kosmo-print-host';
-    document.body.appendChild(host);
-  }
-  host.innerHTML = cardEl.outerHTML;
-  document.body.classList.add('kosmo-printing-card');
-
-  const limparImpressao = () => {
-    document.body.classList.remove('kosmo-printing-card');
-    if (host) host.innerHTML = '';
-    window.removeEventListener('afterprint', limparImpressao);
-  };
-
-  window.addEventListener('afterprint', limparImpressao);
-  setTimeout(() => {
-    window.print();
-    setTimeout(limparImpressao, 1200);
-  }, 80);
-}
-
-function renderDigitalCard(membroParam) {
-  const sel = typeof encontrarSelectCartaoDigital === 'function' ? encontrarSelectCartaoDigital() : null;
-  const preview = typeof encontrarPreviewCartaoDigital === 'function' ? encontrarPreviewCartaoDigital() : null;
-  if (!preview) return;
-
-  const membro = membroParam || obterMembroSelecionadoCartao();
-  if (!membro) {
-    preview.innerHTML = '';
-    return;
-  }
-
-  const nome = String(membro.name || membro.nome || 'Membro').trim();
-  const codigo = String(membro.barcode || membro.codigo || membro.id || '00000000').trim();
-  const plano = String(membro.plan || membro.plano || 'Sem plano').trim();
-  const nif = String(membro.nif || membro.NIF || membro.taxId || '').trim();
-  const estadoRaw = String(membro.status || membro.estado || '').trim();
-  const dataVal = membro.validUntil || membro.expiry || membro.joinDate || membro.date || '';
-  let estado = estadoRaw;
-  if (!estado && dataVal) {
-    const dt = new Date(dataVal);
-    estado = (!isNaN(dt.getTime()) && dt < new Date()) ? 'Expirado' : 'Ativo';
-  }
-  if (!estado) estado = 'Ativo';
-
-  const foto = membro.photo || membro.foto || membro.avatar || '';
-  const inicial = nome.charAt(0).toUpperCase() || 'M';
-  const safeNome = nome.replace(/</g, '&lt;').replace(/"/g, '&quot;');
-  const safeCodigo = codigo.replace(/</g, '&lt;');
-  const safePlano = plano.replace(/</g, '&lt;');
-  const safeNif = nif.replace(/</g, '&lt;');
-  const safeEstado = estado.replace(/</g, '&lt;');
-  const corEstado = /expir/i.test(estado) ? '#ff6b6b' : '#51cf66';
-
-  preview.innerHTML = `
-    <div class="kosmo-card-shell">
-      <div class="kosmo-card-top">
-        <div>
-          <div class="kosmo-card-brand">Ginásio KOSMO</div>
-          <div class="kosmo-card-sub">Cartão de Membro Oficial</div>
-        </div>
-        <div class="kosmo-card-nif-top">${safeNif ? `NIF: ${safeNif}` : `Cód: ${safeCodigo}`}</div>
-      </div>
-      <div class="kosmo-card-body">
-        ${foto
-          ? `<img src="${foto}" alt="${safeNome}" class="kosmo-card-photo">`
-          : `<div class="kosmo-card-photo-fallback">${inicial}</div>`
-        }
-        <div class="kosmo-card-meta">
-          <div class="kosmo-card-name">${safeNome}</div>
-          <div class="kosmo-card-line"><strong>Plano:</strong> ${safePlano}</div>
-          ${safeNif ? `<div class="kosmo-card-line"><strong>NIF:</strong> ${safeNif}</div>` : ''}
-          <div class="kosmo-card-line"><strong>Estado:</strong> <span style="color:${corEstado};font-weight:700;">${safeEstado}</span></div>
-        </div>
-      </div>
-      <div class="kosmo-card-barcode-box">
-        ${gerarCodigoBarrasSvgKosmo(codigo)}
-        <div class="kosmo-card-barcode-code">${safeCodigo}</div>
-      </div>
-      <div class="kosmo-card-actions">
-        <button type="button" class="kosmo-btn-pdf" onclick="imprimirCartaoKosmoVisual()">Imprimir / Baixar PDF</button>
-        <button type="button" class="kosmo-btn-wa" onclick="enviarCartaoWhatsappKosmo()">Enviar WhatsApp</button>
-      </div>
-    </div>
-  `;
-
-  if (sel && !sel.dataset.kosmoCardBound) {
-    sel.dataset.kosmoCardBound = '1';
-    sel.addEventListener('change', () => renderDigitalCard());
-  }
-}
-
-function renderCartaoDigitalSelecionado() {
-  renderDigitalCard();
-}
-
-window.renderDigitalCard = renderDigitalCard;
-window.renderCartaoDigitalSelecionado = renderCartaoDigitalSelecionado;
-window.printCardOnly = imprimirCartaoKosmoVisual;
-
-document.addEventListener('click', function(ev) {
-  const btn = ev.target && ev.target.closest('button');
-  if (!btn) return;
-  const rotulo = (btn.innerText || '').trim();
-  if (/^Imprimir Cartão$/i.test(rotulo)) {
-    ev.preventDefault();
-    ev.stopImmediatePropagation();
-    imprimirCartaoKosmoVisual();
-  }
-}, true);
-
-
-
-if (typeof window.directLogin !== 'function') {
-  window.directLogin = function() {
-    for (const fn of ['handleLogin', 'processLogin', 'login', 'doLogin', 'entrar', 'entrarNoSistema']) {
-      if (typeof window[fn] === 'function' && window[fn] !== window.directLogin) {
-        return window[fn]();
-      }
+    async function addSalary() {
+      const staff = (document.getElementById('sal-staff')?.value || '').trim();
+      const month = (document.getElementById('sal-month')?.value || '').trim();
+      const amount = Number(String(document.getElementById('sal-amount')?.value || '0').replace(/[^0-9.-]+/g, '') || 0);
+      if (!staff || amount <= 0) { alert('Selecione o colaborador e indique o valor do salário.'); return; }
+      salaries.unshift({ id: Date.now(), date: new Date().toLocaleDateString('pt-PT'), staff, month, amount });
+      if (document.getElementById('sal-amount')) document.getElementById('sal-amount').value = '';
+      await saveAll();
+      renderSalaries();
     }
-    const uEl = document.getElementById('login-user') || document.querySelector('input[type="text"]');
-    const pEl = document.getElementById('login-pass') || document.querySelector('input[type="password"]');
-    const u = (uEl && uEl.value || '').trim();
-    const p = (pEl && pEl.value || '').trim();
-    if (u && p) {
-      localStorage.setItem('kosmo_session_user', u);
-    }
-    const candidatosLogin = Array.from(document.querySelectorAll('#login-screen, #loginOverlay, #login-box, .login-overlay, .login-screen, .login-container'));
-    candidatosLogin.forEach(el => {
-      if (el && !el.closest('aside, nav')) {
-        el.style.display = 'none';
-      }
-    });
-    const painel = document.getElementById('app') || document.getElementById('main-app') || document.getElementById('dashboard-container') || document.querySelector('.app-container, .main-layout, main');
-    if (painel) {
-      painel.style.display = '';
-      painel.classList.remove('hidden', 'd-none');
-    }
-    if (typeof renderAll === 'function') {
-      try { renderAll(); } catch (e) {}
-    }
-  };
-}
 
-</script>
-
-<script>
-(function() {
-  if (window.__kosmoGuardInstalled) return;
-  window.__kosmoGuardInstalled = true;
-
-  document.addEventListener('error', function(ev) {
-    const t = ev && ev.target;
-    if (!t || t.tagName !== 'IMG') return;
-    if (t.dataset.kosmoFallbackApplied) {
-      t.style.display = 'none';
-      return;
+    async function addProduct() {
+      const name = (document.getElementById('p-name')?.value || '').trim();
+      const price = Number(String(document.getElementById('p-price')?.value || '0').replace(/[^0-9.-]+/g, '') || 0);
+      const stock = Number(String(document.getElementById('p-stock')?.value || '0').replace(/[^0-9.-]+/g, '') || 0);
+      if (!name) { alert('Indique o nome do produto.'); return; }
+      products.push({ id: Date.now(), name, price, stock });
+      window.products = products;
+      ['p-name', 'p-price', 'p-stock'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+      await saveAll();
+      renderProducts();
     }
-    t.dataset.kosmoFallbackApplied = '1';
-    if (document.querySelector('img[src="logo.jpg.jpg"]')) {
-      t.src = 'logo.jpg.jpg';
-    } else {
-      t.style.display = 'none';
-    }
-  }, true);
 
-  // Garante que apenas uma .view-section fica com classe .active quando navigate() é chamada
-  const origNav = window.navigate;
-  if (typeof origNav === 'function') {
-    window.navigate = function(viewId) {
-      document.querySelectorAll('.view-section').forEach(sec => {
-        if (sec.id !== 'view-' + viewId) sec.classList.remove('active');
+    async function addMaintenance() {
+      const equip = (document.getElementById('maint-equip')?.value || '').trim();
+      const issue = (document.getElementById('maint-desc')?.value || '').trim();
+      const priority = document.getElementById('maint-prio')?.value || 'Baixa';
+      if (!equip || !issue) { alert('Indique o equipamento e o problema.'); return; }
+      maints.unshift({ id: Date.now(), date: new Date().toLocaleDateString('pt-PT'), equip, issue, priority, status: 'Pendente' });
+      ['maint-equip', 'maint-desc'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+      await saveAll();
+      renderMaintenance();
+    }
+
+    async function addStaff() {
+      const name = (document.getElementById('st-name')?.value || '').trim();
+      const user = (document.getElementById('st-user')?.value || '').trim();
+      const pass = (document.getElementById('st-pass')?.value || '').trim();
+      const role = document.getElementById('st-role')?.value || 'rececao';
+      if (!name || !user) { alert('Preencha o nome completo e o nome de utilizador.'); return; }
+      staffs.push({ id: Date.now(), name, user, username: user, pass, code: pass, role });
+      ['st-name', 'st-user', 'st-pass'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+      await saveAll();
+      renderStaffs();
+      populateSelects();
+    }
+
+    async function registerPunch() {
+      const staff = (document.getElementById('punch-staff')?.value || '').trim();
+      const type = document.getElementById('punch-type')?.value || 'Entrada';
+      if (!staff) { alert('Selecione um colaborador.'); return; }
+      const agora = new Date();
+      punches.unshift({
+        id: Date.now(),
+        datetime: agora.toLocaleDateString('pt-PT') + ' ' + agora.toLocaleTimeString('pt-PT'),
+        staff,
+        type
       });
-      return origNav.apply(this, arguments);
-    };
-  }
-})();
-</script>
+      await saveAll();
+      renderPunches();
+    }
+
+    function gerarCodigoBarrasSvgKosmo(textoCodigo) {
+      const limpo = String(textoCodigo || '00000000').replace(/[^A-Za-z0-9]/g, '') || '00000000';
+      let hash = 2166136261;
+      for (let i = 0; i < limpo.length; i++) {
+        hash ^= limpo.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      let x = 0;
+      const barras = [];
+      for (let i = 0; i < limpo.length; i++) {
+        const code = limpo.charCodeAt(i);
+        for (let b = 0; b < 7; b++) {
+          const bit = ((code + b * 3 + i) % 2 === 0) || (((hash >>> ((i * 7 + b) % 24)) & 1) === 1);
+          const w = ((code + b) % 3 === 0) ? 3 : (((code + b) % 2 === 0) ? 2 : 1);
+          if (bit) barras.push(`<rect x="${x}" y="0" width="${w}" height="54" fill="#111317"/>`);
+          x += w + 1;
+        }
+        x += 2;
+      }
+      return `<svg viewBox="0 0 ${Math.max(x, 180)} 54" width="100%" height="54" preserveAspectRatio="none">${barras.join('')}</svg>`;
+    }
+
+    function encontrarSelectCartaoDigital() {
+      return document.getElementById('card-member-select');
+    }
+
+    function encontrarPreviewCartaoDigital() {
+      return document.getElementById('digital-card-container');
+    }
+
+    function obterMembroSelecionadoCartao() {
+      const sel = encontrarSelectCartaoDigital();
+      if (!sel || !sel.value) return null;
+      return members.find((m, idx) => String(m.id ?? m.barcode ?? idx) === String(sel.value)) || null;
+    }
+
+    function popularSelectCartaoDigital() {
+      const sel = encontrarSelectCartaoDigital();
+      if (!sel) return;
+      const valorAnterior = sel.value;
+      const ordenados = [...members].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt', { sensitivity: 'base' }));
+      sel.innerHTML = `<option value="">-- Selecione o Membro (${ordenados.length}) --</option>` +
+        ordenados.map((m, idx) => {
+          const val = String(m.id ?? m.barcode ?? idx);
+          const nome = String(m.name || 'Sem nome');
+          const cod = m.barcode ? ` (${m.barcode})` : '';
+          return `<option value="${val.replace(/"/g, '&quot;')}">${(nome + cod).replace(/</g, '&lt;')}</option>`;
+        }).join('');
+      if (valorAnterior && Array.from(sel.options).some(o => o.value === valorAnterior)) {
+        sel.value = valorAnterior;
+      }
+    }
+
+    function enviarCartaoWhatsappKosmo() {
+      const alvo = obterMembroSelecionadoCartao();
+      if (!alvo) { alert('Selecione um membro antes de enviar pelo WhatsApp.'); return; }
+      const nome = String(alvo.name || 'Membro').trim();
+      const codigo = String(alvo.barcode || alvo.id || '').trim();
+      const plano = String(alvo.plan || 'Sem plano').trim();
+      const telefoneRaw = String(alvo.phone || '').replace(/\D+/g, '');
+      const msg = encodeURIComponent(`Ginásio KOSMO — Cartão Digital de Membro\nNome: ${nome}\nCódigo de Acesso: ${codigo}\nPlano: ${plano}`);
+      window.open(telefoneRaw ? `https://wa.me/${telefoneRaw}?text=${msg}` : `https://wa.me/?text=${msg}`, '_blank', 'noopener,noreferrer');
+    }
+
+    function imprimirCartaoKosmoVisual() {
+      const membro = obterMembroSelecionadoCartao();
+      if (!membro) { alert('Selecione um membro antes de imprimir o cartão.'); return; }
+      renderDigitalCard(membro);
+      const preview = encontrarPreviewCartaoDigital();
+      const cardEl = preview ? preview.querySelector('.kosmo-card-shell') : null;
+      if (!cardEl) { window.print(); return; }
+
+      let host = document.getElementById('kosmo-print-host');
+      if (!host) {
+        host = document.createElement('div');
+        host.id = 'kosmo-print-host';
+        document.body.appendChild(host);
+      }
+      host.innerHTML = cardEl.outerHTML;
+      document.body.classList.add('kosmo-printing-card');
+
+      const limpar = () => {
+        document.body.classList.remove('kosmo-printing-card');
+        if (host) host.innerHTML = '';
+        window.removeEventListener('afterprint', limpar);
+      };
+      window.addEventListener('afterprint', limpar);
+      setTimeout(() => { window.print(); setTimeout(limpar, 1200); }, 80);
+    }
+
+    function printCardOnly() {
+      imprimirCartaoKosmoVisual();
+    }
+
+    function renderDigitalCard(membroParam) {
+      const preview = encontrarPreviewCartaoDigital();
+      if (!preview) return;
+      const membro = membroParam || obterMembroSelecionadoCartao();
+      if (!membro) { preview.innerHTML = ''; return; }
+
+      const nome = String(membro.name || 'Membro').trim();
+      const codigo = String(membro.barcode || membro.id || '00000000').trim();
+      const plano = String(membro.plan || 'Sem plano').trim();
+      const nif = String(membro.nif || '').trim();
+      const estado = membro.estado || 'Ativo';
+      const foto = membro.photo || membro.foto || '';
+      const inicial = nome.charAt(0).toUpperCase() || 'M';
+      const safeNome = nome.replace(/</g, '&lt;').replace(/"/g, '&quot;');
+      const safeCodigo = codigo.replace(/</g, '&lt;');
+      const safePlano = plano.replace(/</g, '&lt;');
+      const safeNif = nif.replace(/</g, '&lt;');
+      const corEstado = /expir/i.test(estado) ? '#ff6b6b' : '#51cf66';
+
+      preview.innerHTML = `
+        <div class="kosmo-card-shell">
+          <div class="kosmo-card-top">
+            <div>
+              <div class="kosmo-card-brand">Ginásio KOSMO</div>
+              <div class="kosmo-card-sub">Cartão de Membro Oficial</div>
+            </div>
+            <div class="kosmo-card-nif-top">${safeNif ? `NIF: ${safeNif}` : `Cód: ${safeCodigo}`}</div>
+          </div>
+          <div class="kosmo-card-body">
+            ${foto
+              ? `<img src="${foto}" alt="${safeNome}" class="kosmo-card-photo" onerror="this.style.display='none';">`
+              : `<div class="kosmo-card-photo-fallback">${inicial}</div>`
+            }
+            <div class="kosmo-card-meta">
+              <div class="kosmo-card-name">${safeNome}</div>
+              <div class="kosmo-card-line"><strong>Plano:</strong> ${safePlano}</div>
+              ${safeNif ? `<div class="kosmo-card-line"><strong>NIF:</strong> ${safeNif}</div>` : ''}
+              <div class="kosmo-card-line"><strong>Estado:</strong> <span style="color:${corEstado};font-weight:700;">${estado}</span></div>
+            </div>
+          </div>
+          <div class="kosmo-card-barcode-box">
+            ${gerarCodigoBarrasSvgKosmo(codigo)}
+            <div class="kosmo-card-barcode-code">${safeCodigo}</div>
+          </div>
+          <div class="kosmo-card-actions">
+            <button type="button" class="kosmo-btn-pdf" onclick="imprimirCartaoKosmoVisual()">Imprimir / Baixar PDF</button>
+            <button type="button" class="kosmo-btn-wa" onclick="enviarCartaoWhatsappKosmo()">Enviar WhatsApp</button>
+          </div>
+        </div>
+      `;
+    }
+
+    (function() {
+      if (window.__kosmoGuardInstalled) return;
+      window.__kosmoGuardInstalled = true;
+      document.addEventListener('error', function(ev) {
+        const t = ev && ev.target;
+        if (!t || t.tagName !== 'IMG') return;
+        if (t.dataset.kosmoFallbackApplied) {
+          t.style.display = 'none';
+          return;
+        }
+        t.dataset.kosmoFallbackApplied = '1';
+        t.src = 'logo.jpg.jpg';
+      }, true);
+    })();
+  </script>
 </body>
 </html>
