@@ -1821,7 +1821,6 @@ function ativarSecaoKosmoPorRotulo(rotulo) {
 }
 
 function inserirItensExtraSidebarKosmo() {
-  return;
   if (document.getElementById('kosmo-extra-sidebar-container')) return;
 
   const sidebar = document.querySelector('aside, nav, .sidebar, #sidebar');
@@ -1866,6 +1865,8 @@ function inserirItensExtraSidebarKosmo() {
     extraBox.appendChild(gTitle);
 
     grupo.itens.forEach(rotulo => {
+      const jaExiste = Array.from(sidebar.querySelectorAll('button, a')).some(el => (el.innerText || '').trim().toLowerCase().includes(rotulo.toLowerCase()));
+      if (jaExiste) return;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'kosmo-nav-extra-item';
