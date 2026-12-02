@@ -2342,6 +2342,250 @@ function printCardOnly() {
   window.print();
 }
 
+
+async function persistirERenderizarKosmo() {
+  if (typeof saveAll === 'function') await saveAll();
+  if (typeof renderAll === 'function') renderAll();
+  if (typeof populateSelects === 'function') populateSelects();
+}
+
+async function addPlan() {
+  if (typeof plans === 'undefined' || !Array.isArray(plans)) {
+    window.plans = window.plans || [];
+  }
+  const nomeInput = document.getElementById('plan-name') || document.querySelector('#view-plans input[type="text"]');
+  const precoInput = document.getElementById('plan-price') || document.querySelector('#view-plans input[type="number"]');
+  const diasInput = document.getElementById('plan-days') || document.querySelectorAll('#view-plans input[type="number"]')[1];
+
+  const name = (nomeInput?.value || '').trim();
+  const price = Number(precoInput?.value || 0);
+  const days = Number(diasInput?.value || 30);
+
+  if (!name) {
+    alert('Indique o nome do plano.');
+    return;
+  }
+
+  plans.push({
+    id: Date.now() + Math.floor(Math.random() * 1000),
+    name,
+    price,
+    days
+  });
+
+  if (nomeInput) nomeInput.value = '';
+  if (precoInput) precoInput.value = '';
+  if (diasInput) diasInput.value = '';
+
+  await persistirERenderizarKosmo();
+}
+
+async function recordPayment() {
+  if (typeof payments === 'undefined' || !Array.isArray(payments)) {
+    window.payments = window.payments || [];
+  }
+  const memberSelect = document.getElementById('pay-member') || document.querySelector('#view-payments select');
+  const amountInput = document.getElementById('pay-amount') || document.querySelector('#view-payments input[type="number"]');
+  const methodSelect = document.getElementById('pay-method') || document.querySelectorAll('#view-payments select')[1];
+
+  const member = (memberSelect?.value || '').trim();
+  const amount = Number(amountInput?.value || 0);
+  const method = (methodSelect?.value || 'Numerário / Dinheiro').trim();
+
+  if (!member || amount <= 0) {
+    alert('Selecione o membro e indique um valor válido.');
+    return;
+  }
+
+  payments.unshift({
+    id: Date.now() + Math.floor(Math.random() * 1000),
+    date: new Date().toLocaleDateString('pt-PT'),
+    member,
+    amount,
+    method
+  });
+
+  if (amountInput) amountInput.value = '';
+  await persistirERenderizarKosmo();
+}
+
+async function addExpense() {
+  if (typeof expenses === 'undefined' || !Array.isArray(expenses)) {
+    window.expenses = window.expenses || [];
+  }
+  const descInput = document.getElementById('exp-desc') || document.querySelector('#view-expenses input[type="text"]');
+  const catSelect = document.getElementById('exp-cat') || document.querySelector('#view-expenses select');
+  const valInput = document.getElementById('exp-amount') || document.querySelector('#view-expenses input[type="number"]');
+
+  const desc = (descInput?.value || '').trim();
+  const category = (catSelect?.value || 'Geral').trim();
+  const amount = Number(valInput?.value || 0);
+
+  if (!desc || amount <= 0) {
+    alert('Preencha a descrição e o valor da despesa.');
+    return;
+  }
+
+  expenses.unshift({
+    id: Date.now() + Math.floor(Math.random() * 1000),
+    date: new Date().toLocaleDateString('pt-PT'),
+    desc,
+    category,
+    amount
+  });
+
+  if (descInput) descInput.value = '';
+  if (valInput) valInput.value = '';
+  await persistirERenderizarKosmo();
+}
+
+async function addSalary() {
+  if (typeof salaries === 'undefined' || !Array.isArray(salaries)) {
+    window.salaries = window.salaries || [];
+  }
+  const staffSelect = document.getElementById('sal-staff') || document.querySelector('#view-salaries select');
+  const monthInput = document.getElementById('sal-month') || document.querySelector('#view-salaries input[type="month"], #view-salaries input[type="text"]');
+  const valInput = document.getElementById('sal-amount') || document.querySelector('#view-salaries input[type="number"]');
+
+  const staff = (staffSelect?.value || '').trim();
+  const month = (monthInput?.value || '').trim();
+  const amount = Number(valInput?.value || 0);
+
+  if (!staff || amount <= 0) {
+    alert('Selecione o colaborador e indique o valor do salário.');
+    return;
+  }
+
+  salaries.unshift({
+    id: Date.now() + Math.floor(Math.random() * 1000),
+    date: new Date().toLocaleDateString('pt-PT'),
+    staff,
+    month,
+    amount
+  });
+
+  if (valInput) valInput.value = '';
+  await persistirERenderizarKosmo();
+}
+
+async function addProduct() {
+  if (typeof products === 'undefined' || !Array.isArray(products)) {
+    window.products = window.products || [];
+  }
+  const nameInput = document.getElementById('prod-name') || document.querySelector('#view-store input[type="text"]');
+  const priceInput = document.getElementById('prod-price') || document.querySelector('#view-store input[type="number"]');
+  const stockInput = document.getElementById('prod-stock') || document.querySelectorAll('#view-store input[type="number"]')[1];
+
+  const name = (nameInput?.value || '').trim();
+  const price = Number(priceInput?.value || 0);
+  const stock = Number(stockInput?.value || 0);
+
+  if (!name) {
+    alert('Indique o nome do produto.');
+    return;
+  }
+
+  products.push({
+    id: Date.now() + Math.floor(Math.random() * 1000),
+    name,
+    price,
+    stock
+  });
+
+  if (nameInput) nameInput.value = '';
+  if (priceInput) priceInput.value = '';
+  if (stockInput) stockInput.value = '';
+  await persistirERenderizarKosmo();
+}
+
+async function addMaintenance() {
+  if (typeof maints === 'undefined' || !Array.isArray(maints)) {
+    window.maints = window.maints || [];
+  }
+  const equipInput = document.getElementById('maint-equip') || document.querySelector('#view-maint input[type="text"]');
+  const issueInput = document.getElementById('maint-issue') || document.querySelectorAll('#view-maint input[type="text"]')[1];
+  const prioSelect = document.getElementById('maint-prio') || document.querySelector('#view-maint select');
+
+  const equip = (equipInput?.value || '').trim();
+  const issue = (issueInput?.value || '').trim();
+  const priority = (prioSelect?.value || 'Normal').trim();
+
+  if (!equip || !issue) {
+    alert('Indique o equipamento e o problema.');
+    return;
+  }
+
+  maints.unshift({
+    id: Date.now() + Math.floor(Math.random() * 1000),
+    date: new Date().toLocaleDateString('pt-PT'),
+    equip,
+    issue,
+    priority,
+    status: 'Pendente'
+  });
+
+  if (equipInput) equipInput.value = '';
+  if (issueInput) issueInput.value = '';
+  await persistirERenderizarKosmo();
+}
+
+async function addStaff() {
+  if (typeof staffs === 'undefined' || !Array.isArray(staffs)) {
+    window.staffs = window.staffs || [];
+  }
+  const inputs = document.querySelectorAll('#view-staff input');
+  const selects = document.querySelectorAll('#view-staff select');
+
+  const name = (document.getElementById('staff-name')?.value || inputs[0]?.value || '').trim();
+  const username = (document.getElementById('staff-user')?.value || inputs[1]?.value || '').trim();
+  const code = (document.getElementById('staff-code')?.value || inputs[2]?.value || '').trim();
+  const role = (document.getElementById('staff-role')?.value || selects[0]?.value || 'Receção').trim();
+
+  if (!name || !username) {
+    alert('Preencha o nome completo e o nome de utilizador.');
+    return;
+  }
+
+  staffs.push({
+    id: Date.now() + Math.floor(Math.random() * 1000),
+    name,
+    username,
+    code,
+    role
+  });
+
+  if (inputs[0]) inputs[0].value = '';
+  if (inputs[1]) inputs[1].value = '';
+  if (inputs[2]) inputs[2].value = '';
+  await persistirERenderizarKosmo();
+}
+
+async function registerPunch() {
+  if (typeof punches === 'undefined' || !Array.isArray(punches)) {
+    window.punches = window.punches || [];
+  }
+  const staffSelect = document.getElementById('punch-staff') || document.querySelector('#view-punches select');
+  const typeSelect = document.getElementById('punch-type') || document.querySelectorAll('#view-punches select')[1];
+
+  const staff = (staffSelect?.value || '').trim();
+  const type = (typeSelect?.value || 'Entrada').trim();
+
+  if (!staff) {
+    alert('Selecione um colaborador.');
+    return;
+  }
+
+  const agora = new Date();
+  punches.unshift({
+    id: Date.now() + Math.floor(Math.random() * 1000),
+    datetime: agora.toLocaleDateString('pt-PT') + ' ' + agora.toLocaleTimeString('pt-PT'),
+    staff,
+    type
+  });
+
+  await persistirERenderizarKosmo();
+}
+
 </script>
 </body>
 </html>
