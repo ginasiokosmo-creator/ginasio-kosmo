@@ -1742,7 +1742,148 @@
             <div class="sig-col"><div class="sig-line">Receção / Funcionário</div></div>
             <div class="sig-col"><div class="sig-line">Homologação da Gerência</div></div>
           </div>
-        </body>
+        
+<style id="kosmo-sidebar-additions-style">
+  .kosmo-nav-group-title {
+    margin: 12px 14px 4px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #9ca3af;
+  }
+  .kosmo-nav-extra-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    font-size: 0.88rem;
+    color: #e5e7eb;
+    cursor: pointer;
+    border-radius: 6px;
+    margin: 2px 8px;
+    text-decoration: none;
+    background: transparent;
+    border: none;
+    width: calc(100% - 16px);
+    text-align: left;
+  }
+  .kosmo-nav-extra-item:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+  }
+  .kosmo-nav-nif-sub {
+    font-size: 0.72rem;
+    color: #cbd5e1;
+    margin-top: 2px;
+  }
+</style>
+
+<script id="kosmo-sidebar-additions-js">
+function ativarSecaoKosmoPorRotulo(rotulo) {
+  const mapaPreferencias = {
+    'Dashboard Geral': ['dashboard', 'home', 'overview'],
+    'Membros Ativos & Gestão': ['members', 'membros', 'ativos'],
+    'Check-ins / Totem': ['checkins', 'check-in', 'totem'],
+    'POS (Carrinho)': ['pos', 'carrinho', 'loja', 'shop', 'store'],
+    'Produtos (A a Z)': ['produtos', 'products', 'loja', 'shop', 'store'],
+    'Categorias': ['categorias', 'categories', 'loja', 'shop', 'store'],
+    'Stock': ['stock', 'loja', 'shop', 'store'],
+    'Histórico de Vendas': ['vendas', 'sales', 'pagamentos', 'loja', 'shop'],
+    'Enviar WhatsApp': ['whatsapp', 'comunicacao', 'members', 'membros'],
+    'Chat & Feed Online': ['chat', 'feed', 'online', 'comunicacao'],
+    'Gerir Staff & Cartão Ponto': ['staff', 'ponto', 'colaboradores'],
+    'Pica Ponto (Manual)': ['ponto', 'picaponto', 'staff', 'colaboradores']
+  };
+
+  const palavras = (mapaPreferencias[rotulo] || [rotulo.toLowerCase()]);
+  const alvos = Array.from(document.querySelectorAll('aside a, aside button, nav a, nav button, [data-view], [onclick]'));
+
+  for (const p of palavras) {
+    const match = alvos.find(el => {
+      if (el.closest('#kosmo-extra-sidebar-container')) return false;
+      const txt = (el.innerText || '').toLowerCase();
+      const oc = (el.getAttribute('onclick') || '').toLowerCase();
+      const dv = (el.getAttribute('data-view') || '').toLowerCase();
+      return txt.includes(p) || oc.includes(p) || dv.includes(p);
+    });
+    if (match) {
+      match.click();
+      return;
+    }
+  }
+}
+
+function inserirItensExtraSidebarKosmo() {
+  if (document.getElementById('kosmo-extra-sidebar-container')) return;
+
+  const sidebar = document.querySelector('aside, nav, .sidebar, #sidebar');
+  if (!sidebar) return;
+
+  // Acrescenta informação de NIF e morada da primeira imagem sem apagar o cabeçalho existente
+  const cabecalho = sidebar.querySelector('h1, h2, .brand, .logo-area, .sidebar-header') || sidebar.firstElementChild;
+  if (cabecalho && !document.getElementById('kosmo-extra-nif-line')) {
+    const nifDiv = document.createElement('div');
+    nifDiv.id = 'kosmo-extra-nif-line';
+    nifDiv.className = 'kosmo-nav-nif-sub';
+    nifDiv.innerHTML = 'Frente Escola Amor De Deus &middot; NIF: 283023805';
+    cabecalho.appendChild(nifDiv);
+  }
+
+  const extraBox = document.createElement('div');
+  extraBox.id = 'kosmo-extra-sidebar-container';
+
+  const grupos = [
+    {
+      titulo: 'MEMBROS & ONLINE',
+      itens: ['Dashboard Geral', 'Membros Ativos & Gestão', 'Check-ins / Totem']
+    },
+    {
+      titulo: 'LOJA & STOCK',
+      itens: ['POS (Carrinho)', 'Produtos (A a Z)', 'Categorias', 'Stock', 'Histórico de Vendas']
+    },
+    {
+      titulo: 'COMUNICAÇÃO',
+      itens: ['Enviar WhatsApp', 'Chat & Feed Online']
+    },
+    {
+      titulo: 'COLABORADORES',
+      itens: ['Gerir Staff & Cartão Ponto', 'Pica Ponto (Manual)']
+    }
+  ];
+
+  grupos.forEach(grupo => {
+    const gTitle = document.createElement('div');
+    gTitle.className = 'kosmo-nav-group-title';
+    gTitle.textContent = grupo.titulo;
+    extraBox.appendChild(gTitle);
+
+    grupo.itens.forEach(rotulo => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'kosmo-nav-extra-item';
+      btn.textContent = `• ${rotulo}`;
+      btn.addEventListener('click', () => ativarSecaoKosmoPorRotulo(rotulo));
+      extraBox.appendChild(btn);
+    });
+  });
+
+  // Insere antes do rodapé da sidebar (ou no final se não houver rodapé)
+  const rodape = Array.from(sidebar.children).reverse().find(el =>
+    /sair|terminar sessão|admin/i.test(el.innerText || '')
+  );
+  if (rodape) {
+    sidebar.insertBefore(extraBox, rodape);
+  } else {
+    sidebar.appendChild(extraBox);
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => setTimeout(inserirItensExtraSidebarKosmo, 120));
+setTimeout(inserirItensExtraSidebarKosmo, 450);
+</script>
+
+</body>
         </html>
       `);
       w.document.close();
