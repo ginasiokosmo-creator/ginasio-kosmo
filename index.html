@@ -2350,47 +2350,29 @@ async function persistirERenderizarKosmo() {
 }
 
 async function addPlan() {
-  if (typeof plans === 'undefined' || !Array.isArray(plans)) {
-    window.plans = window.plans || [];
-  }
-  const nomeInput = document.getElementById('plan-name') || document.querySelector('#view-plans input[type="text"]');
-  const precoInput = document.getElementById('plan-price') || document.querySelector('#view-plans input[type="number"]');
-  const diasInput = document.getElementById('plan-days') || document.querySelectorAll('#view-plans input[type="number"]')[1];
-
-  const name = (nomeInput?.value || '').trim();
-  const price = Number(precoInput?.value || 0);
-  const days = Number(diasInput?.value || 30);
+  if (typeof plans === 'undefined' || !Array.isArray(plans)) window.plans = window.plans || [];
+  const name = lerValorVisivel(['plan-name', 'nome-plano', 'new-plan-name'], 'input[type="text"]');
+  const priceRaw = lerValorVisivel(['plan-price', 'preco-plano', 'new-plan-price'], 'input[type="number"]');
+  const daysRaw = lerValorVisivel(['plan-days', 'duracao-plano', 'new-plan-days'], 'input[type="number"]');
+  const price = Number(String(priceRaw).replace(/[^0-9.-]+/g, '') || 0);
+  const days = Number(String(daysRaw).replace(/[^0-9.-]+/g, '') || 30);
 
   if (!name) {
     alert('Indique o nome do plano.');
     return;
   }
 
-  plans.push({
-    id: Date.now() + Math.floor(Math.random() * 1000),
-    name,
-    price,
-    days
-  });
-
-  if (nomeInput) nomeInput.value = '';
-  if (precoInput) precoInput.value = '';
-  if (diasInput) diasInput.value = '';
-
+  plans.push({ id: Date.now() + Math.floor(Math.random() * 1000), name, price, days });
+  limparCamposVisiveis(['plan-name', 'plan-price', 'plan-days'], 'input[type="text"], input[type="number"]');
   await persistirERenderizarKosmo();
 }
 
 async function recordPayment() {
-  if (typeof payments === 'undefined' || !Array.isArray(payments)) {
-    window.payments = window.payments || [];
-  }
-  const memberSelect = document.getElementById('pay-member') || document.querySelector('#view-payments select');
-  const amountInput = document.getElementById('pay-amount') || document.querySelector('#view-payments input[type="number"]');
-  const methodSelect = document.getElementById('pay-method') || document.querySelectorAll('#view-payments select')[1];
-
-  const member = (memberSelect?.value || '').trim();
-  const amount = Number(amountInput?.value || 0);
-  const method = (methodSelect?.value || 'Numerário / Dinheiro').trim();
+  if (typeof payments === 'undefined' || !Array.isArray(payments)) window.payments = window.payments || [];
+  const member = lerValorVisivel(['pay-member', 'payment-member', 'membro-pagamento'], 'select');
+  const amountRaw = lerValorVisivel(['pay-amount', 'payment-amount', 'valor-pagamento'], 'input[type="number"]');
+  const method = lerValorVisivel(['pay-method', 'payment-method', 'forma-pagamento'], 'select') || 'Numerário / Dinheiro';
+  const amount = Number(String(amountRaw).replace(/[^0-9.-]+/g, '') || 0);
 
   if (!member || amount <= 0) {
     alert('Selecione o membro e indique um valor válido.');
@@ -2404,22 +2386,16 @@ async function recordPayment() {
     amount,
     method
   });
-
-  if (amountInput) amountInput.value = '';
+  limparCamposVisiveis(['pay-amount'], 'input[type="number"]');
   await persistirERenderizarKosmo();
 }
 
 async function addExpense() {
-  if (typeof expenses === 'undefined' || !Array.isArray(expenses)) {
-    window.expenses = window.expenses || [];
-  }
-  const descInput = document.getElementById('exp-desc') || document.querySelector('#view-expenses input[type="text"]');
-  const catSelect = document.getElementById('exp-cat') || document.querySelector('#view-expenses select');
-  const valInput = document.getElementById('exp-amount') || document.querySelector('#view-expenses input[type="number"]');
-
-  const desc = (descInput?.value || '').trim();
-  const category = (catSelect?.value || 'Geral').trim();
-  const amount = Number(valInput?.value || 0);
+  if (typeof expenses === 'undefined' || !Array.isArray(expenses)) window.expenses = window.expenses || [];
+  const desc = lerValorVisivel(['exp-desc', 'expense-desc', 'descricao-despesa'], 'input[type="text"]');
+  const category = lerValorVisivel(['exp-cat', 'expense-cat', 'categoria-despesa'], 'select') || 'Geral';
+  const valRaw = lerValorVisivel(['exp-amount', 'expense-amount', 'valor-despesa'], 'input[type="number"]');
+  const amount = Number(String(valRaw).replace(/[^0-9.-]+/g, '') || 0);
 
   if (!desc || amount <= 0) {
     alert('Preencha a descrição e o valor da despesa.');
@@ -2433,23 +2409,16 @@ async function addExpense() {
     category,
     amount
   });
-
-  if (descInput) descInput.value = '';
-  if (valInput) valInput.value = '';
+  limparCamposVisiveis(['exp-desc', 'exp-amount'], 'input[type="text"], input[type="number"]');
   await persistirERenderizarKosmo();
 }
 
 async function addSalary() {
-  if (typeof salaries === 'undefined' || !Array.isArray(salaries)) {
-    window.salaries = window.salaries || [];
-  }
-  const staffSelect = document.getElementById('sal-staff') || document.querySelector('#view-salaries select');
-  const monthInput = document.getElementById('sal-month') || document.querySelector('#view-salaries input[type="month"], #view-salaries input[type="text"]');
-  const valInput = document.getElementById('sal-amount') || document.querySelector('#view-salaries input[type="number"]');
-
-  const staff = (staffSelect?.value || '').trim();
-  const month = (monthInput?.value || '').trim();
-  const amount = Number(valInput?.value || 0);
+  if (typeof salaries === 'undefined' || !Array.isArray(salaries)) window.salaries = window.salaries || [];
+  const staff = lerValorVisivel(['sal-staff', 'salary-staff', 'colaborador-salario'], 'select');
+  const month = lerValorVisivel(['sal-month', 'salary-month', 'mes-salario'], 'input[type="month"], input[type="text"]');
+  const valRaw = lerValorVisivel(['sal-amount', 'salary-amount', 'valor-salario'], 'input[type="number"]');
+  const amount = Number(String(valRaw).replace(/[^0-9.-]+/g, '') || 0);
 
   if (!staff || amount <= 0) {
     alert('Selecione o colaborador e indique o valor do salário.');
@@ -2463,52 +2432,33 @@ async function addSalary() {
     month,
     amount
   });
-
-  if (valInput) valInput.value = '';
+  limparCamposVisiveis(['sal-amount'], 'input[type="number"]');
   await persistirERenderizarKosmo();
 }
 
 async function addProduct() {
-  if (typeof products === 'undefined' || !Array.isArray(products)) {
-    window.products = window.products || [];
-  }
-  const nameInput = document.getElementById('prod-name') || document.querySelector('#view-store input[type="text"]');
-  const priceInput = document.getElementById('prod-price') || document.querySelector('#view-store input[type="number"]');
-  const stockInput = document.getElementById('prod-stock') || document.querySelectorAll('#view-store input[type="number"]')[1];
-
-  const name = (nameInput?.value || '').trim();
-  const price = Number(priceInput?.value || 0);
-  const stock = Number(stockInput?.value || 0);
+  if (typeof products === 'undefined' || !Array.isArray(products)) window.products = window.products || [];
+  const name = lerValorVisivel(['prod-name', 'product-name', 'nome-produto'], 'input[type="text"]');
+  const priceRaw = lerValorVisivel(['prod-price', 'product-price', 'preco-produto'], 'input[type="number"]');
+  const stockRaw = lerValorVisivel(['prod-stock', 'product-stock', 'stock-produto'], 'input[type="number"]');
+  const price = Number(String(priceRaw).replace(/[^0-9.-]+/g, '') || 0);
+  const stock = Number(String(stockRaw).replace(/[^0-9.-]+/g, '') || 0);
 
   if (!name) {
     alert('Indique o nome do produto.');
     return;
   }
 
-  products.push({
-    id: Date.now() + Math.floor(Math.random() * 1000),
-    name,
-    price,
-    stock
-  });
-
-  if (nameInput) nameInput.value = '';
-  if (priceInput) priceInput.value = '';
-  if (stockInput) stockInput.value = '';
+  products.push({ id: Date.now() + Math.floor(Math.random() * 1000), name, price, stock });
+  limparCamposVisiveis(['prod-name', 'prod-price', 'prod-stock'], 'input[type="text"], input[type="number"]');
   await persistirERenderizarKosmo();
 }
 
 async function addMaintenance() {
-  if (typeof maints === 'undefined' || !Array.isArray(maints)) {
-    window.maints = window.maints || [];
-  }
-  const equipInput = document.getElementById('maint-equip') || document.querySelector('#view-maint input[type="text"]');
-  const issueInput = document.getElementById('maint-issue') || document.querySelectorAll('#view-maint input[type="text"]')[1];
-  const prioSelect = document.getElementById('maint-prio') || document.querySelector('#view-maint select');
-
-  const equip = (equipInput?.value || '').trim();
-  const issue = (issueInput?.value || '').trim();
-  const priority = (prioSelect?.value || 'Normal').trim();
+  if (typeof maints === 'undefined' || !Array.isArray(maints)) window.maints = window.maints || [];
+  const equip = lerValorVisivel(['maint-equip', 'equipamento-manutencao'], 'input[type="text"]');
+  const issue = lerValorVisivel(['maint-issue', 'problema-manutencao'], 'input[type="text"]');
+  const priority = lerValorVisivel(['maint-prio', 'prioridade-manutencao'], 'select') || 'Normal';
 
   if (!equip || !issue) {
     alert('Indique o equipamento e o problema.');
@@ -2523,52 +2473,32 @@ async function addMaintenance() {
     priority,
     status: 'Pendente'
   });
-
-  if (equipInput) equipInput.value = '';
-  if (issueInput) issueInput.value = '';
+  limparCamposVisiveis(['maint-equip', 'maint-issue'], 'input[type="text"]');
   await persistirERenderizarKosmo();
 }
 
 async function addStaff() {
-  if (typeof staffs === 'undefined' || !Array.isArray(staffs)) {
-    window.staffs = window.staffs || [];
-  }
-  const inputs = document.querySelectorAll('#view-staff input');
-  const selects = document.querySelectorAll('#view-staff select');
-
-  const name = (document.getElementById('staff-name')?.value || inputs[0]?.value || '').trim();
-  const username = (document.getElementById('staff-user')?.value || inputs[1]?.value || '').trim();
-  const code = (document.getElementById('staff-code')?.value || inputs[2]?.value || '').trim();
-  const role = (document.getElementById('staff-role')?.value || selects[0]?.value || 'Receção').trim();
+  if (typeof staffs === 'undefined' || !Array.isArray(staffs)) window.staffs = window.staffs || [];
+  const inputsVisiveis = Array.from(document.querySelectorAll('input')).filter(el => el.offsetParent !== null && !['month', 'date', 'number'].includes(el.type));
+  const name = lerValorVisivel(['staff-name', 'nome-staff'], null) || (inputsVisiveis[0]?.value || '').trim();
+  const username = lerValorVisivel(['staff-user', 'user-staff', 'login-staff'], null) || (inputsVisiveis[1]?.value || '').trim();
+  const code = lerValorVisivel(['staff-code', 'code-staff', 'senha-staff'], null) || (inputsVisiveis[2]?.value || '').trim();
+  const role = lerValorVisivel(['staff-role', 'role-staff', 'cargo-staff'], 'select') || 'Receção';
 
   if (!name || !username) {
     alert('Preencha o nome completo e o nome de utilizador.');
     return;
   }
 
-  staffs.push({
-    id: Date.now() + Math.floor(Math.random() * 1000),
-    name,
-    username,
-    code,
-    role
-  });
-
-  if (inputs[0]) inputs[0].value = '';
-  if (inputs[1]) inputs[1].value = '';
-  if (inputs[2]) inputs[2].value = '';
+  staffs.push({ id: Date.now() + Math.floor(Math.random() * 1000), name, username, code, role });
+  inputsVisiveis.forEach(el => { if (el.type !== 'password') el.value = ''; else el.value = ''; });
   await persistirERenderizarKosmo();
 }
 
 async function registerPunch() {
-  if (typeof punches === 'undefined' || !Array.isArray(punches)) {
-    window.punches = window.punches || [];
-  }
-  const staffSelect = document.getElementById('punch-staff') || document.querySelector('#view-punches select');
-  const typeSelect = document.getElementById('punch-type') || document.querySelectorAll('#view-punches select')[1];
-
-  const staff = (staffSelect?.value || '').trim();
-  const type = (typeSelect?.value || 'Entrada').trim();
+  if (typeof punches === 'undefined' || !Array.isArray(punches)) window.punches = window.punches || [];
+  const staff = lerValorVisivel(['punch-staff', 'colaborador-ponto'], 'select');
+  const type = lerValorVisivel(['punch-type', 'movimento-ponto', 'tipo-ponto'], 'select') || 'Entrada';
 
   if (!staff) {
     alert('Selecione um colaborador.');
@@ -2582,8 +2512,43 @@ async function registerPunch() {
     staff,
     type
   });
-
   await persistirERenderizarKosmo();
+}
+
+
+function lerValorVisivel(ids, fallbackSelector) {
+  for (const id of (ids || [])) {
+    const el = document.getElementById(id);
+    if (el && typeof el.value === 'string' && el.value.trim() !== '') {
+      return el.value.trim();
+    }
+  }
+  if (fallbackSelector) {
+    const nodes = Array.from(document.querySelectorAll(fallbackSelector));
+    const visivel = nodes.find(n => n.offsetParent !== null && typeof n.value === 'string' && n.value.trim() !== '');
+    if (visivel) return visivel.value.trim();
+    const primeiroVisivel = nodes.find(n => n.offsetParent !== null);
+    if (primeiroVisivel && typeof primeiroVisivel.value === 'string') {
+      return primeiroVisivel.value.trim();
+    }
+  }
+  return '';
+}
+
+function limparCamposVisiveis(ids, fallbackSelector) {
+  for (const id of (ids || [])) {
+    const el = document.getElementById(id);
+    if (el && el.type !== 'select-one' && el.type !== 'month' && el.type !== 'date') {
+      el.value = '';
+    }
+  }
+  if (fallbackSelector) {
+    document.querySelectorAll(fallbackSelector).forEach(n => {
+      if (n.offsetParent !== null && n.tagName === 'INPUT' && !['select-one', 'month', 'date'].includes(n.type)) {
+        n.value = '';
+      }
+    });
+  }
 }
 
 </script>
