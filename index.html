@@ -211,6 +211,161 @@
       #digital-card-container { position: absolute; left: 50%; top: 20%; transform: translate(-50%, -20%); margin: 0 !important; padding: 0 !important; }
     }
   </style>
+
+<style id="kosmo-digital-card-style">
+  .kosmo-card-shell {
+    max-width: 460px;
+    margin: 18px auto 12px;
+    padding: 22px 24px 24px;
+    border-radius: 14px;
+    background: linear-gradient(160deg, #1b1c20 0%, #111215 100%);
+    color: #f8f9fa;
+    border-top: 4px solid #e03131;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
+    text-align: left;
+    font-family: inherit;
+  }
+  .kosmo-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 18px;
+  }
+  .kosmo-card-brand {
+    color: #fcc419;
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    line-height: 1.2;
+  }
+  .kosmo-card-sub {
+    color: #adb5bd;
+    font-size: 0.82rem;
+    margin-top: 2px;
+  }
+  .kosmo-card-nif-top {
+    color: #ced4da;
+    font-size: 0.8rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .kosmo-card-body {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 18px;
+  }
+  .kosmo-card-photo {
+    width: 78px;
+    height: 78px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2.5px solid #e03131;
+    flex-shrink: 0;
+    background: #2b2d33;
+  }
+  .kosmo-card-photo-fallback {
+    width: 78px;
+    height: 78px;
+    border-radius: 50%;
+    border: 2.5px solid #e03131;
+    background: #2b2d33;
+    color: #fcc419;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.6rem;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .kosmo-card-meta {
+    min-width: 0;
+    flex: 1;
+  }
+  .kosmo-card-name {
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: #ffffff;
+    border-left: 3px solid #e03131;
+    padding-left: 8px;
+    margin-bottom: 6px;
+    line-height: 1.25;
+  }
+  .kosmo-card-line {
+    font-size: 0.84rem;
+    color: #dee2e6;
+    margin: 2px 0;
+  }
+  .kosmo-card-barcode-box {
+    background: #ffffff;
+    color: #111317;
+    border-radius: 10px;
+    padding: 12px 14px 10px;
+    text-align: center;
+  }
+  .kosmo-card-barcode-code {
+    margin-top: 6px;
+    font-size: 0.92rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #111317;
+  }
+  .kosmo-card-actions {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+  }
+  .kosmo-btn-pdf {
+    background: #1c7ed6;
+    color: #ffffff;
+    border: none;
+    border-radius: 7px;
+    padding: 9px 16px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .kosmo-btn-wa {
+    background: #2b8a3e;
+    color: #ffffff;
+    border: none;
+    border-radius: 7px;
+    padding: 9px 16px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  @media print {
+    body.kosmo-printing-card * {
+      visibility: hidden !important;
+    }
+    body.kosmo-printing-card #kosmo-print-host,
+    body.kosmo-printing-card #kosmo-print-host * {
+      visibility: visible !important;
+    }
+    body.kosmo-printing-card #kosmo-print-host {
+      position: fixed !important;
+      inset: 0 !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      background: #ffffff !important;
+      padding: 20px !important;
+      z-index: 999999 !important;
+    }
+    body.kosmo-printing-card .kosmo-card-actions {
+      display: none !important;
+    }
+    body.kosmo-printing-card .kosmo-card-shell {
+      margin: 0 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+  }
+</style>
+
 </head>
 <body>
 
@@ -2806,6 +2961,187 @@ document.addEventListener('DOMContentLoaded', function() {
   setTimeout(popularSelectCartaoDigital, 150);
 });
 setTimeout(popularSelectCartaoDigital, 500);
+
+
+
+function gerarCodigoBarrasSvgKosmo(textoCodigo) {
+  const limpo = String(textoCodigo || '00000000').replace(/[^A-Za-z0-9]/g, '') || '00000000';
+  let hash = 2166136261;
+  for (let i = 0; i < limpo.length; i++) {
+    hash ^= limpo.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  let x = 0;
+  let barras = [];
+  for (let i = 0; i < limpo.length; i++) {
+    const code = limpo.charCodeAt(i);
+    for (let b = 0; b < 7; b++) {
+      const bit = ((code + b * 3 + i) % 2 === 0) || (((hash >>> ((i * 7 + b) % 24)) & 1) === 1);
+      const w = ((code + b) % 3 === 0) ? 3 : (((code + b) % 2 === 0) ? 2 : 1);
+      if (bit) {
+        barras.push(`<rect x="${x}" y="0" width="${w}" height="54" fill="#111317"/>`);
+      }
+      x += w + 1;
+    }
+    x += 2;
+  }
+  const larguraTotal = Math.max(x, 180);
+  return `<svg viewBox="0 0 ${larguraTotal} 54" width="100%" height="54" preserveAspectRatio="none" role="img" aria-label="Código de barras ${limpo}">${barras.join('')}</svg>`;
+}
+
+function obterMembroSelecionadoCartao() {
+  const sel = typeof encontrarSelectCartaoDigital === 'function' ? encontrarSelectCartaoDigital() : null;
+  if (!sel || !sel.value) return null;
+  const lista = typeof obterListaMembrosKosmo === 'function'
+    ? obterListaMembrosKosmo()
+    : (Array.isArray(window.members) ? window.members : []);
+  return lista.find((m, idx) => String(m.id ?? m.barcode ?? idx) === String(sel.value)) || null;
+}
+
+function enviarCartaoWhatsappKosmo(membro) {
+  const alvo = membro || obterMembroSelecionadoCartao();
+  if (!alvo) {
+    alert('Selecione um membro antes de enviar pelo WhatsApp.');
+    return;
+  }
+  const nome = String(alvo.name || alvo.nome || 'Membro').trim();
+  const codigo = String(alvo.barcode || alvo.codigo || alvo.id || '').trim();
+  const plano = String(alvo.plan || alvo.plano || 'Sem plano').trim();
+  const telefoneRaw = String(alvo.phone || alvo.telemovel || alvo.telefone || '').replace(/\D+/g, '');
+  const msg = encodeURIComponent(
+    `Ginásio KOSMO — Cartão Digital de Membro\nNome: ${nome}\nCódigo de Acesso: ${codigo}\nPlano: ${plano}`
+  );
+  const url = telefoneRaw
+    ? `https://wa.me/${telefoneRaw}?text=${msg}`
+    : `https://wa.me/?text=${msg}`;
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+function imprimirCartaoKosmoVisual() {
+  const membro = obterMembroSelecionadoCartao();
+  if (!membro) {
+    alert('Selecione um membro antes de imprimir o cartão.');
+    return;
+  }
+  renderDigitalCard(membro);
+  const preview = typeof encontrarPreviewCartaoDigital === 'function' ? encontrarPreviewCartaoDigital() : null;
+  const cardEl = preview ? preview.querySelector('.kosmo-card-shell') : null;
+  if (!cardEl) {
+    window.print();
+    return;
+  }
+
+  let host = document.getElementById('kosmo-print-host');
+  if (!host) {
+    host = document.createElement('div');
+    host.id = 'kosmo-print-host';
+    document.body.appendChild(host);
+  }
+  host.innerHTML = cardEl.outerHTML;
+  document.body.classList.add('kosmo-printing-card');
+
+  const limparImpressao = () => {
+    document.body.classList.remove('kosmo-printing-card');
+    if (host) host.innerHTML = '';
+    window.removeEventListener('afterprint', limparImpressao);
+  };
+
+  window.addEventListener('afterprint', limparImpressao);
+  setTimeout(() => {
+    window.print();
+    setTimeout(limparImpressao, 1200);
+  }, 80);
+}
+
+function renderDigitalCard(membroParam) {
+  const sel = typeof encontrarSelectCartaoDigital === 'function' ? encontrarSelectCartaoDigital() : null;
+  const preview = typeof encontrarPreviewCartaoDigital === 'function' ? encontrarPreviewCartaoDigital() : null;
+  if (!preview) return;
+
+  const membro = membroParam || obterMembroSelecionadoCartao();
+  if (!membro) {
+    preview.innerHTML = '';
+    return;
+  }
+
+  const nome = String(membro.name || membro.nome || 'Membro').trim();
+  const codigo = String(membro.barcode || membro.codigo || membro.id || '00000000').trim();
+  const plano = String(membro.plan || membro.plano || 'Sem plano').trim();
+  const nif = String(membro.nif || membro.NIF || membro.taxId || '').trim();
+  const estadoRaw = String(membro.status || membro.estado || '').trim();
+  const dataVal = membro.validUntil || membro.expiry || membro.joinDate || membro.date || '';
+  let estado = estadoRaw;
+  if (!estado && dataVal) {
+    const dt = new Date(dataVal);
+    estado = (!isNaN(dt.getTime()) && dt < new Date()) ? 'Expirado' : 'Ativo';
+  }
+  if (!estado) estado = 'Ativo';
+
+  const foto = membro.photo || membro.foto || membro.avatar || '';
+  const inicial = nome.charAt(0).toUpperCase() || 'M';
+  const safeNome = nome.replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const safeCodigo = codigo.replace(/</g, '&lt;');
+  const safePlano = plano.replace(/</g, '&lt;');
+  const safeNif = nif.replace(/</g, '&lt;');
+  const safeEstado = estado.replace(/</g, '&lt;');
+  const corEstado = /expir/i.test(estado) ? '#ff6b6b' : '#51cf66';
+
+  preview.innerHTML = `
+    <div class="kosmo-card-shell">
+      <div class="kosmo-card-top">
+        <div>
+          <div class="kosmo-card-brand">Ginásio KOSMO</div>
+          <div class="kosmo-card-sub">Cartão de Membro Oficial</div>
+        </div>
+        <div class="kosmo-card-nif-top">${safeNif ? `NIF: ${safeNif}` : `Cód: ${safeCodigo}`}</div>
+      </div>
+      <div class="kosmo-card-body">
+        ${foto
+          ? `<img src="${foto}" alt="${safeNome}" class="kosmo-card-photo">`
+          : `<div class="kosmo-card-photo-fallback">${inicial}</div>`
+        }
+        <div class="kosmo-card-meta">
+          <div class="kosmo-card-name">${safeNome}</div>
+          <div class="kosmo-card-line"><strong>Plano:</strong> ${safePlano}</div>
+          ${safeNif ? `<div class="kosmo-card-line"><strong>NIF:</strong> ${safeNif}</div>` : ''}
+          <div class="kosmo-card-line"><strong>Estado:</strong> <span style="color:${corEstado};font-weight:700;">${safeEstado}</span></div>
+        </div>
+      </div>
+      <div class="kosmo-card-barcode-box">
+        ${gerarCodigoBarrasSvgKosmo(codigo)}
+        <div class="kosmo-card-barcode-code">${safeCodigo}</div>
+      </div>
+      <div class="kosmo-card-actions">
+        <button type="button" class="kosmo-btn-pdf" onclick="imprimirCartaoKosmoVisual()">Imprimir / Baixar PDF</button>
+        <button type="button" class="kosmo-btn-wa" onclick="enviarCartaoWhatsappKosmo()">Enviar WhatsApp</button>
+      </div>
+    </div>
+  `;
+
+  if (sel && !sel.dataset.kosmoCardBound) {
+    sel.dataset.kosmoCardBound = '1';
+    sel.addEventListener('change', () => renderDigitalCard());
+  }
+}
+
+function renderCartaoDigitalSelecionado() {
+  renderDigitalCard();
+}
+
+window.renderDigitalCard = renderDigitalCard;
+window.renderCartaoDigitalSelecionado = renderCartaoDigitalSelecionado;
+window.printCardOnly = imprimirCartaoKosmoVisual;
+
+document.addEventListener('click', function(ev) {
+  const btn = ev.target && ev.target.closest('button');
+  if (!btn) return;
+  const rotulo = (btn.innerText || '').trim();
+  if (/^Imprimir Cartão$/i.test(rotulo)) {
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    imprimirCartaoKosmoVisual();
+  }
+}, true);
 
 </script>
 </body>
