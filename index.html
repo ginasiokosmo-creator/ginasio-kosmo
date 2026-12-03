@@ -1177,6 +1177,28 @@
     let sigCanvas, sigCtx, isDrawing = false;
 
     window.members = members;
+    window.__kosmoSyncScope = function(dataObj) {
+      if (!dataObj || typeof dataObj !== 'object') return;
+      if (Array.isArray(dataObj.members)) {
+        members = dataObj.members;
+        window.members = members;
+        try { localStorage.setItem('kosmo_safe_m', JSON.stringify(members)); } catch (e) {}
+      }
+      if (Array.isArray(dataObj.pendingRegistrations)) {
+        pendingRegistrations = dataObj.pendingRegistrations;
+        window.pendingRegistrations = pendingRegistrations;
+        try { localStorage.setItem('kosmo_safe_pendings', JSON.stringify(pendingRegistrations)); } catch (e) {}
+      }
+      if (typeof renderAll === 'function') {
+        try { renderAll(); } catch (e) {}
+      }
+      if (typeof renderMembers === 'function') {
+        try { renderMembers(members); } catch (e) {}
+      }
+      if (typeof populateSelects === 'function') {
+        try { populateSelects(); } catch (e) {}
+      }
+    };
     window.plans = plans;
     window.products = products;
 
@@ -4839,6 +4861,35 @@ window.kosmoImgFallback = function(img) {
       }
     }
   }, 1500);
+})();
+</script>
+
+<script>
+(function() {
+  const origForce = window.forceRefreshMembersView;
+  window.forceRefreshMembersView = function(membersArr) {
+    if (!Array.isArray(membersArr)) return;
+    window.members = membersArr;
+    try { localStorage.setItem('kosmo_safe_m', JSON.stringify(membersArr)); } catch (e) {}
+    if (typeof window.__kosmoSyncScope === 'function') {
+      window.__kosmoSyncScope({
+        members: membersArr,
+        pendingRegistrations: Array.isArray(window.pendingRegistrations) ? window.pendingRegistrations : undefined
+      });
+    }
+    if (typeof origForce === 'function') {
+      try { origForce(membersArr); } catch (e) {}
+    }
+  };
+
+  setTimeout(function() {
+    if (Array.isArray(window.members) && window.members.length > 0 && typeof window.__kosmoSyncScope === 'function') {
+      window.__kosmoSyncScope({
+        members: window.members,
+        pendingRegistrations: Array.isArray(window.pendingRegistrations) ? window.pendingRegistrations : undefined
+      });
+    }
+  }, 1000);
 })();
 </script>
 </body>
