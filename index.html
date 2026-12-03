@@ -7382,23 +7382,25 @@ document.addEventListener('click', function(ev) {
 (function() {
   const TOTEM_HOLD_MS = 60000;
   const STORAGE_KEY = 'kosmo_totem_last_checkin_v1';
+  const CHANNEL_NAME = 'kosmo_totem_channel_v1';
   const OVERLAY_ID = 'kosmo-totem-oval-overlay';
   let totemRevertTimer = null;
   let lastAppliedTs = 0;
-
-  const CHANNEL_NAME = 'kosmo_totem_channel_v1';
   let totemChannel = null;
+
+  // Limpa resquícios ao abrir a página para não abrir estático numa leitura antiga
+  try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+
   try {
     if (typeof BroadcastChannel === 'function') {
       totemChannel = new BroadcastChannel(CHANNEL_NAME);
       totemChannel.onmessage = function(ev) {
         if (ev && ev.data && ev.data.name) {
-          renderMemberInOval(ev.data);
+          renderMemberInOval(ev.data, true);
         }
       };
     }
   } catch (e) {}
-
 
   function resolveMemberPhoto(m) {
     if (!m || typeof m !== 'object') return '';
@@ -7502,7 +7504,8 @@ document.addEventListener('click', function(ev) {
         align-items: center;
         justify-content: center;
         background: rgba(2, 6, 23, 0.78);
-        pointer-events: none;
+        pointer-events: auto;
+        cursor: pointer;
       }
       .kosmo-totem-oval-card {
         width: min(740px, 92vw);
@@ -7516,6 +7519,7 @@ document.addEventListener('click', function(ev) {
         justify-content: center;
         padding: 28px 48px;
         color: #ffffff;
+        cursor: default;
       }
       .kosmo-totem-oval-row {
         display: flex;
@@ -7589,11 +7593,11 @@ document.addEventListener('click', function(ev) {
     if (existing) existing.remove();
   }
 
-  function renderMemberInOval(payload) {
+  function renderMemberInOval(payload, forceShow) {
     if (!payload || !payload.name) return;
     const pTs = Number(payload.ts || Date.now());
-    if (pTs <= lastAppliedTs && document.getElementById(OVERLAY_ID)) return;
-    lastAppliedTs = pTs;
+    if (!forceShow && pTs <= lastAppliedTs && document.getElementById(OVERLAY_ID)) return;
+    lastAppliedTs = Math.max(lastAppliedTs, pTs);
 
     ensureOvalOverlayStyles();
     if (totemRevertTimer) {
@@ -7616,11 +7620,14 @@ document.addEventListener('click', function(ev) {
     if (!overlay) {
       overlay = document.createElement('div');
       overlay.id = OVERLAY_ID;
+      overlay.addEventListener('click', function(ev) {
+        if (ev.target === overlay) restoreInitialLogoTotem();
+      });
       document.body.appendChild(overlay);
     }
 
     overlay.innerHTML = `
-      <div class="kosmo-totem-oval-card">
+      <div class="kosmo-totem-oval-card" onclick="event.stopPropagation()">
         <div class="kosmo-totem-oval-row">
           ${mediaHtml}
           <div class="kosmo-totem-oval-meta">
@@ -7641,30 +7648,22 @@ document.addEventListener('click', function(ev) {
     if (!payload) return;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(payload)); } catch (e) {}
     try { if (totemChannel) totemChannel.postMessage(payload); } catch (e) {}
-    renderMemberInOval(payload);
+    renderMemberInOval(payload, true);
   }
 
   window.kosmoShowMemberOnTotemOval = broadcastMemberCheckin;
   window.kosmoRestoreTotemLogo = restoreInitialLogoTotem;
 
-  function checkStoredTotemPayload() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (parsed && parsed.name && (Date.now() - Number(parsed.ts || 0)) < TOTEM_HOLD_MS) {
-        renderMemberInOval(parsed);
-      }
-    } catch (e) {}
-  }
-
   window.addEventListener('storage', function(ev) {
     if (ev.key === STORAGE_KEY && ev.newValue) {
-      checkStoredTotemPayload();
+      try {
+        const parsed = JSON.parse(ev.newValue);
+        if (parsed && parsed.name && (Date.now() - Number(parsed.ts || 0)) < TOTEM_HOLD_MS) {
+          renderMemberInOval(parsed, false);
+        }
+      } catch (e) {}
     }
   });
-
-  setInterval(checkStoredTotemPayload, 500);
 
   if (typeof window.onScan === 'function' && !window.onScan.__kosmoOvalWrapped) {
     const origOnScan = window.onScan;
