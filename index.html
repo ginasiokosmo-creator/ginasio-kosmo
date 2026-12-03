@@ -6267,6 +6267,61 @@ document.addEventListener('click', function(ev) {
     }
   }, 2000);
 
+    
+      let lastRenderedSignature = '';
+
+      function getStableStaffArray() {
+        let candidate = [];
+        try {
+          if (typeof staffs !== 'undefined' && Array.isArray(staffs) && staffs.length > 0) {
+            candidate = staffs;
+          } else if (Array.isArray(window.staffs) && window.staffs.length > 0) {
+            candidate = window.staffs;
+          }
+        } catch (e) {}
+
+        if (!candidate.length) {
+          try {
+            const raw = localStorage.getItem('kosmo_safe_st');
+            const parsed = raw ? JSON.parse(raw) : [];
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              candidate = parsed;
+            }
+          } catch (e) {}
+        }
+
+        const ensured = ensureDefaultAdminPresent(candidate.slice());
+        window.staffs = ensured;
+        try {
+          if (typeof staffs !== 'undefined' && staffs !== ensured) {
+            staffs.length = 0;
+            ensured.forEach(item => staffs.push(item));
+          }
+        } catch (e) {}
+        return ensured;
+      }
+
+      if (!window.__kosmoStaffStableWrapped) {
+        window.__kosmoStaffStableWrapped = true;
+        const origEnsureStaffListRef = ensureStaffListRef;
+        ensureStaffListRef = function() {
+          return getStableStaffArray();
+        };
+
+        const origRenderStaffControlTable = renderStaffControlTable;
+        renderStaffControlTable = function() {
+          const list = getStableStaffArray();
+          const sig = JSON.stringify(list.map(s => [s.id, s.name, s.user, s.role, s.active, (s.permissions || []).length]));
+          const box = document.getElementById('kosmo-admin-staff-control-box');
+          if (sig === lastRenderedSignature && box && box.innerHTML.trim() !== '') {
+            return;
+          }
+          lastRenderedSignature = sig;
+          try { localStorage.setItem('kosmo_safe_st', JSON.stringify(list)); } catch (e) {}
+          origRenderStaffControlTable();
+        };
+      }
+
     })();
 </script>
 </body>
