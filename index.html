@@ -1422,8 +1422,7 @@
     async function approveRegistration(id) {
       const p = pendingRegistrations.find(x => x.id === id);
       if (!p) return;
-      const autoBarcode = prompt(`Aprovar entrada de ${p.name}?\nConfirme ou digite o Código / ID do Membro:`, 'K' + (Math.floor(1000 + Math.random() * 9000)));
-      if (!autoBarcode) return;
+      const autoBarcode = gerarCodigoBarrasUnicoKosmo(members);
 
       const today = new Date().toISOString().split('T')[0];
       members.unshift({
@@ -1669,7 +1668,8 @@
 
     async function addMember() {
       const name = (document.getElementById('m-name')?.value || '').trim();
-      const barcode = (document.getElementById('m-barcode')?.value || '').trim() || ('K' + Math.floor(1000 + Math.random() * 9000));
+      const barcodeInputVal = (document.getElementById('m-barcode')?.value || '').trim();
+      const barcode = barcodeInputVal || gerarCodigoBarrasUnicoKosmo(members);
       const phone = (document.getElementById('m-phone')?.value || '').trim();
       const nif = (document.getElementById('m-nif')?.value || '').trim();
       const occup = document.getElementById('m-occup')?.value || 'Trabalhador(a)';
@@ -1974,6 +1974,39 @@
       `).join('');
     }
 
+    
+    function gerarCodigoBarrasUnicoKosmo(listaBase) {
+      const usados = new Set();
+      const fontes = [
+        Array.isArray(listaBase) ? listaBase : null,
+        typeof members !== 'undefined' && Array.isArray(members) ? members : null,
+        Array.isArray(window.members) ? window.members : null,
+        window.kosmoState && Array.isArray(window.kosmoState.members) ? window.kosmoState.members : null
+      ].filter(Boolean);
+
+      fontes.forEach(arr => {
+        arr.forEach(item => {
+          if (!item) return;
+          const b = String(item.barcode || item.codigo || '').trim().toUpperCase();
+          if (b) usados.add(b);
+        });
+      });
+
+      let candidato = '';
+      let tentativas = 0;
+      do {
+        const num = Math.floor(100000 + Math.random() * 900000);
+        candidato = 'K' + num;
+        tentativas += 1;
+      } while (usados.has(candidato) && tentativas < 1000);
+
+      if (usados.has(candidato)) {
+        candidato = 'K' + String(Date.now()).slice(-7);
+      }
+      return candidato;
+    }
+    window.gerarCodigoBarrasUnicoKosmo = gerarCodigoBarrasUnicoKosmo;
+
     function onScan(ev) {
       if (ev && ev.key && ev.key !== 'Enter' && ev.key !== 'Tab') return;
       const targetEl = (ev && ev.target) || document.getElementById('chk-input');
@@ -2238,7 +2271,12 @@
     function mesclarPorIdOuCodigo(listaAtual, listaNova, mesclar) {
       const atual = Array.isArray(listaAtual) ? listaAtual : [];
       const novos = Array.isArray(listaNova) ? listaNova : [];
-      if (!mesclar) return novos;
+      if (!mesclar) {
+        return novos.map(item => ({
+          ...item,
+          barcode: String(item.barcode || item.codigo || item.id || '').trim() || gerarCodigoBarrasUnicoKosmo(novos)
+        }));
+      }
 
       const resultado = [...atual];
       novos.forEach(item => {
@@ -2247,9 +2285,18 @@
           (x.barcode && item.barcode && String(x.barcode).trim().toLowerCase() === String(item.barcode).trim().toLowerCase())
         );
         if (idx >= 0) {
-          resultado[idx] = { ...resultado[idx], ...item };
+          const existente = resultado[idx];
+          const codigoPreservado = String(existente.barcode || item.barcode || item.codigo || existente.id || '').trim();
+          resultado[idx] = {
+            ...existente,
+            ...item,
+            barcode: codigoPreservado || gerarCodigoBarrasUnicoKosmo(resultado)
+          };
         } else {
-          resultado.push(item);
+          resultado.push({
+            ...item,
+            barcode: String(item.barcode || item.codigo || item.id || '').trim() || gerarCodigoBarrasUnicoKosmo(resultado)
+          });
         }
       });
       return resultado;
