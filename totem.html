@@ -413,7 +413,7 @@
     const SB_URL = "https://ppomwvrtbudrhknjohf.supabase.co";
     const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBwb213dnJydGJ1ZHJoa25qb2hmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAzOTYwOTgsImV4cCI6MjEwNTk3MjA5OH0.Zfu1Nj5pcSOnV1k6v9PJxuxwdhAcO4SYtbKstBOZ5is";
 
-    let supabase = null;
+    var supabase = null;
     let membersCache = [];
     let attendanceCache = [];
     let timerFeedback = null;
@@ -422,7 +422,7 @@
 
     try {
       if (window.supabase && window.supabase.createClient) {
-        supabase = window.supabase.createClient(SB_URL, SB_KEY, { db: { schema: 'kosmo' } }));
+        supabase = window.supabase.createClient(SB_URL, SB_KEY, { db: { schema: 'kosmo' } });
       }
     } catch (err) {
       console.warn("Supabase init:", err);
