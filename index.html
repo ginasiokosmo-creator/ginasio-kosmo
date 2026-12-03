@@ -7311,9 +7311,16 @@ document.addEventListener('click', function(ev) {
 <script>
 // <!-- KOSMO_SCANNER_GLOBAL_AUTO_FOCUS -->
 (function() {
+  const MIN_SCAN_LENGTH = 2;
+  const MAX_SCAN_LENGTH = 32;
+  const MAX_INTER_KEY_MS = 1500;
+  const AUTO_FLUSH_MS = 260;
+
   let scanBuffer = '';
   let lastKeyTs = 0;
   let autoFlushTimer = null;
+  let lastDispatchedCode = '';
+  let lastDispatchedTs = 0;
 
   function ensureScannerHud() {
     let hud = document.getElementById('kosmo-scanner-debug-hud');
@@ -7321,7 +7328,7 @@ document.addEventListener('click', function(ev) {
       hud = document.createElement('div');
       hud.id = 'kosmo-scanner-debug-hud';
       hud.style.cssText = 'position:fixed;bottom:10px;right:14px;z-index:99999;background:#0f172a;color:#f8fafc;padding:6px 10px;border-radius:8px;font-size:11px;font-family:monospace;box-shadow:0 4px 12px rgba(0,0,0,0.25);opacity:0.92;pointer-events:none;';
-      hud.textContent = 'Leitor USB: à escuta (#chk-input)';
+      hud.textContent = 'Leitor USB: sempre ativo (máx. ' + MAX_SCAN_LENGTH + ' car.)';
       document.body.appendChild(hud);
     }
     return hud;
@@ -7338,30 +7345,65 @@ document.addEventListener('click', function(ev) {
     return String(val || '').replace(/[\r\n\t]/g, '').trim();
   }
 
-  function dispatchToChkInput(rawCode) {
-    const code = normalizeCode(rawCode);
-    if (!code || code.length < 2) return;
+  function resetScanState(statusMsg) {
+    scanBuffer = '';
+    if (autoFlushTimer) {
+      clearTimeout(autoFlushTimer);
+      autoFlushTimer = null;
+    }
+    if (statusMsg) setHudText(statusMsg);
+  }
 
-    setHudText('Código lido: ' + code);
+  function processIncomingCode(rawCode) {
+    const code = normalizeCode(rawCode);
+    if (!code || code.length < MIN_SCAN_LENGTH) {
+      resetScanState('Leitor USB: sempre ativo (máx. ' + MAX_SCAN_LENGTH + ' car.)');
+      return;
+    }
+
+    if (code.length > MAX_SCAN_LENGTH) {
+      resetScanState('Fora do alcance máx. (' + code.length + '/' + MAX_SCAN_LENGTH + ') — pronto');
+      return;
+    }
+
+    const now = Date.now();
+    if (code === lastDispatchedCode && (now - lastDispatchedTs) < 400) {
+      resetScanState('Leitor USB: sempre ativo (' + code + ')');
+      return;
+    }
+    lastDispatchedCode = code;
+    lastDispatchedTs = now;
+
+    setHudText('Lido [' + code.length + '/' + MAX_SCAN_LENGTH + ']: ' + code);
+
+    const chkSec = document.getElementById('view-checkins');
+    if (chkSec && !chkSec.classList.contains('active') && typeof switchView === 'function') {
+      try { switchView('checkins'); } catch (e) {}
+    }
 
     const chkInput = document.getElementById('chk-input');
     if (chkInput) {
       chkInput.value = code;
       chkInput.dispatchEvent(new Event('input', { bubbles: true }));
       chkInput.dispatchEvent(new Event('change', { bubbles: true }));
-      if (typeof window.onScan === 'function') {
-        try {
-          window.onScan({
-            key: 'Enter',
-            code: 'Enter',
-            keyCode: 13,
-            which: 13,
-            target: chkInput,
-            preventDefault: function() {}
-          });
-          return;
-        } catch (e) {}
-      }
+    }
+
+    if (typeof window.onScan === 'function') {
+      try {
+        window.onScan({
+          key: 'Enter',
+          code: 'Enter',
+          keyCode: 13,
+          which: 13,
+          target: chkInput || { value: code },
+          preventDefault: function() {}
+        });
+        resetScanState('Pronto p/ próximo cartão (último: ' + code + ')');
+        return;
+      } catch (e) {}
+    }
+
+    if (chkInput) {
       chkInput.dispatchEvent(new KeyboardEvent('keydown', {
         key: 'Enter',
         code: 'Enter',
@@ -7369,21 +7411,8 @@ document.addEventListener('click', function(ev) {
         which: 13,
         bubbles: true
       }));
-      return;
     }
-
-    try {
-      if (typeof window.onScan === 'function') {
-        window.onScan({
-          key: 'Enter',
-          code: 'Enter',
-          keyCode: 13,
-          which: 13,
-          target: { value: code },
-          preventDefault: function() {}
-        });
-      }
-    } catch (e) {}
+    resetScanState('Pronto p/ próximo cartão (último: ' + code + ')');
   }
 
   document.addEventListener('keydown', function(ev) {
@@ -7397,33 +7426,43 @@ document.addEventListener('click', function(ev) {
     const delta = now - lastKeyTs;
     lastKeyTs = now;
 
-    if (delta > 1200) {
+    if (delta > MAX_INTER_KEY_MS) {
       scanBuffer = '';
     }
 
-    if (autoFlushTimer) clearTimeout(autoFlushTimer);
+    if (autoFlushTimer) {
+      clearTimeout(autoFlushTimer);
+      autoFlushTimer = null;
+    }
 
     if (ev.key === 'Enter' || ev.key === 'Tab') {
       const candidate = isChkInput ? (activeEl.value || scanBuffer) : scanBuffer;
       scanBuffer = '';
-      if (normalizeCode(candidate).length >= 2) {
+      const normalized = normalizeCode(candidate);
+      if (normalized.length >= MIN_SCAN_LENGTH) {
         if (!isOtherInput) ev.preventDefault();
-        dispatchToChkInput(candidate);
+        processIncomingCode(normalized);
       }
       return;
     }
 
     if (ev.key && ev.key.length === 1) {
-      if (!isOtherInput || delta < 70) {
+      if (!isOtherInput || delta < 90) {
+        if (scanBuffer.length + 1 > MAX_SCAN_LENGTH) {
+          resetScanState('Alcance máx. (' + MAX_SCAN_LENGTH + ') excedido — reiniciado');
+          return;
+        }
         scanBuffer += ev.key;
-        setHudText('A ler...: ' + scanBuffer);
+        setHudText('A ler [' + scanBuffer.length + '/' + MAX_SCAN_LENGTH + ']: ' + scanBuffer);
         autoFlushTimer = setTimeout(function() {
-          if (scanBuffer.length >= 4) {
+          if (scanBuffer.length >= 3 && scanBuffer.length <= MAX_SCAN_LENGTH) {
             const captured = scanBuffer;
             scanBuffer = '';
-            dispatchToChkInput(captured);
+            processIncomingCode(captured);
+          } else if (scanBuffer.length > MAX_SCAN_LENGTH) {
+            resetScanState('Alcance máx. (' + MAX_SCAN_LENGTH + ') excedido — reiniciado');
           }
-        }, 240);
+        }, AUTO_FLUSH_MS);
       }
     }
   }, true);
@@ -7436,7 +7475,7 @@ document.addEventListener('click', function(ev) {
     if (chkSec && chkSec.classList.contains('active') && chkInput && tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
       try { chkInput.focus({ preventScroll: true }); } catch (e) {}
     }
-  }, 1500);
+  }, 1200);
 
   setTimeout(ensureScannerHud, 500);
 })();
