@@ -910,7 +910,7 @@
         <div class="card">
           <h2>Equipamentos em Manutenção</h2>
           <table>
-            <thead><tr><th>Data</th><th>Equipamento</th><th>Problema</th><th>Prioridade</th><th>Estado</th></tr></thead>
+            <thead><tr><th>Data</th><th>Equipamento</th><th>Problema</th><th>Prioridade</th><th>Estado</th><th>Ações</th></tr></thead>
             <tbody id="maint-table-body"></tbody>
           </table>
         </div>
@@ -1122,6 +1122,7 @@
       localStorage.setItem('kosmo_safe_pay', JSON.stringify(payments));
       localStorage.setItem('kosmo_safe_exp', JSON.stringify(expenses));
       localStorage.setItem('kosmo_safe_sal', JSON.stringify(salaries));
+      window.maints = maints;
       localStorage.setItem('kosmo_safe_maint', JSON.stringify(maints));
       localStorage.setItem('kosmo_safe_pun', JSON.stringify(punches));
       localStorage.setItem('kosmo_safe_st', JSON.stringify(staffs));
@@ -1168,6 +1169,7 @@
     let expenses = JSON.parse(localStorage.getItem('kosmo_safe_exp')) || [];
     let salaries = JSON.parse(localStorage.getItem('kosmo_safe_sal')) || [];
     let maints = JSON.parse(localStorage.getItem('kosmo_safe_maint')) || [];
+    window.maints = maints;
     let punches = JSON.parse(localStorage.getItem('kosmo_safe_pun')) || [];
     let staffs = JSON.parse(localStorage.getItem('kosmo_safe_st')) || [
       { id: 1, name: 'Silvio Cabral', user: 'admin', pass: 'admin123', role: 'admin' }
@@ -1804,11 +1806,81 @@
       `).join('');
     }
 
+    window.kosmoEditMaintRow = async function(idx) {
+      if (!Array.isArray(maints) || !maints[idx]) return;
+      const item = maints[idx];
+      const novoEquip = prompt('Editar equipamento:', item.equip || '');
+      if (novoEquip === null) return;
+      const novoIssue = prompt('Editar problema / descrição:', item.issue || '');
+      if (novoIssue === null) return;
+      const novaPrio = prompt('Editar prioridade (Baixa, Média, Alta, Urgente):', item.priority || 'Média');
+      if (novaPrio === null) return;
+      const novoEstado = prompt('Editar estado (Pendente, Em curso, Concluído):', item.status || 'Pendente');
+      if (novoEstado === null) return;
+
+      item.equip = novoEquip.trim() || item.equip;
+      item.issue = novoIssue.trim() || item.issue;
+      item.priority = novaPrio.trim() || item.priority;
+      item.status = novaEstado.trim() || item.status;
+      window.maints = maints;
+      await saveAll();
+      renderMaintenance();
+    };
+
+    window.kosmoPrintMaintRow = function(idx) {
+      if (!Array.isArray(maints) || !maints[idx]) return;
+      const item = maints[idx];
+      const w = window.open('', 'ManutencaoKOSMO', 'width=820,height=720');
+      if (!w) return;
+      const safe = (v) => String(v == null ? '' : v).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      w.document.write(
+        '<!DOCTYPE html><html lang="pt"><head><title>Reporte de Manutenção - Ginásio KOSMO</title>' +
+        '<style>body{font-family:Arial,sans-serif;padding:32px;color:#111;line-height:1.5;}h1{border-bottom:2px solid #c92a2a;padding-bottom:8px;}.box{border:1px solid #ccc;padding:16px;border-radius:8px;margin-top:16px;}</style>' +
+        '</head><body><h1>GINÁSIO KOSMO</h1><h2>Reporte de Manutenção</h2><div class="box">' +
+        '<p><strong>Data:</strong> ' + safe(item.date) + '</p>' +
+        '<p><strong>Equipamento:</strong> ' + safe(item.equip) + '</p>' +
+        '<p><strong>Problema:</strong> ' + safe(item.issue) + '</p>' +
+        '<p><strong>Prioridade:</strong> ' + safe(item.priority) + '</p>' +
+        '<p><strong>Estado:</strong> ' + safe(item.status) + '</p>' +
+        '</div><script>window.print();<\/script></body></html>'
+      );
+      w.document.close();
+    };
+
+    window.kosmoWhatsAppMaintRow = function(idx) {
+      if (!Array.isArray(maints) || !maints[idx]) return;
+      const item = maints[idx];
+      const msg = [
+        '*GINÁSIO KOSMO — Reporte de Manutenção*',
+        '• Data: ' + (item.date || '-'),
+        '• Equipamento: ' + (item.equip || '-'),
+        '• Problema: ' + (item.issue || '-'),
+        '• Prioridade: ' + (item.priority || '-'),
+        '• Estado: ' + (item.status || 'Pendente')
+      ].join('\n');
+      window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener,noreferrer');
+    };
+
     function renderMaintenance() {
+      if (Array.isArray(window.maints) && window.maints.length > maints.length) {
+        maints = window.maints;
+      }
+      window.maints = maints;
       const tbody = document.getElementById('maint-table-body');
       if (!tbody) return;
-      tbody.innerHTML = maints.map(m => `
-        <tr><td>${m.date}</td><td>${m.equip}</td><td>${m.issue}</td><td>${m.priority}</td><td>${m.status}</td></tr>
+      tbody.innerHTML = maints.map((m, idx) => `
+        <tr>
+          <td>${m.date || ''}</td>
+          <td>${m.equip || ''}</td>
+          <td>${m.issue || ''}</td>
+          <td>${m.priority || ''}</td>
+          <td>${m.status || ''}</td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn-sm btn-blue" onclick="kosmoEditMaintRow(${idx})">✏️ Editar</button>
+            <button type="button" class="btn-sm" style="background:#343a40;color:#fff;" onclick="kosmoPrintMaintRow(${idx})">🖨️ Imprimir</button>
+            <button type="button" class="btn-sm" style="background:#198754;color:#fff;" onclick="kosmoWhatsAppMaintRow(${idx})">📲 WhatsApp</button>
+          </td>
+        </tr>
       `).join('');
     }
 
@@ -4211,7 +4283,15 @@ window.kosmoImgFallback = function(img) {
           try { saveAll(); } catch (e) {}
         }
         if (typeof window.kosmoApplyMembersNow === 'function') { try { window.kosmoApplyMembersNow(p.members); } catch (e) {} }
-    if (typeof kosmoRefreshCentralNow === 'function') {
+    if (p && Array.isArray(p.maints)) {
+          try {
+            maints = p.maints;
+            window.maints = maints;
+            localStorage.setItem('kosmo_safe_maint', JSON.stringify(maints));
+            if (typeof renderMaintenance === 'function') renderMaintenance();
+          } catch (e) {}
+        }
+        if (typeof kosmoRefreshCentralNow === 'function') {
           try { kosmoRefreshCentralNow(); } catch (e) {}
         }
       }, 250);
@@ -4674,7 +4754,7 @@ window.kosmoImgFallback = function(img) {
       turnReports: (Array.isArray(window.turnReports) && window.turnReports.length > 0) ? window.turnReports : safeTurns,
       sales: (Array.isArray(window.kosmoSales) && window.kosmoSales.length > 0) ? window.kosmoSales : safeSales,
       sentMessages: (Array.isArray(window.kosmoSentMessages) && window.kosmoSentMessages.length > 0) ? window.kosmoSentMessages : safeMsgs,
-      maints: Array.isArray(window.maints) ? window.maints : [],
+      maints: (Array.isArray(maints) && maints.length) ? maints : (Array.isArray(window.maints) ? window.maints : []),
       punches: Array.isArray(window.punches) ? window.punches : [],
       staffs: Array.isArray(window.staffs) ? window.staffs : [],
       updatedAt: new Date().toISOString()
