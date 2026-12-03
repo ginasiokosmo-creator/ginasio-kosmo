@@ -3723,7 +3723,44 @@ window.kosmoImgFallback = function(img) {
       return getPaymentsList().map((item, idx) => ({
         idx,
         data: item.date || item.data || '',
-        titulo: item.memberName || item.name || item.cliente || 'Membro',
+        titulo: (function() {
+          const membersPool = Array.isArray(window.members)
+            ? window.members
+            : (Array.isArray(window.membros) ? window.membros : (Array.isArray(window.kosmoMembers) ? window.kosmoMembers : []));
+          const direct = [
+            item.memberName,
+            item.member_name,
+            item.membroNome,
+            item.membro_nome,
+            item.membro,
+            item.member && typeof item.member === 'object' ? (item.member.name || item.member.nome || item.member.fullName) : item.member,
+            item.cliente,
+            item.clientName,
+            item.client_name,
+            item.aluno,
+            item.nome,
+            item.fullName,
+            item.full_name,
+            item.name
+          ];
+          for (const cand of direct) {
+            if (typeof cand === 'string') {
+              const clean = cand.trim();
+              if (clean && clean.toLowerCase() !== 'membro' && clean.toLowerCase() !== 'member') {
+                return clean;
+              }
+            }
+          }
+          const refId = item.memberId || item.member_id || item.membroId || item.membro_id || item.userId || item.id;
+          if (refId != null && Array.isArray(membersPool)) {
+            const found = membersPool.find(m => m && (String(m.id) === String(refId) || String(m.memberId || '') === String(refId)));
+            if (found) {
+              const foundName = (found.name || found.nome || found.fullName || '').trim();
+              if (foundName) return foundName;
+            }
+          }
+          return item.name || item.membro || 'Membro';
+        })(),
         subtitulo: item.invoice || item.plan || item.status || 'Fatura',
         valor: item.amount != null ? item.amount : (item.valor != null ? item.valor : 0),
         raw: item
@@ -3951,6 +3988,17 @@ window.kosmoImgFallback = function(img) {
 
     const panel = document.getElementById('kosmo-central-arquivos-panel');
     if (!panel) return;
+
+    try {
+      const centralPanel = document.getElementById('kosmo-central-arquivos-panel');
+      if (centralPanel) {
+        const seenSales = [];
+        centralPanel.querySelectorAll('button').forEach(b => {
+          if ((b.textContent || '').includes('Vendas Loja')) seenSales.push(b);
+        });
+        seenSales.slice(1).forEach(b => b.remove());
+      }
+    } catch (e) {}
 
     const salesCount = Array.isArray(window.kosmoSales) ? window.kosmoSales.length : 0;
     const counts = {
