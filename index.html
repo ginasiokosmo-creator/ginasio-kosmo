@@ -7386,6 +7386,20 @@ document.addEventListener('click', function(ev) {
   let totemRevertTimer = null;
   let lastAppliedTs = 0;
 
+  const CHANNEL_NAME = 'kosmo_totem_channel_v1';
+  let totemChannel = null;
+  try {
+    if (typeof BroadcastChannel === 'function') {
+      totemChannel = new BroadcastChannel(CHANNEL_NAME);
+      totemChannel.onmessage = function(ev) {
+        if (ev && ev.data && ev.data.name) {
+          renderMemberInOval(ev.data);
+        }
+      };
+    }
+  } catch (e) {}
+
+
   function resolveMemberPhoto(m) {
     if (!m || typeof m !== 'object') return '';
     const keys = [
@@ -7626,6 +7640,7 @@ document.addEventListener('click', function(ev) {
     const payload = buildTotemPayloadFromMember(member);
     if (!payload) return;
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(payload)); } catch (e) {}
+    try { if (totemChannel) totemChannel.postMessage(payload); } catch (e) {}
     renderMemberInOval(payload);
   }
 
