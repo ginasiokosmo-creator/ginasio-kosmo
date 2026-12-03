@@ -5009,63 +5009,76 @@ document.addEventListener('click', function(ev) {
 })();
 </script>
 
-<script id="kosmo-turn-capture-fix">
+
+
+<script id="kosmo-stable-controller">
 (function() {
   const TURN_KEY = 'kosmo_safe_turn_reports';
 
-  function readTurnTableRows() {
-    const tbody = document.getElementById('turno-table-body');
-    const rows = tbody
-      ? Array.from(tbody.querySelectorAll('tr'))
-      : Array.from(document.querySelectorAll('table tr')).filter(tr => {
-          const txt = (tr.closest('table')?.innerText || '').toLowerCase();
-          return txt.includes('higiene') || (txt.includes('entrada') && txt.includes('sa'));
-        });
-
-    const parsed = [];
-    rows.forEach(tr => {
-      if (tr.closest('#kosmo-central-arquivos-panel')) return;
-      const cells = Array.from(tr.querySelectorAll('td')).map(td => (td.innerText || '').trim());
-      if (cells.length >= 3 && !cells[0].toLowerCase().includes('sem relat')) {
-        const parts = (cells[1] || '').split('->').map(s => s.trim());
-        parsed.push({
-          date: cells[0] || '',
-          outStaff: parts[0] || cells[1] || '',
-          inStaff: parts[1] || '',
-          hygiene: cells[2] || '',
-          sales: cells[3] || '',
-          status: cells[4] || ''
-        });
+  function dedupeTurnList(arr) {
+    if (!Array.isArray(arr)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const item of arr) {
+      if (!item || typeof item !== 'object') continue;
+      const key = [
+        String(item.date || item.data || '').trim(),
+        String(item.outStaff || '').trim(),
+        String(item.inStaff || '').trim(),
+        String(item.hygiene || '').trim(),
+        String(item.sales || '').trim(),
+        String(item.status || '').trim()
+      ].join('|');
+      if (!key || key === '|||||') continue;
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(item);
       }
-    });
-    return parsed;
+    }
+    return out;
   }
 
-  function persistAndPushTurns() {
-    const fromTable = readTurnTableRows();
-    const currentList = (Array.isArray(window.turnReports) && window.turnReports.length > 0)
-      ? window.turnReports
-      : fromTable;
-
-    if (Array.isArray(currentList) && currentList.length > 0) {
-      window.turnReports = currentList;
+  function cleanTurnsOnce() {
+    let list = [];
+    try {
+      const fromStorage = JSON.parse(localStorage.getItem(TURN_KEY) || '[]');
+      if (Array.isArray(fromStorage) && fromStorage.length > 0) {
+        list = list.concat(fromStorage);
+      }
+    } catch (e) {}
+    if (Array.isArray(window.turnReports) && window.turnReports.length > 0) {
+      list = window.turnReports.concat(list);
+    }
+    const clean = dedupeTurnList(list);
+    if (clean.length > 0) {
+      window.turnReports = clean;
       try {
-        localStorage.setItem(TURN_KEY, JSON.stringify(currentList));
+        localStorage.setItem(TURN_KEY, JSON.stringify(clean));
       } catch (e) {}
     }
+  }
 
-    if (typeof window.kosmoPushCloudNow === 'function') {
-      window.kosmoPushCloudNow(true).catch(() => {});
+  function runOnceAfterDom() {
+    cleanTurnsOnce();
+    if (typeof kosmoRefreshCentralNow === 'function') {
+      try { kosmoRefreshCentralNow(); } catch (e) {}
     }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() {
+      setTimeout(runOnceAfterDom, 400);
+    });
+  } else {
+    setTimeout(runOnceAfterDom, 400);
   }
 
   document.addEventListener('click', function(ev) {
     const btn = ev.target.closest('button');
     if (!btn) return;
-    const label = (btn.innerText || '').toLowerCase();
-    if (label.includes('relat') && (label.includes('guardar') || label.includes('submeter') || label.includes('registar'))) {
-      setTimeout(persistAndPushTurns, 350);
-      setTimeout(persistAndPushTurns, 1200);
+    const txt = (btn.innerText || '').toLowerCase();
+    if (txt.includes('relat') && (txt.includes('guardar') || txt.includes('submeter') || txt.includes('registar'))) {
+      setTimeout(runOnceAfterDom, 500);
     }
   }, true);
 })();
