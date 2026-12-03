@@ -6170,6 +6170,70 @@ document.addEventListener('click', function(ev) {
         document.addEventListener('click', guardMensalidadeEvent, true);
       }
 
+    
+      window.kosmoSaveStaffModal = function() {
+        if (!isCurrentAdmin()) return;
+        const idxEl = document.getElementById('kosmo-st-edit-idx');
+        const idx = idxEl ? Number(idxEl.value) : -1;
+        const list = ensureStaffListRef();
+        const st = (idx >= 0 && list[idx]) ? list[idx] : null;
+        if (!st) {
+          window.kosmoCloseStaffModal();
+          return;
+        }
+
+        const novoNome = (document.getElementById('kosmo-st-edit-name')?.value || '').trim();
+        const novoUser = (document.getElementById('kosmo-st-edit-user')?.value || '').trim();
+        const novaPass = (document.getElementById('kosmo-st-edit-pass')?.value || '').trim();
+        const novoRole = (document.getElementById('kosmo-st-edit-role')?.value || 'rececao').trim();
+        const ativoVal = (document.getElementById('kosmo-st-edit-active')?.value || 'true') !== 'false';
+
+        if (!novoNome || !novoUser) {
+          alert('Preencha o nome completo e o utilizador.');
+          return;
+        }
+
+        const checkedPerms = [];
+        document.querySelectorAll('#kosmo-st-perms-grid input[type="checkbox"][data-perm-key]').forEach(cb => {
+          if (cb.checked) checkedPerms.push(cb.getAttribute('data-perm-key'));
+        });
+
+        st.name = novoNome;
+        st.user = novoUser;
+        st.username = novoUser;
+        st.role = novoRole;
+        st.active = ativoVal;
+        st.permissions = checkedPerms;
+
+        if (novaPass) {
+          st.pass = novaPass;
+          st.password = novaPass;
+          st.code = novaPass;
+        }
+
+        window.staffs = list;
+        try {
+          if (typeof staffs !== 'undefined') {
+            staffs.length = 0;
+            list.forEach(item => staffs.push(item));
+          }
+        } catch (e) {}
+
+        try {
+          localStorage.setItem('kosmo_safe_st', JSON.stringify(list));
+        } catch (e) {}
+
+        window.kosmoCloseStaffModal();
+        renderStaffControlTable();
+        injectCreateAccountPerms();
+
+        try {
+          if (typeof saveAll === 'function') {
+            Promise.resolve(saveAll()).catch(() => {});
+          }
+        } catch (e) {}
+      };
+
     })();
 </script>
 </body>
