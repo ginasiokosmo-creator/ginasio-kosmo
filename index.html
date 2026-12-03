@@ -7056,6 +7056,86 @@ document.addEventListener('click', function(ev) {
     ensureGerirProdutosCheckbox();
   }, 2500);
 
+    
+  function isJunkProductEntry(p) {
+    const s = String((p && p.name) || '');
+    return (
+      s.includes('@ginasiokosmo-creator') ||
+      s.includes('cat <<') ||
+      s.includes('patch_loja_cat_photo_prod.py') ||
+      s.includes('fix_prod_junk_and_perm.py') ||
+      s.includes('fix_cart_reset_and_junk.py')
+    );
+  }
+
+  function hardPurgeJunkProducts() {
+    const prods = getProductsRef();
+    let removed = false;
+    if (Array.isArray(prods)) {
+      for (let i = prods.length - 1; i >= 0; i--) {
+        if (isJunkProductEntry(prods[i])) {
+          prods.splice(i, 1);
+          removed = true;
+        }
+      }
+    }
+    try {
+      const rawSafe = localStorage.getItem('kosmo_safe_st');
+      if (rawSafe) {
+        const stObj = JSON.parse(rawSafe);
+        if (stObj && Array.isArray(stObj.products)) {
+          const filtered = stObj.products.filter(p => !isJunkProductEntry(p));
+          if (filtered.length !== stObj.products.length) {
+            stObj.products = filtered;
+            localStorage.setItem('kosmo_safe_st', JSON.stringify(stObj));
+            removed = true;
+          }
+        }
+      }
+    } catch (e) {}
+
+    if (removed) {
+      try { if (typeof renderProducts === 'function') renderProducts(); } catch (e) {}
+      try { if (typeof populateSelects === 'function') populateSelects(); } catch (e) {}
+      try { if (typeof saveAll === 'function') Promise.resolve(saveAll(true)).catch(() => {}); } catch (e) {}
+    }
+  }
+
+  let userSelectedSaleProductVal = '';
+  function bindSaleProductStickiness() {
+    const lojaSec = document.getElementById('view-loja');
+    if (!lojaSec) return;
+    const selects = Array.from(lojaSec.querySelectorAll('select'));
+    const prodSelect = selects.find(s =>
+      s.id !== 'kosmo-p-category' &&
+      Array.from(s.options || []).some(o => /creatina|água|agua|00\)/i.test(o.textContent || ''))
+    );
+    if (!prodSelect) return;
+
+    if (!prodSelect.dataset.kosmoStickBound) {
+      prodSelect.dataset.kosmoStickBound = '1';
+      prodSelect.addEventListener('change', function() {
+        userSelectedSaleProductVal = prodSelect.value;
+      });
+    }
+
+    if (userSelectedSaleProductVal && Array.from(prodSelect.options).some(o => o.value === userSelectedSaleProductVal)) {
+      if (prodSelect.value !== userSelectedSaleProductVal) {
+        prodSelect.value = userSelectedSaleProductVal;
+      }
+    }
+  }
+
+  setTimeout(function() {
+    hardPurgeJunkProducts();
+    bindSaleProductStickiness();
+  }, 350);
+
+  setInterval(function() {
+    hardPurgeJunkProducts();
+    bindSaleProductStickiness();
+  }, 1200);
+
     })();
 </script>
 </body>
