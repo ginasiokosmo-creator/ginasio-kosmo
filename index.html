@@ -6171,68 +6171,101 @@ document.addEventListener('click', function(ev) {
       }
 
     
-      window.kosmoSaveStaffModal = function() {
-        if (!isCurrentAdmin()) return;
-        const idxEl = document.getElementById('kosmo-st-edit-idx');
-        const idx = idxEl ? Number(idxEl.value) : -1;
-        const list = ensureStaffListRef();
-        const st = (idx >= 0 && list[idx]) ? list[idx] : null;
-        if (!st) {
-          window.kosmoCloseStaffModal();
-          return;
-        }
+      function ensureDefaultAdminPresent(list) {
+    const arr = Array.isArray(list) ? list : [];
+    const hasAdmin = arr.some(s =>
+      s && (
+        String(s.role || '').toLowerCase() === 'admin' ||
+        String(s.user || s.username || '').toLowerCase() === 'admin'
+      )
+    );
+    if (!hasAdmin) {
+      arr.unshift({
+        id: 1,
+        name: 'Silvio Cabral',
+        user: 'admin',
+        username: 'admin',
+        role: 'admin',
+        active: true,
+        permissions: PERM_MODULES.map(p => p.key)
+      });
+    }
+    return arr;
+  }
 
-        const novoNome = (document.getElementById('kosmo-st-edit-name')?.value || '').trim();
-        const novoUser = (document.getElementById('kosmo-st-edit-user')?.value || '').trim();
-        const novaPass = (document.getElementById('kosmo-st-edit-pass')?.value || '').trim();
-        const novoRole = (document.getElementById('kosmo-st-edit-role')?.value || 'rececao').trim();
-        const ativoVal = (document.getElementById('kosmo-st-edit-active')?.value || 'true') !== 'false';
+  window.kosmoSaveStaffModal = function() {
+    if (!isCurrentAdmin()) return;
+    const idxEl = document.getElementById('kosmo-st-edit-idx');
+    const idx = idxEl ? Number(idxEl.value) : -1;
+    const list = ensureDefaultAdminPresent(ensureStaffListRef());
+    const st = (idx >= 0 && list[idx]) ? list[idx] : null;
+    if (!st) {
+      window.kosmoCloseStaffModal();
+      renderStaffControlTable();
+      return;
+    }
 
-        if (!novoNome || !novoUser) {
-          alert('Preencha o nome completo e o utilizador.');
-          return;
-        }
+    const novoNome = (document.getElementById('kosmo-st-edit-name')?.value || '').trim();
+    const novoUser = (document.getElementById('kosmo-st-edit-user')?.value || '').trim();
+    const novaPass = (document.getElementById('kosmo-st-edit-pass')?.value || '').trim();
+    const novoRole = (document.getElementById('kosmo-st-edit-role')?.value || 'rececao').trim();
+    const ativoVal = (document.getElementById('kosmo-st-edit-active')?.value || 'true') !== 'false';
 
-        const checkedPerms = [];
-        document.querySelectorAll('#kosmo-st-perms-grid input[type="checkbox"][data-perm-key]').forEach(cb => {
-          if (cb.checked) checkedPerms.push(cb.getAttribute('data-perm-key'));
-        });
+    if (!novoNome || !novoUser) {
+      alert('Preencha o nome completo e o utilizador.');
+      return;
+    }
 
-        st.name = novoNome;
-        st.user = novoUser;
-        st.username = novoUser;
-        st.role = novoRole;
-        st.active = ativoVal;
-        st.permissions = checkedPerms;
+    const checkedPerms = [];
+    document.querySelectorAll('#kosmo-st-perms-grid input[type="checkbox"][data-perm-key]').forEach(cb => {
+      if (cb.checked) checkedPerms.push(cb.getAttribute('data-perm-key'));
+    });
 
-        if (novaPass) {
-          st.pass = novaPass;
-          st.password = novaPass;
-          st.code = novaPass;
-        }
+    st.name = novoNome;
+    st.user = novoUser;
+    st.username = novoUser;
+    st.role = novoRole;
+    st.active = ativoVal;
+    st.permissions = checkedPerms;
 
-        window.staffs = list;
-        try {
-          if (typeof staffs !== 'undefined') {
-            staffs.length = 0;
-            list.forEach(item => staffs.push(item));
-          }
-        } catch (e) {}
+    if (novaPass) {
+      st.pass = novaPass;
+      st.password = novaPass;
+      st.code = novaPass;
+    }
 
-        try {
-          localStorage.setItem('kosmo_safe_st', JSON.stringify(list));
-        } catch (e) {}
+    ensureDefaultAdminPresent(list);
+    window.staffs = list;
+    try {
+      if (typeof staffs !== 'undefined') {
+        staffs.length = 0;
+        list.forEach(item => staffs.push(item));
+      }
+    } catch (e) {}
 
-        window.kosmoCloseStaffModal();
-        renderStaffControlTable();
-        injectCreateAccountPerms();
+    try {
+      localStorage.setItem('kosmo_safe_st', JSON.stringify(list));
+    } catch (e) {}
 
-        try {
-          if (typeof saveAll === 'function') {
-            Promise.resolve(saveAll()).catch(() => {});
-          }
-        } catch (e) {}
-      };
+    window.kosmoCloseStaffModal();
+    renderStaffControlTable();
+
+    try {
+      if (typeof saveAll === 'function') {
+        Promise.resolve(saveAll(true)).catch(() => {});
+      }
+    } catch (e) {}
+  };
+
+  setInterval(function() {
+    const cur = ensureStaffListRef();
+    if (!Array.isArray(cur) || cur.length === 0) {
+      const restored = ensureDefaultAdminPresent([]);
+      window.staffs = restored;
+      try { localStorage.setItem('kosmo_safe_st', JSON.stringify(restored)); } catch (e) {}
+      renderStaffControlTable();
+    }
+  }, 2000);
 
     })();
 </script>
