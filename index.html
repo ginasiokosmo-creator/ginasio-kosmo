@@ -7384,10 +7384,25 @@ document.addEventListener('click', function(ev) {
   const STORAGE_KEY = 'kosmo_totem_last_checkin_v1';
   const OVERLAY_ID = 'kosmo-totem-oval-overlay';
   let totemRevertTimer = null;
+  let lastAppliedTs = 0;
 
   function resolveMemberPhoto(m) {
     if (!m || typeof m !== 'object') return '';
-    return String(m.photo || m.foto || m.avatar || m.profilePhoto || '').trim();
+    const keys = [
+      'photo', 'foto', 'avatar', 'profilePhoto', 'fotoPerfil',
+      'foto_url', 'photoUrl', 'image', 'imagem', 'picture', 'img'
+    ];
+    for (const k of keys) {
+      const val = m[k];
+      if (typeof val === 'string' && val.trim().length > 10) {
+        return val.trim();
+      }
+    }
+    const chkPhotoImg = document.querySelector('#chk-photo-container img');
+    if (chkPhotoImg && chkPhotoImg.src && chkPhotoImg.src.trim().length > 10) {
+      return chkPhotoImg.src.trim();
+    }
+    return '';
   }
 
   function computeDueAndStatus(m) {
@@ -7472,16 +7487,16 @@ document.addEventListener('click', function(ev) {
         display: flex;
         align-items: center;
         justify-content: center;
-        background: rgba(2, 6, 23, 0.72);
+        background: rgba(2, 6, 23, 0.78);
         pointer-events: none;
       }
       .kosmo-totem-oval-card {
-        width: min(720px, 92vw);
-        min-height: 350px;
+        width: min(740px, 92vw);
+        min-height: 360px;
         border-radius: 999px;
         background: radial-gradient(circle at 50% 35%, #1e293b 0%, #0f172a 72%, #020617 100%);
         border: 5px solid #ef4444;
-        box-shadow: 0 0 42px rgba(239, 68, 68, 0.5), inset 0 0 28px rgba(255, 255, 255, 0.08);
+        box-shadow: 0 0 42px rgba(239, 68, 68, 0.55), inset 0 0 28px rgba(255, 255, 255, 0.08);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -7494,12 +7509,12 @@ document.addEventListener('click', function(ev) {
         justify-content: center;
         gap: 24px;
         width: 100%;
-        max-width: 620px;
+        max-width: 640px;
       }
       .kosmo-totem-oval-photo {
-        width: 136px;
-        height: 136px;
-        min-width: 136px;
+        width: 144px;
+        height: 144px;
+        min-width: 144px;
         border-radius: 50%;
         object-fit: cover;
         border: 4px solid #facc15;
@@ -7507,16 +7522,16 @@ document.addEventListener('click', function(ev) {
         box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
       }
       .kosmo-totem-oval-initial {
-        width: 136px;
-        height: 136px;
-        min-width: 136px;
+        width: 144px;
+        height: 144px;
+        min-width: 144px;
         border-radius: 50%;
         background: #2563eb;
         border: 4px solid #facc15;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 3rem;
+        font-size: 3.1rem;
         font-weight: 800;
         color: #ffffff;
       }
@@ -7525,14 +7540,14 @@ document.addEventListener('click', function(ev) {
         color: #f8fafc;
       }
       .kosmo-totem-oval-name {
-        font-size: 1.75rem;
+        font-size: 1.8rem;
         font-weight: 800;
         line-height: 1.15;
         color: #ffffff;
         margin-bottom: 6px;
       }
       .kosmo-totem-oval-line {
-        font-size: 1.02rem;
+        font-size: 1.04rem;
         color: #e2e8f0;
         margin-bottom: 4px;
       }
@@ -7542,7 +7557,7 @@ document.addEventListener('click', function(ev) {
         padding: 6px 18px;
         border-radius: 999px;
         font-weight: 800;
-        font-size: 1.02rem;
+        font-size: 1.04rem;
         letter-spacing: 0.5px;
         color: #ffffff;
       }
@@ -7561,6 +7576,11 @@ document.addEventListener('click', function(ev) {
   }
 
   function renderMemberInOval(payload) {
+    if (!payload || !payload.name) return;
+    const pTs = Number(payload.ts || Date.now());
+    if (pTs <= lastAppliedTs && document.getElementById(OVERLAY_ID)) return;
+    lastAppliedTs = pTs;
+
     ensureOvalOverlayStyles();
     if (totemRevertTimer) {
       clearTimeout(totemRevertTimer);
@@ -7612,16 +7632,24 @@ document.addEventListener('click', function(ev) {
   window.kosmoShowMemberOnTotemOval = broadcastMemberCheckin;
   window.kosmoRestoreTotemLogo = restoreInitialLogoTotem;
 
+  function checkStoredTotemPayload() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.name && (Date.now() - Number(parsed.ts || 0)) < TOTEM_HOLD_MS) {
+        renderMemberInOval(parsed);
+      }
+    } catch (e) {}
+  }
+
   window.addEventListener('storage', function(ev) {
     if (ev.key === STORAGE_KEY && ev.newValue) {
-      try {
-        const parsed = JSON.parse(ev.newValue);
-        if (parsed && parsed.name && (Date.now() - Number(parsed.ts || 0)) < TOTEM_HOLD_MS) {
-          renderMemberInOval(parsed);
-        }
-      } catch (e) {}
+      checkStoredTotemPayload();
     }
   });
+
+  setInterval(checkStoredTotemPayload, 500);
 
   if (typeof window.onScan === 'function' && !window.onScan.__kosmoOvalWrapped) {
     const origOnScan = window.onScan;
