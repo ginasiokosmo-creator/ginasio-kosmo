@@ -4159,7 +4159,8 @@ window.kosmoImgFallback = function(img) {
         if (typeof saveAll === 'function') {
           try { saveAll(); } catch (e) {}
         }
-        if (typeof kosmoRefreshCentralNow === 'function') {
+        if (typeof window.kosmoApplyMembersNow === 'function') { try { window.kosmoApplyMembersNow(p.members); } catch (e) {} }
+    if (typeof kosmoRefreshCentralNow === 'function') {
           try { kosmoRefreshCentralNow(); } catch (e) {}
         }
       }, 250);
@@ -4891,6 +4892,59 @@ window.kosmoImgFallback = function(img) {
     }
   }, 1000);
 })();
+</script>
+
+<script>
+window.kosmoApplyMembersNow = function(arr) {
+  let list = Array.isArray(arr) ? arr : null;
+  if (!list && Array.isArray(window.members) && window.members.length > 0) {
+    list = window.members;
+  }
+  if (!list) {
+    try {
+      const saved = JSON.parse(localStorage.getItem('kosmo_safe_m') || '[]');
+      if (Array.isArray(saved) && saved.length > 0) list = saved;
+    } catch (e) {}
+  }
+  if (!Array.isArray(list)) return;
+
+  window.members = list;
+  try { localStorage.setItem('kosmo_safe_m', JSON.stringify(list)); } catch (e) {}
+
+  if (typeof window.__kosmoSyncScope === 'function') {
+    try { window.__kosmoSyncScope({ members: list }); } catch (e) {}
+  }
+
+  const tbody = document.getElementById('member-table-body');
+  if (tbody && list.length > 0 && tbody.children.length === 0 && typeof renderMembers === 'function') {
+    try { renderMembers(list); } catch (e) {}
+  }
+
+  const sumTotal = document.getElementById('sum-total');
+  const sumActive = document.getElementById('sum-active');
+  const sumExpiring = document.getElementById('sum-expiring');
+  const sumExpired = document.getElementById('sum-expired');
+
+  if (sumTotal && list.length > 0 && (sumTotal.innerText || '').trim() === '0') {
+    sumTotal.innerText = String(list.length);
+  }
+  if (sumActive && list.length > 0 && (sumActive.innerText || '').trim() === '0') {
+    sumActive.innerText = String(list.length);
+  }
+  if (sumExpiring && (sumExpiring.innerText || '').trim() === '') {
+    sumExpiring.innerText = '0';
+  }
+  if (sumExpired && (sumExpired.innerText || '').trim() === '') {
+    sumExpired.innerText = '0';
+  }
+};
+
+document.addEventListener('click', function(ev) {
+  const navBtn = ev.target.closest('.nav-item');
+  if (navBtn && (navBtn.getAttribute('onclick') || '').includes("'membros'")) {
+    setTimeout(function() { window.kosmoApplyMembersNow(); }, 80);
+  }
+}, true);
 </script>
 </body>
 </html>
