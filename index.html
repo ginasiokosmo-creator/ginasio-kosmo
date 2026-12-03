@@ -6143,7 +6143,34 @@ document.addEventListener('click', function(ev) {
 
   setTimeout(renderStaffControlTable, 500);
   setInterval(renderStaffControlTable, 2500);
-})();
+
+      function guardMensalidadeEvent(ev) {
+        const el = ev.target && ev.target.closest ? ev.target.closest('button, a, [onclick]') : null;
+        if (!el) return;
+        const txt = (el.textContent || '').trim();
+        const onclickAttr = el.getAttribute('onclick') || '';
+        const sectionEl = el.closest('[id*="pagament"], [id*="pendent"], [id*="mensal"], section, div');
+        const secTitle = sectionEl ? ((sectionEl.querySelector('h1, h2, h3, h4') || {}).textContent || '') : '';
+
+        const isPaymentOrApprovalBtn =
+          /validar\s*mensalidade|confirmar\s*mensalidade|receber\s*mensalidade|pagar\s*mensalidade|aprovar/i.test(txt) ||
+          /approvePending|validarMensalidade|confirmarMensalidade|pagarMensalidade|registarPagamento/i.test(onclickAttr) ||
+          (/pagamentos\s*&\s*faturas/i.test(secTitle) && /registar|validar|confirmar|pagar|cobrar/i.test(txt));
+
+        if (isPaymentOrApprovalBtn && typeof window.kosmoCanValidateMonthly === 'function' && !window.kosmoCanValidateMonthly()) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+          alert('Acesso negado: o ADMIN não atribuiu a permissão "Validar Mensalidade" a este colaborador.');
+        }
+      }
+
+      if (!window.__kosmoMensalidadeEnforceBound) {
+        window.__kosmoMensalidadeEnforceBound = true;
+        document.addEventListener('click', guardMensalidadeEvent, true);
+      }
+
+    })();
 </script>
 </body>
 </html>
