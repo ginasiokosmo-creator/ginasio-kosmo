@@ -4999,14 +4999,71 @@ document.addEventListener('click', function(ev) {
 })();
 </script>
 
-<script id="kosmo-ipad-stability-js">
+
+
+
+
+
+
+
+
+<script id="kosmo-master-stability-and-turns">
 (function() {
-  if (window.__kosmoIntervalLocked) return;
-  window.__kosmoIntervalLocked = true;
-  const origSetInterval = window.setInterval;
+  if (window.__kosmoMasterInitialized) return;
+  window.__kosmoMasterInitialized = true;
+
+  const TURN_KEY = 'kosmo_safe_turn_reports';
+
+  function turnSignature(item) {
+    if (!item || typeof item !== 'object') return '';
+    return [
+      String(item.date || item.data || '').trim().toLowerCase(),
+      String(item.outStaff || item.saida || '').trim().toLowerCase(),
+      String(item.inStaff || item.entrada || '').trim().toLowerCase(),
+      String(item.hygiene || item.observacoes || '').trim().toLowerCase(),
+      String(item.sales ?? item.vendas ?? '').trim().toLowerCase(),
+      String(item.status || item.estado || '').trim().toLowerCase()
+    ].join('||');
+  }
+
+  function dedupeTurns(list) {
+    if (!Array.isArray(list)) return [];
+    const map = new Map();
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const cleanItem = Object.assign({}, item);
+      delete cleanItem._domRow;
+      const sig = turnSignature(cleanItem);
+      if (!sig || sig === '|||||') continue;
+      if (!map.has(sig)) {
+        map.set(sig, cleanItem);
+      }
+    }
+    return Array.from(map.values());
+  }
+
+  function normalizeTurnStore() {
+    let combined = [];
+    try {
+      const st = JSON.parse(localStorage.getItem(TURN_KEY) || '[]');
+      if (Array.isArray(st)) combined = combined.concat(st);
+    } catch (e) {}
+    if (Array.isArray(window.turnReports)) {
+      combined = combined.concat(window.turnReports);
+    }
+    const unique = dedupeTurns(combined);
+    window.turnReports = unique;
+    try {
+      localStorage.setItem(TURN_KEY, JSON.stringify(unique));
+    } catch (e) {}
+    return unique;
+  }
+
+  // Bloqueia setIntervals repetitivos de UI/cloud que causam tremor no iPad/PC e multiplicação de relatórios
+  const origSetInterval = window.setInterval.bind(window);
   window.setInterval = function(fn, ms, ...args) {
-    const src = Function.prototype.toString.call(fn || '');
-    const isUiLoop =
+    const src = typeof fn === 'function' ? Function.prototype.toString.call(fn) : String(fn || '');
+    const blocked =
       src.includes('renderCentralArquivos') ||
       src.includes('renderUnifiedAdminFiles') ||
       src.includes('renderAdminMessagesLog') ||
@@ -5019,130 +5076,50 @@ document.addEventListener('click', function(ev) {
       src.includes('injectCloudSyncCard') ||
       src.includes('kosmoPullCloudNow') ||
       src.includes('kosmoPushCloudNow');
-    if (isUiLoop) {
-      return origSetInterval.call(window, function() {}, 86400000);
+    if (blocked) {
+      return origSetInterval(function() {}, 86400000);
     }
-    const safeMs = (typeof ms === 'number' && ms > 0 && ms < 5000) ? 5000 : ms;
-    return origSetInterval.call(window, fn, safeMs, ...args);
+    const safeDelay = (typeof ms === 'number' && ms > 0 && ms < 4000) ? 4000 : ms;
+    return origSetInterval(fn, safeDelay, ...args);
   };
-})();
-</script>
 
-
-
-<script id="kosmo-stable-controller">
-(function() {
-  const TURN_KEY = 'kosmo_safe_turn_reports';
-
-  function dedupeTurnList(arr) {
-    if (!Array.isArray(arr)) return [];
-    const seen = new Set();
-    const out = [];
-    for (const item of arr) {
-      if (!item || typeof item !== 'object') continue;
-      const key = [
-        String(item.date || item.data || '').trim(),
-        String(item.outStaff || '').trim(),
-        String(item.inStaff || '').trim(),
-        String(item.hygiene || '').trim(),
-        String(item.sales || '').trim(),
-        String(item.status || '').trim()
-      ].join('|');
-      if (!key || key === '|||||') continue;
-      if (!seen.has(key)) {
-        seen.add(key);
-        out.push(item);
-      }
-    }
-    return out;
+  // Garante que puxar da Cloud deduplica relatórios de turno sem os multiplicar
+  const origPull = window.kosmoPullCloudNow;
+  if (typeof origPull === 'function') {
+    window.kosmoPullCloudNow = async function(silent) {
+      const res = await origPull(silent);
+      normalizeTurnStore();
+      return res;
+    };
   }
 
-  function cleanTurnsOnce() {
-    let list = [];
-    try {
-      const fromStorage = JSON.parse(localStorage.getItem(TURN_KEY) || '[]');
-      if (Array.isArray(fromStorage) && fromStorage.length > 0) {
-        list = list.concat(fromStorage);
-      }
-    } catch (e) {}
-    if (Array.isArray(window.turnReports) && window.turnReports.length > 0) {
-      list = window.turnReports.concat(list);
-    }
-    const clean = dedupeTurnList(list);
-    if (clean.length > 0) {
-      window.turnReports = clean;
-      try {
-        localStorage.setItem(TURN_KEY, JSON.stringify(clean));
-      } catch (e) {}
-    }
+  // Garante que enviar para a Cloud envia a lista deduplicada de relatórios de turno
+  const origPush = window.kosmoPushCloudNow;
+  if (typeof origPush === 'function') {
+    window.kosmoPushCloudNow = async function(silent) {
+      normalizeTurnStore();
+      return await origPush(silent);
+    };
   }
 
-  function runOnceAfterDom() {
-    cleanTurnsOnce();
-    if (typeof kosmoRefreshCentralNow === 'function') {
-      try { kosmoRefreshCentralNow(); } catch (e) {}
+  // Execução única estável após carregar o DOM
+  function runInitialStabilize() {
+    normalizeTurnStore();
+    if (typeof window.kosmoApplyMembersNow === 'function') {
+      try { window.kosmoApplyMembersNow(); } catch (e) {}
+    }
+    if (typeof window.kosmoRefreshCentralNow === 'function') {
+      try { window.kosmoRefreshCentralNow(); } catch (e) {}
     }
   }
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function() {
-      setTimeout(runOnceAfterDom, 400);
-    });
+      setTimeout(runInitialStabilize, 350);
+    }, { once: true });
   } else {
-    setTimeout(runOnceAfterDom, 400);
+    setTimeout(runInitialStabilize, 350);
   }
-
-  document.addEventListener('click', function(ev) {
-    const btn = ev.target.closest('button');
-    if (!btn) return;
-    const txt = (btn.innerText || '').toLowerCase();
-    if (txt.includes('relat') && (txt.includes('guardar') || txt.includes('submeter') || txt.includes('registar'))) {
-      setTimeout(runOnceAfterDom, 500);
-    }
-  }, true);
-})();
-</script>
-
-<script id="kosmo-ondemand-refresh">
-(function() {
-  if (window.__kosmoOnDemandBound) return;
-  window.__kosmoOnDemandBound = true;
-
-  let busy = false;
-  function refreshOnce() {
-    if (busy) return;
-    busy = true;
-    try {
-      if (typeof window.kosmoApplyMembersNow === 'function') {
-        try { window.kosmoApplyMembersNow(); } catch (e) {}
-      }
-      if (typeof window.kosmoRefreshCentralNow === 'function') {
-        try { window.kosmoRefreshCentralNow(); } catch (e) {}
-      }
-    } finally {
-      setTimeout(function() { busy = false; }, 250);
-    }
-  }
-
-  document.addEventListener('click', function(ev) {
-    const target = ev.target.closest('button, .nav-item, [onclick]');
-    if (!target) return;
-    const txt = (target.innerText || target.getAttribute('onclick') || '').toLowerCase();
-    if (
-      txt.includes('membros') ||
-      txt.includes('relat') ||
-      txt.includes('despesa') ||
-      txt.includes('salár') ||
-      txt.includes('salario') ||
-      txt.includes('pagamento') ||
-      txt.includes('loja') ||
-      txt.includes('backup') ||
-      txt.includes('cloud') ||
-      txt.includes('pasta')
-    ) {
-      setTimeout(refreshOnce, 180);
-    }
-  }, true);
 })();
 </script>
 </body>
