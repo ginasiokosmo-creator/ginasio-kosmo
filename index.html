@@ -5612,5 +5612,67 @@ document.addEventListener('click', function(ev) {
   }, true);
 })();
 </script>
+<script>
+// <!-- KOSMO_SAFE_STORAGE_QUOTA_GUARD -->
+(function() {
+  function safeSetItemWithTrim(key, val) {
+    try {
+      localStorage.setItem(key, val);
+      return true;
+    } catch (err) {
+      if (key === 'kosmo_safe_pendings') {
+        try {
+          const arr = JSON.parse(val);
+          if (Array.isArray(arr)) {
+            const slim = arr.map(item => {
+              if (!item || typeof item !== 'object') return item;
+              const copy = Object.assign({}, item);
+              for (const k of Object.keys(copy)) {
+                if (typeof copy[k] === 'string' && copy[k].startsWith('data:image')) {
+                  copy[k] = '[anexo-removido-por-limite-local]';
+                }
+              }
+              return copy;
+            });
+            localStorage.setItem(key, JSON.stringify(slim));
+            return true;
+          }
+        } catch (e2) {}
+      }
+      try {
+        const keysToTrim = ['kosmo_safe_pendings', 'kosmo_safe_exp', 'kosmo_safe_pay'];
+        for (const k of keysToTrim) {
+          if (k !== key) {
+            try { localStorage.removeItem(k); } catch (e3) {}
+          }
+        }
+        localStorage.setItem(key, val);
+        return true;
+      } catch (e4) {
+        return false;
+      }
+    }
+  }
+
+  if (typeof window.saveAll === 'function') {
+    const origSaveAll = window.saveAll;
+    window.saveAll = async function(skipCloud) {
+      const origSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(k, v) {
+        if (this === localStorage) {
+          safeSetItemWithTrim(k, String(v));
+          return;
+        }
+        return origSetItem.apply(this, arguments);
+      };
+      try {
+        return await origSaveAll.apply(this, arguments);
+      } finally {
+        Storage.prototype.setItem = origSetItem;
+      }
+    };
+  }
+})();
+</script>
 </body>
 </html>
