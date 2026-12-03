@@ -4946,5 +4946,43 @@ document.addEventListener('click', function(ev) {
   }
 }, true);
 </script>
+
+<script>
+(function() {
+  function syncTurnReportsBridge() {
+    try {
+      const safeRaw = localStorage.getItem('kosmo_safe_turn_reports');
+      const safeArr = safeRaw ? JSON.parse(safeRaw) : [];
+      if (Array.isArray(window.turnReports) && window.turnReports.length > 0) {
+        localStorage.setItem('kosmo_safe_turn_reports', JSON.stringify(window.turnReports));
+      } else if (Array.isArray(safeArr) && safeArr.length > 0) {
+        window.turnReports = safeArr;
+      }
+    } catch (e) {}
+  }
+
+  const origPush = window.kosmoPushCloudNow;
+  if (typeof origPush === 'function' && !window._kosmoTurnPushWrapped) {
+    window._kosmoTurnPushWrapped = true;
+    window.kosmoPushCloudNow = async function(silent) {
+      syncTurnReportsBridge();
+      return await origPush(silent);
+    };
+  }
+
+  const origPull = window.kosmoPullCloudNow;
+  if (typeof origPull === 'function' && !window._kosmoTurnPullWrapped) {
+    window._kosmoTurnPullWrapped = true;
+    window.kosmoPullCloudNow = async function(silent) {
+      const res = await origPull(silent);
+      syncTurnReportsBridge();
+      if (typeof kosmoRefreshCentralNow === 'function') {
+        try { kosmoRefreshCentralNow(); } catch (e) {}
+      }
+      return res;
+    };
+  }
+})();
+</script>
 </body>
 </html>
