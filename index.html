@@ -6324,5 +6324,79 @@ document.addEventListener('click', function(ev) {
 
     })();
 </script>
+<script>
+// <!-- KOSMO_LOJA_SUBMENU_VIEWS -->
+(function() {
+  let activeSubMode = 'all';
+
+  function findLojaSection() {
+    const byId = document.getElementById('view-loja');
+    if (byId) return byId;
+    const sections = Array.from(document.querySelectorAll('section, div'));
+    for (const s of sections) {
+      const h = s.querySelector('h1, h2, h3, h4');
+      if (h && /^loja$/i.test((h.textContent || '').trim())) return s;
+    }
+    return null;
+  }
+
+  function applySubModeLayout(mode) {
+    activeSubMode = mode || 'all';
+    const sec = findLojaSection();
+    if (!sec) return;
+
+    const cards = Array.from(sec.querySelectorAll('.card'));
+    const vendaCard = cards.find(c => /registo de venda|vendas/i.test(c.textContent || ''));
+    const addCard = cards.find(c => /adicionar produto/i.test(c.textContent || ''));
+    const vitrineCard = cards.find(c => /vitrine de produtos/i.test(c.textContent || ''));
+
+    const showAll = activeSubMode === 'all';
+    if (vendaCard) {
+      vendaCard.style.display = (showAll || activeSubMode === 'pos' || activeSubMode === 'historico') ? '' : 'none';
+    }
+    if (addCard) {
+      addCard.style.display = (showAll || activeSubMode === 'produtos' || activeSubMode === 'categorias') ? '' : 'none';
+    }
+    if (vitrineCard) {
+      vitrineCard.style.display = (showAll || activeSubMode === 'pos' || activeSubMode === 'produtos' || activeSubMode === 'categorias' || activeSubMode === 'stock') ? '' : 'none';
+    }
+
+    const banner = Array.from(sec.querySelectorAll('div')).find(d =>
+      /m[óo]dulo loja & stock ativo:/i.test(d.textContent || '')
+    );
+    const titles = {
+      pos: 'POS (Carrinho) — Venda Rápida no Balcão',
+      produtos: 'Produtos (A a Z) — Catálogo e Cadastro',
+      categorias: 'Categorias de Produtos — Organização e Cadastro',
+      stock: 'Controlo de Stock — Quantidades e Reposição',
+      historico: 'Histórico de Vendas — Registos e Faturação da Loja',
+      all: 'Loja & Stock — Visão Completa'
+    };
+    if (banner) {
+      banner.textContent = 'Módulo Loja & Stock ativo: ' + (titles[activeSubMode] || titles.all);
+    }
+  }
+
+  document.addEventListener('click', function(ev) {
+    const el = ev.target && ev.target.closest ? ev.target.closest('a, button, .nav-item, [onclick]') : null;
+    if (!el) return;
+    const txt = (el.textContent || '').trim().toLowerCase();
+
+    if (txt.includes('pos (carrinho)')) {
+      setTimeout(() => applySubModeLayout('pos'), 60);
+    } else if (txt.includes('produtos (a a z)')) {
+      setTimeout(() => applySubModeLayout('produtos'), 60);
+    } else if (txt.includes('categorias')) {
+      setTimeout(() => applySubModeLayout('categorias'), 60);
+    } else if (txt.includes('histórico de vendas') || txt.includes('historico de vendas')) {
+      setTimeout(() => applySubModeLayout('historico'), 60);
+    } else if (txt === 'stock') {
+      setTimeout(() => applySubModeLayout('stock'), 60);
+    } else if (txt === 'loja') {
+      setTimeout(() => applySubModeLayout('all'), 60);
+    }
+  }, true);
+})();
+</script>
 </body>
 </html>
