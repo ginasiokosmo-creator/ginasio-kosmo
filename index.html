@@ -5455,12 +5455,15 @@ document.addEventListener('click', function(ev) {
 <script>
 // <!-- KOSMO_CHAT_FEED_ONLINE_PANEL -->
 (function() {
-  const CHAT_KEY = 'kosmo_chat_feed_messages_v1';
+  const CHAT_KEY = 'kosmo_chat_feed_messages_v2';
+  const LEGACY_KEY = 'kosmo_chat_feed_messages_v1';
+  let currentTab = 'atendimento';
 
-  function getChatMessages() {
+  function loadMessages() {
     if (Array.isArray(window.kosmoChatFeedList)) return window.kosmoChatFeedList;
     try {
-      const raw = localStorage.getItem(CHAT_KEY);
+      let raw = localStorage.getItem(CHAT_KEY);
+      if (!raw) raw = localStorage.getItem(LEGACY_KEY);
       const parsed = raw ? JSON.parse(raw) : [];
       window.kosmoChatFeedList = Array.isArray(parsed) ? parsed : [];
       return window.kosmoChatFeedList;
@@ -5470,45 +5473,135 @@ document.addEventListener('click', function(ev) {
     }
   }
 
-  function saveChatMessages(list) {
+  function persistMessages(list) {
     window.kosmoChatFeedList = Array.isArray(list) ? list : [];
     try { localStorage.setItem(CHAT_KEY, JSON.stringify(window.kosmoChatFeedList)); } catch (e) {}
+    try {
+      if (window.kosmoState && typeof window.kosmoState === 'object') {
+        window.kosmoState.chatFeedMessages = window.kosmoChatFeedList;
+      }
+    } catch (e) {}
     try { if (typeof persistAllState === 'function') persistAllState(); } catch (e) {}
     try { if (typeof saveAll === 'function') saveAll(true); } catch (e) {}
   }
 
-  function getSenderLabel() {
+  function getCurrentSender() {
     try {
-      if (typeof currentUser === 'object' && currentUser && currentUser.name) return currentUser.name;
+      if (typeof currentUser === 'object' && currentUser && currentUser.name) {
+        return { name: currentUser.name, role: currentUser.role || 'STAFF' };
+      }
     } catch (e) {}
-    return 'Silvio Cabral (ADMIN)';
+    return { name: 'Silvio Cabral', role: 'ADMIN' };
   }
+
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  window.kosmoSwitchChatTab = function(tabName) {
+    currentTab = tabName === 'feed' ? 'feed' : 'atendimento';
+    const tabAtend = document.getElementById('kosmo-tab-atendimento');
+    const tabFeed = document.getElementById('kosmo-tab-feed');
+    const clientFields = document.getElementById('kosmo-client-identity-row');
+    const typeSel = document.getElementById('kosmo-chat-feed-type');
+    const input = document.getElementById('kosmo-chat-feed-input');
+
+    if (tabAtend && tabFeed) {
+      if (currentTab === 'atendimento') {
+        tabAtend.style.background = '#c92a2a';
+        tabAtend.style.color = '#fff';
+        tabFeed.style.background = '#e2e8f0';
+        tabFeed.style.color = '#1e293b';
+      } else {
+        tabFeed.style.background = '#c92a2a';
+        tabFeed.style.color = '#fff';
+        tabAtend.style.background = '#e2e8f0';
+        tabAtend.style.color = '#1e293b';
+      }
+    }
+
+    if (clientFields) {
+      clientFields.style.display = currentTab === 'atendimento' ? 'flex' : 'none';
+    }
+    if (typeSel) {
+      if (currentTab === 'atendimento') {
+        typeSel.innerHTML = `
+          <option value="Atendimento / Dúvida">💬 Atendimento / Dúvida</option>
+          <option value="Plano / Pagamento">💳 Plano / Pagamento</option>
+          <option value="Agendamento / Aula">🏋️ Agendamento / Aula</option>
+          <option value="Suporte / Reclamação">🛠️ Suporte / Reclamação</option>
+        `;
+      } else {
+        typeSel.innerHTML = `
+          <option value="Aviso Geral">📢 Aviso Geral</option>
+          <option value="Aulas & Treinos">🔥 Aulas &amp; Treinos</option>
+          <option value="Horários / Turno">🕒 Horários / Turno</option>
+          <option value="Novidades KOSMO">⭐ Novidades KOSMO</option>
+        `;
+      }
+    }
+    if (input) {
+      input.placeholder = currentTab === 'atendimento'
+        ? 'Escreva a mensagem do cliente/membro ou registo de atendimento...'
+        : 'Publique um aviso ou novidade para o Feed do Ginásio KOSMO...';
+    }
+    renderChatFeedPanel();
+  };
 
   window.kosmoSendChatFeedMsg = function() {
     const input = document.getElementById('kosmo-chat-feed-input');
     const typeSel = document.getElementById('kosmo-chat-feed-type');
+    const clientNameEl = document.getElementById('kosmo-chat-client-name');
+    const clientPhoneEl = document.getElementById('kosmo-chat-client-phone');
     if (!input) return;
+
     const text = (input.value || '').trim();
     if (!text) return;
-    const tag = typeSel ? typeSel.value : 'Aviso Geral';
-    const list = getChatMessages();
+
+    const sender = getCurrentSender();
+    const tag = typeSel ? typeSel.value : (currentTab === 'feed' ? 'Aviso Geral' : 'Atendimento / Dúvida');
+    const clientName = currentTab === 'atendimento' && clientNameEl ? (clientNameEl.value || '').trim() : '';
+    const clientPhone = currentTab === 'atendimento' && clientPhoneEl ? (clientPhoneEl.value || '').trim().replace(/[^0-9+]/g, '') : '';
+
+    const list = loadMessages();
     list.unshift({
       id: Date.now(),
-      author: getSenderLabel(),
+      channel: currentTab,
+      author: clientName ? (clientName + ' (Cliente/Membro)') : (sender.name + ' (' + String(sender.role).toUpperCase() + ')'),
+      clientName: clientName || '',
+      clientPhone: clientPhone || '',
       tag,
       text,
       time: new Date().toLocaleString('pt-PT')
     });
+
     input.value = '';
-    saveChatMessages(list);
+    persistMessages(list);
     renderChatFeedPanel();
   };
 
+  window.kosmoReplyChatViaWhatsApp = function(idx) {
+    const list = loadMessages();
+    const m = list[idx];
+    if (!m) return;
+    const texto = [
+      '*GINÁSIO KOSMO*',
+      m.clientName ? ('*Cliente/Membro:* ' + m.clientName) : '',
+      '*Referência:* ' + (m.text || ''),
+      '*Resposta da Equipa:* '
+    ].filter(Boolean).join('\n');
+    const digits = (m.clientPhone || '').replace(/[^0-9]/g, '');
+    const url = digits
+      ? ('https://wa.me/' + digits + '?text=' + encodeURIComponent(texto))
+      : ('https://wa.me/?text=' + encodeURIComponent(texto));
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   window.kosmoDeleteChatFeedMsg = function(idx) {
-    const list = getChatMessages();
+    const list = loadMessages();
     if (!list[idx]) return;
     list.splice(idx, 1);
-    saveChatMessages(list);
+    persistMessages(list);
     renderChatFeedPanel();
   };
 
@@ -5527,23 +5620,31 @@ document.addEventListener('click', function(ev) {
         'overflow:auto;'
       ].join('');
       host.innerHTML = `
-        <div style="max-width:860px;margin:24px auto;background:#fff;border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,0.3);overflow:hidden;font-family:inherit;">
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:16px 20px;background:#111827;color:#fff;">
+        <div style="max-width:920px;margin:20px auto;background:#fff;border-radius:12px;box-shadow:0 20px 50px rgba(0,0,0,0.3);overflow:hidden;font-family:inherit;">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:16px 20px;background:#111827;color:#fff;gap:12px;flex-wrap:wrap;">
             <div>
               <h3 style="margin:0;font-size:1.1rem;">💬 Chat &amp; Feed Online — Ginásio KOSMO</h3>
-              <div style="font-size:0.78rem;color:#cbd5e1;margin-top:2px;">Comunicação interna, avisos do ginásio e feed em tempo real</div>
+              <div style="font-size:0.78rem;color:#cbd5e1;margin-top:2px;">Atendimento de clientes/membros com resposta WhatsApp e feed oficial do ginásio</div>
             </div>
-            <button type="button" onclick="window.kosmoCloseChatFeed()" style="background:#dc2626;color:#fff;border:none;border-radius:6px;padding:8px 14px;font-weight:700;cursor:pointer;">✕ Fechar</button>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button id="kosmo-tab-atendimento" type="button" onclick="kosmoSwitchChatTab('atendimento')" style="background:#c92a2a;color:#fff;border:none;border-radius:6px;padding:8px 12px;font-weight:700;font-size:0.82rem;cursor:pointer;">💬 Atendimento / Clientes</button>
+              <button id="kosmo-tab-feed" type="button" onclick="kosmoSwitchChatTab('feed')" style="background:#e2e8f0;color:#1e293b;border:none;border-radius:6px;padding:8px 12px;font-weight:700;font-size:0.82rem;cursor:pointer;">📢 Feed &amp; Avisos</button>
+              <button type="button" onclick="window.kosmoCloseChatFeed()" style="background:#334155;color:#fff;border:none;border-radius:6px;padding:8px 12px;font-weight:700;font-size:0.82rem;cursor:pointer;">✕ Fechar</button>
+            </div>
           </div>
           <div style="padding:18px 20px;">
+            <div id="kosmo-client-identity-row" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+              <input id="kosmo-chat-client-name" type="text" placeholder="Nome do Cliente / Membro (opcional — ex.: João Silva)" style="flex:1;min-width:200px;padding:8px 12px;border:1px solid #ced4da;border-radius:8px;font-size:0.84rem;">
+              <input id="kosmo-chat-client-phone" type="text" placeholder="WhatsApp / Telemóvel (ex.: 2389912345)" style="width:230px;max-width:100%;padding:8px 12px;border:1px solid #ced4da;border-radius:8px;font-size:0.84rem;">
+            </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
               <select id="kosmo-chat-feed-type" style="padding:9px 12px;border:1px solid #ced4da;border-radius:8px;font-size:0.85rem;background:#fff;">
-                <option value="Aviso Geral">📢 Aviso Geral</option>
-                <option value="Turno / Equipa">👥 Turno / Equipa</option>
-                <option value="Membros / Feed">🏋️ Membros / Feed</option>
-                <option value="Urgente">🚨 Urgente</option>
+                <option value="Atendimento / Dúvida">💬 Atendimento / Dúvida</option>
+                <option value="Plano / Pagamento">💳 Plano / Pagamento</option>
+                <option value="Agendamento / Aula">🏋️ Agendamento / Aula</option>
+                <option value="Suporte / Reclamação">🛠️ Suporte / Reclamação</option>
               </select>
-              <input id="kosmo-chat-feed-input" type="text" placeholder="Escreva uma mensagem ou publicação para o Chat & Feed Online..." onkeydown="if(event.key==='Enter'){event.preventDefault();kosmoSendChatFeedMsg();}" style="flex:1;min-width:220px;padding:9px 12px;border:1px solid #ced4da;border-radius:8px;font-size:0.88rem;">
+              <input id="kosmo-chat-feed-input" type="text" placeholder="Escreva a mensagem do cliente/membro ou registo de atendimento..." onkeydown="if(event.key==='Enter'){event.preventDefault();kosmoSendChatFeedMsg();}" style="flex:1;min-width:220px;padding:9px 12px;border:1px solid #ced4da;border-radius:8px;font-size:0.88rem;">
               <button type="button" onclick="kosmoSendChatFeedMsg()" style="background:#c92a2a;color:#fff;border:none;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer;">Enviar</button>
             </div>
             <div id="kosmo-chat-feed-stream" style="display:flex;flex-direction:column;gap:10px;max-height:420px;overflow-y:auto;"></div>
@@ -5558,25 +5659,42 @@ document.addEventListener('click', function(ev) {
   function renderChatFeedPanel() {
     const stream = document.getElementById('kosmo-chat-feed-stream');
     if (!stream) return;
-    const list = getChatMessages();
-    if (!list.length) {
-      stream.innerHTML = '<div style="padding:16px;border:1px dashed #cbd5e1;border-radius:8px;color:#64748b;font-size:0.86rem;">Ainda não existem mensagens no Chat &amp; Feed Online. Escreva a primeira publicação acima.</div>';
+    const all = loadMessages();
+    const filtered = all.filter(item => {
+      const ch = item.channel || (item.tag === 'Membros / Feed' || item.tag === 'Aviso Geral' ? 'feed' : 'atendimento');
+      return ch === currentTab;
+    });
+
+    if (!filtered.length) {
+      stream.innerHTML = currentTab === 'atendimento'
+        ? '<div style="padding:16px;border:1px dashed #cbd5e1;border-radius:8px;color:#64748b;font-size:0.86rem;">Sem mensagens de atendimento/clientes registadas ainda. Indique o nome/WhatsApp do cliente e registe ou responda acima.</div>'
+        : '<div style="padding:16px;border:1px dashed #cbd5e1;border-radius:8px;color:#64748b;font-size:0.86rem;">Sem avisos publicados no Feed ainda. Escreva uma publicação para os membros e equipa.</div>';
       return;
     }
-    const esc = (v) => String(v == null ? '' : v).replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    stream.innerHTML = list.map((m, idx) => `
-      <div style="border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;background:#f8fafc;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
-        <div>
-          <div style="font-size:0.82rem;font-weight:700;color:#0f172a;">
-            ${esc(m.author || 'ADMIN')}
-            <span style="margin-left:8px;padding:2px 8px;border-radius:999px;background:#fee2e2;color:#991b1b;font-size:0.74rem;">${esc(m.tag || 'Aviso Geral')}</span>
-            <span style="margin-left:8px;font-weight:400;color:#64748b;font-size:0.75rem;">${esc(m.time || '')}</span>
+
+    stream.innerHTML = filtered.map((m) => {
+      const realIdx = all.indexOf(m);
+      const waBtn = currentTab === 'atendimento'
+        ? `<button type="button" onclick="kosmoReplyChatViaWhatsApp(${realIdx})" style="background:#198754;color:#fff;border:none;border-radius:6px;padding:5px 9px;font-size:0.75rem;font-weight:600;cursor:pointer;">📲 WhatsApp</button>`
+        : '';
+      return `
+        <div style="border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;background:#f8fafc;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+          <div style="flex:1;min-width:220px;">
+            <div style="font-size:0.82rem;font-weight:700;color:#0f172a;">
+              ${esc(m.author || 'ADMIN')}
+              <span style="margin-left:8px;padding:2px 8px;border-radius:999px;background:#fee2e2;color:#991b1b;font-size:0.74rem;">${esc(m.tag || 'Geral')}</span>
+              ${m.clientPhone ? `<span style="margin-left:8px;font-weight:600;color:#15803d;font-size:0.75rem;">📞 ${esc(m.clientPhone)}</span>` : ''}
+              <span style="margin-left:8px;font-weight:400;color:#64748b;font-size:0.75rem;">${esc(m.time || '')}</span>
+            </div>
+            <div style="margin-top:6px;font-size:0.9rem;color:#1e293b;white-space:pre-wrap;">${esc(m.text || '')}</div>
           </div>
-          <div style="margin-top:6px;font-size:0.9rem;color:#1e293b;white-space:pre-wrap;">${esc(m.text || '')}</div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            ${waBtn}
+            <button type="button" onclick="kosmoDeleteChatFeedMsg(${realIdx})" style="background:transparent;border:1px solid #cbd5e1;color:#475569;border-radius:6px;padding:5px 8px;font-size:0.76rem;cursor:pointer;">🗑️</button>
+          </div>
         </div>
-        <button type="button" onclick="kosmoDeleteChatFeedMsg(${idx})" style="background:transparent;border:1px solid #cbd5e1;color:#475569;border-radius:6px;padding:4px 8px;font-size:0.76rem;cursor:pointer;">🗑️</button>
-      </div>
-    `).join('');
+      `;
+    }).join('');
   }
 
   window.kosmoOpenChatFeed = function() {
@@ -5587,7 +5705,7 @@ document.addEventListener('click', function(ev) {
     }
     const host = ensureChatFeedContainer();
     host.style.display = 'block';
-    renderChatFeedPanel();
+    kosmoSwitchChatTab(currentTab);
     setTimeout(() => {
       const inp = document.getElementById('kosmo-chat-feed-input');
       if (inp) inp.focus();
