@@ -7136,6 +7136,147 @@ document.addEventListener('click', function(ev) {
     bindSaleProductStickiness();
   }, 1200);
 
+    
+      const DELETED_PRODS_KEY = 'kosmo_deleted_prod_names_v1';
+
+      function getDeletedProdSet() {
+        try {
+          const raw = localStorage.getItem(DELETED_PRODS_KEY);
+          const arr = raw ? JSON.parse(raw) : [];
+          return new Set(Array.isArray(arr) ? arr.map(x => String(x || '').trim().toLowerCase()) : []);
+        } catch (e) {
+          return new Set();
+        }
+      }
+
+      function markProductAsDeleted(name) {
+        const clean = String(name || '').trim().toLowerCase();
+        if (!clean) return;
+        const s = getDeletedProdSet();
+        s.add(clean);
+        try { localStorage.setItem(DELETED_PRODS_KEY, JSON.stringify(Array.from(s))); } catch (e) {}
+      }
+
+      function isBadProductText(txt) {
+        const s = String(txt || '');
+        return (
+          s.includes('@ginasiokosmo-creator') ||
+          s.includes('cat <<') ||
+          s.includes('patch_loja_cat_photo_prod.py') ||
+          s.includes('fix_prod_junk_and_perm.py') ||
+          s.includes('fix_cart_reset_and_junk.py') ||
+          s.includes('fix_vitrine_purge_and_delete.py')
+        );
+      }
+
+      function purgeBadEntriesEverywhere() {
+        const deletedSet = getDeletedProdSet();
+        const prods = getProductsRef();
+        let mutated = false;
+
+        if (Array.isArray(prods)) {
+          for (let i = prods.length - 1; i >= 0; i--) {
+            const pName = String((prods[i] && prods[i].name) || '').trim();
+            if (isBadProductText(pName) || deletedSet.has(pName.toLowerCase())) {
+              prods.splice(i, 1);
+              mutated = true;
+            }
+          }
+        }
+
+        try {
+          if (window.kosmoState && Array.isArray(window.kosmoState.products)) {
+            const before = window.kosmoState.products.length;
+            window.kosmoState.products = window.kosmoState.products.filter(p => {
+              const pName = String((p && p.name) || '').trim();
+              return !isBadProductText(pName) && !deletedSet.has(pName.toLowerCase());
+            });
+            if (window.kosmoState.products.length !== before) mutated = true;
+          }
+        } catch (e) {}
+
+        try {
+          for (let k = 0; k < localStorage.length; k++) {
+            const lsKey = localStorage.key(k);
+            if (!lsKey || lsKey === DELETED_PRODS_KEY) continue;
+            const raw = localStorage.getItem(lsKey);
+            if (!raw || (!raw.includes('@ginasiokosmo-creator') && deletedSet.size === 0)) continue;
+            if (raw.includes('@ginasiokosmo-creator')) {
+              const parsed = JSON.parse(raw);
+              if (parsed && Array.isArray(parsed.products)) {
+                parsed.products = parsed.products.filter(p => !isBadProductText(p && p.name));
+                localStorage.setItem(lsKey, JSON.stringify(parsed));
+                mutated = true;
+              } else if (Array.isArray(parsed)) {
+                const filtered = parsed.filter(p => !isBadProductText(p && p.name));
+                if (filtered.length !== parsed.length) {
+                  localStorage.setItem(lsKey, JSON.stringify(filtered));
+                  mutated = true;
+                }
+              }
+            }
+          }
+        } catch (e) {}
+
+        const lojaSec = document.getElementById('view-loja');
+        if (lojaSec) {
+          lojaSec.querySelectorAll('tr').forEach(tr => {
+            const rowTxt = tr.textContent || '';
+            if (isBadProductText(rowTxt)) {
+              tr.remove();
+              mutated = true;
+            }
+          });
+          lojaSec.querySelectorAll('option').forEach(opt => {
+            if (isBadProductText(opt.textContent || '')) {
+              opt.remove();
+            }
+          });
+        }
+
+        if (mutated) {
+          try { if (typeof populateSelects === 'function') populateSelects(); } catch (e) {}
+          try { if (typeof saveAll === 'function') Promise.resolve(saveAll(true)).catch(() => {}); } catch (e) {}
+        }
+      }
+
+      document.addEventListener('click', function(ev) {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('button, a, [onclick], span') : null;
+        if (!btn) return;
+        const tr = btn.closest('tr');
+        const onclickAttr = (btn.getAttribute('onclick') || '').toLowerCase();
+        const isDeleteBtn =
+          onclickAttr.includes('deleteproduct') ||
+          onclickAttr.includes('removeproduct') ||
+          onclickAttr.includes('delprod') ||
+          (btn.textContent || '').includes('🗑️');
+
+        if (isDeleteBtn && tr) {
+          const firstCell = tr.querySelector('td');
+          const pName = firstCell ? (firstCell.textContent || '').trim() : '';
+          if (pName) {
+            markProductAsDeleted(pName);
+            const prods = getProductsRef();
+            if (Array.isArray(prods)) {
+              for (let i = prods.length - 1; i >= 0; i--) {
+                if (String((prods[i] && prods[i].name) || '').trim().toLowerCase() === pName.toLowerCase()) {
+                  prods.splice(i, 1);
+                }
+              }
+            }
+            setTimeout(() => {
+              purgeBadEntriesEverywhere();
+              try { if (typeof renderProducts === 'function') renderProducts(); } catch (e) {}
+              try { if (typeof populateSelects === 'function') populateSelects(); } catch (e) {}
+              try { if (typeof saveAll === 'function') Promise.resolve(saveAll(true)).catch(() => {}); } catch (e) {}
+            }, 80);
+          }
+        }
+      }, true);
+
+      setTimeout(purgeBadEntriesEverywhere, 250);
+      setInterval(purgeBadEntriesEverywhere, 1000);
+
     })();
 </script>
 </body>
