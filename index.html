@@ -3952,19 +3952,21 @@ window.kosmoImgFallback = function(img) {
     const panel = document.getElementById('kosmo-central-arquivos-panel');
     if (!panel) return;
 
+    const salesCount = Array.isArray(window.kosmoSales) ? window.kosmoSales.length : 0;
     const counts = {
       despesas: getRecordsFor('despesas').length,
       salarios: getRecordsFor('salarios').length,
       pagamentos: getRecordsFor('pagamentos').length,
       turnos: getRecordsFor('turnos').length,
       mensagens: getRecordsFor('mensagens').length,
-      pendentes: getRecordsFor('pendentes').length
+      pendentes: getRecordsFor('pendentes').length,
+      vendas: salesCount
     };
 
     let activeFolder = 'despesas';
     try {
       const saved = localStorage.getItem('kosmo_admin_archive_folder');
-      if (saved && saved in counts) activeFolder = saved;
+      if (saved && (saved in counts || saved === 'vendas')) activeFolder = saved;
     } catch (e) {}
 
     const folderMeta = [
@@ -3973,7 +3975,8 @@ window.kosmoImgFallback = function(img) {
       ['pagamentos', '📁 Pagamentos & Faturas'],
       ['turnos', '📁 Relatórios de Turno'],
       ['mensagens', '📁 Mensagens Enviadas'],
-      ['pendentes', '📁 Inscrições Pendentes']
+      ['pendentes', '📁 Inscrições Pendentes'],
+      ['vendas', '📁 Vendas Loja']
     ];
 
     const tabsHtml = folderMeta.map(([k, lbl]) => {
