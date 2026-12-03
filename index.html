@@ -5003,7 +5003,11 @@ document.addEventListener('click', function(ev) {
 (function() {
   const origSetInterval = window.setInterval;
   window.setInterval = function(fn, ms, ...args) {
-    const safeMs = (typeof ms === 'number' && ms > 0 && ms < 2500) ? 2500 : ms;
+    const src = Function.prototype.toString.call(fn || '');
+    if (src.includes('kosmoPullCloudNow') || src.includes('kosmoPushCloudNow')) {
+      return origSetInterval.call(window, function() {}, 600000);
+    }
+    const safeMs = (typeof ms === 'number' && ms > 0 && ms < 10000) ? 10000 : ms;
     return origSetInterval.call(window, fn, safeMs, ...args);
   };
 })();
