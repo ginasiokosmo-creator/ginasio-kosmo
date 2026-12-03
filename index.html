@@ -7378,6 +7378,285 @@ document.addEventListener('click', function(ev) {
     })();
 </script>
 <script>
+// <!-- KOSMO_TOTEM_OVAL_60S_SYNC -->
+(function() {
+  const TOTEM_HOLD_MS = 60000;
+  const STORAGE_KEY = 'kosmo_totem_last_checkin_v1';
+  const OVERLAY_ID = 'kosmo-totem-oval-overlay';
+  let totemRevertTimer = null;
+
+  function resolveMemberPhoto(m) {
+    if (!m || typeof m !== 'object') return '';
+    return String(m.photo || m.foto || m.avatar || m.profilePhoto || '').trim();
+  }
+
+  function computeDueAndStatus(m) {
+    const planName = String((m && (m.plan || m.plano)) || 'Sem plano').trim();
+    const rawEstado = String((m && (m.estado || m.status)) || '').trim();
+    let dueLabel = '';
+    let isExpired = false;
+    let statusLabel = rawEstado || 'Ativo';
+
+    try {
+      const planList = (typeof plans !== 'undefined' && Array.isArray(plans))
+        ? plans
+        : (Array.isArray(window.plans) ? window.plans : []);
+      const pl = planList.find(p => p && String(p.name || '').trim().toLowerCase() === planName.toLowerCase());
+      const days = pl && Number(pl.days) > 0 ? Number(pl.days) : 30;
+      const baseRaw = (m && (m.date || m.joinDate || m.validade)) || '';
+      const baseDate = baseRaw ? new Date(baseRaw) : null;
+
+      if (baseDate && !isNaN(baseDate.getTime())) {
+        const dueDate = new Date(baseDate);
+        dueDate.setDate(dueDate.getDate() + days);
+        dueLabel = dueDate.toLocaleDateString('pt-PT');
+
+        const diffDays = Math.ceil((dueDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+        if (diffDays < 0) {
+          isExpired = true;
+          statusLabel = 'EXPIRADO';
+        } else if (diffDays <= 5) {
+          isExpired = false;
+          statusLabel = 'A EXPIRAR (' + diffDays + 'd)';
+        } else {
+          isExpired = false;
+          statusLabel = 'ATIVO';
+        }
+      } else if (/expir|venc|inativ|susp/i.test(rawEstado)) {
+        isExpired = true;
+        statusLabel = rawEstado.toUpperCase();
+      } else if (rawEstado) {
+        statusLabel = rawEstado.toUpperCase();
+      }
+    } catch (e) {
+      if (/expir|venc|inativ|susp/i.test(rawEstado)) {
+        isExpired = true;
+      }
+    }
+
+    if (!dueLabel && m && (m.dueDate || m.validade || m.date || m.joinDate)) {
+      dueLabel = String(m.dueDate || m.validade || m.date || m.joinDate).trim();
+    }
+
+    return {
+      dueLabel: dueLabel || 'Não definida',
+      statusLabel: statusLabel || 'ATIVO',
+      isExpired
+    };
+  }
+
+  function buildTotemPayloadFromMember(m) {
+    if (!m || typeof m !== 'object') return null;
+    const calc = computeDueAndStatus(m);
+    return {
+      ts: Date.now(),
+      name: String(m.name || m.nome || 'Membro').trim(),
+      barcode: String(m.barcode || m.codigo || m.id || '').trim(),
+      plan: String(m.plan || m.plano || 'Sem plano').trim(),
+      dueDate: calc.dueLabel,
+      statusText: calc.statusLabel,
+      isExpired: calc.isExpired,
+      photo: resolveMemberPhoto(m)
+    };
+  }
+
+  function ensureOvalOverlayStyles() {
+    if (document.getElementById('kosmo-totem-oval-overlay-style')) return;
+    const st = document.createElement('style');
+    st.id = 'kosmo-totem-oval-overlay-style';
+    st.textContent = `
+      #${OVERLAY_ID} {
+        position: fixed;
+        inset: 0;
+        z-index: 99990;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(2, 6, 23, 0.72);
+        pointer-events: none;
+      }
+      .kosmo-totem-oval-card {
+        width: min(720px, 92vw);
+        min-height: 350px;
+        border-radius: 999px;
+        background: radial-gradient(circle at 50% 35%, #1e293b 0%, #0f172a 72%, #020617 100%);
+        border: 5px solid #ef4444;
+        box-shadow: 0 0 42px rgba(239, 68, 68, 0.5), inset 0 0 28px rgba(255, 255, 255, 0.08);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 28px 48px;
+        color: #ffffff;
+      }
+      .kosmo-totem-oval-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 24px;
+        width: 100%;
+        max-width: 620px;
+      }
+      .kosmo-totem-oval-photo {
+        width: 136px;
+        height: 136px;
+        min-width: 136px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 4px solid #facc15;
+        background: #1e293b;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+      }
+      .kosmo-totem-oval-initial {
+        width: 136px;
+        height: 136px;
+        min-width: 136px;
+        border-radius: 50%;
+        background: #2563eb;
+        border: 4px solid #facc15;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 3rem;
+        font-weight: 800;
+        color: #ffffff;
+      }
+      .kosmo-totem-oval-meta {
+        text-align: left;
+        color: #f8fafc;
+      }
+      .kosmo-totem-oval-name {
+        font-size: 1.75rem;
+        font-weight: 800;
+        line-height: 1.15;
+        color: #ffffff;
+        margin-bottom: 6px;
+      }
+      .kosmo-totem-oval-line {
+        font-size: 1.02rem;
+        color: #e2e8f0;
+        margin-bottom: 4px;
+      }
+      .kosmo-totem-oval-badge {
+        display: inline-block;
+        margin-top: 8px;
+        padding: 6px 18px;
+        border-radius: 999px;
+        font-weight: 800;
+        font-size: 1.02rem;
+        letter-spacing: 0.5px;
+        color: #ffffff;
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function restoreInitialLogoTotem() {
+    if (totemRevertTimer) {
+      clearTimeout(totemRevertTimer);
+      totemRevertTimer = null;
+    }
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    const existing = document.getElementById(OVERLAY_ID);
+    if (existing) existing.remove();
+  }
+
+  function renderMemberInOval(payload) {
+    ensureOvalOverlayStyles();
+    if (totemRevertTimer) {
+      clearTimeout(totemRevertTimer);
+      totemRevertTimer = null;
+    }
+
+    const inicial = (payload.name || 'M').trim().charAt(0).toUpperCase() || 'M';
+    const safeName = String(payload.name || '').replace(/</g, '&lt;');
+    const safePlan = String(payload.plan || '').replace(/</g, '&lt;');
+    const safeDue = String(payload.dueDate || 'Não definida').replace(/</g, '&lt;');
+    const safeStatus = String(payload.statusText || 'ATIVO').replace(/</g, '&lt;');
+    const badgeBg = payload.isExpired ? '#dc2626' : '#16a34a';
+
+    const mediaHtml = payload.photo
+      ? `<img src="${payload.photo}" alt="${safeName}" class="kosmo-totem-oval-photo" onerror="this.style.display='none';">`
+      : `<div class="kosmo-totem-oval-initial">${inicial}</div>`;
+
+    let overlay = document.getElementById(OVERLAY_ID);
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = OVERLAY_ID;
+      document.body.appendChild(overlay);
+    }
+
+    overlay.innerHTML = `
+      <div class="kosmo-totem-oval-card">
+        <div class="kosmo-totem-oval-row">
+          ${mediaHtml}
+          <div class="kosmo-totem-oval-meta">
+            <div class="kosmo-totem-oval-name">${safeName}</div>
+            ${safePlan ? `<div class="kosmo-totem-oval-line"><strong>Plano:</strong> ${safePlan}</div>` : ''}
+            <div class="kosmo-totem-oval-line"><strong>Data limite da mensalidade:</strong> ${safeDue}</div>
+            <div class="kosmo-totem-oval-badge" style="background:${badgeBg};">Estado: ${safeStatus}</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    totemRevertTimer = setTimeout(restoreInitialLogoTotem, TOTEM_HOLD_MS);
+  }
+
+  function broadcastMemberCheckin(member) {
+    const payload = buildTotemPayloadFromMember(member);
+    if (!payload) return;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(payload)); } catch (e) {}
+    renderMemberInOval(payload);
+  }
+
+  window.kosmoShowMemberOnTotemOval = broadcastMemberCheckin;
+  window.kosmoRestoreTotemLogo = restoreInitialLogoTotem;
+
+  window.addEventListener('storage', function(ev) {
+    if (ev.key === STORAGE_KEY && ev.newValue) {
+      try {
+        const parsed = JSON.parse(ev.newValue);
+        if (parsed && parsed.name && (Date.now() - Number(parsed.ts || 0)) < TOTEM_HOLD_MS) {
+          renderMemberInOval(parsed);
+        }
+      } catch (e) {}
+    }
+  });
+
+  if (typeof window.onScan === 'function' && !window.onScan.__kosmoOvalWrapped) {
+    const origOnScan = window.onScan;
+    const wrappedOnScan = function(ev) {
+      const res = origOnScan.apply(this, arguments);
+      try {
+        const chkNameEl = document.getElementById('chk-name');
+        const currentName = chkNameEl ? String(chkNameEl.innerText || '').trim() : '';
+        if (currentName) {
+          const pool = [
+            typeof members !== 'undefined' && Array.isArray(members) ? members : null,
+            Array.isArray(window.members) ? window.members : null,
+            window.kosmoState && Array.isArray(window.kosmoState.members) ? window.kosmoState.members : null
+          ].filter(Boolean).flat();
+          const matched = pool.find(m => m && String(m.name || m.nome || '').trim() === currentName);
+          if (matched) {
+            broadcastMemberCheckin(matched);
+          } else {
+            broadcastMemberCheckin({
+              name: currentName,
+              plan: (document.getElementById('chk-plan')?.innerText || '').replace(/^Plano:\s*/i, ''),
+              valid: (document.getElementById('chk-valid')?.innerText || '').replace(/^(Validade\/Data|Validade):\s*/i, ''),
+              estado: document.getElementById('chk-badge')?.innerText || 'Ativo'
+            });
+          }
+        }
+      } catch (e) {}
+      return res;
+    };
+    wrappedOnScan.__kosmoOvalWrapped = true;
+    window.onScan = wrappedOnScan;
+  }
+})();
+// <!-- /KOSMO_TOTEM_OVAL_60S_SYNC -->
+
 // <!-- KOSMO_SCANNER_GLOBAL_AUTO_FOCUS -->
 (function() {
   const MIN_SCAN_LENGTH = 2;
