@@ -4556,5 +4556,217 @@ window.kosmoImgFallback = function(img) {
   }, 1500);
 })();
 </script>
+
+<script>
+(function() {
+  function collectFullKosmoPayload() {
+    let safeExpenses = [];
+    let safeSalaries = [];
+    let safeTurns = [];
+    let safePendings = [];
+    let safeSales = [];
+    let safeMsgs = [];
+    try { safeExpenses = JSON.parse(localStorage.getItem('kosmo_safe_expenses') || '[]'); } catch (e) {}
+    try { safeSalaries = JSON.parse(localStorage.getItem('kosmo_safe_salaries') || '[]'); } catch (e) {}
+    try { safeTurns = JSON.parse(localStorage.getItem('kosmo_safe_turn_reports') || '[]'); } catch (e) {}
+    try { safePendings = JSON.parse(localStorage.getItem('kosmo_safe_pendings') || '[]'); } catch (e) {}
+    try { safeSales = JSON.parse(localStorage.getItem('kosmo_safe_sales') || '[]'); } catch (e) {}
+    try { safeMsgs = JSON.parse(localStorage.getItem('kosmo_safe_sent_messages') || '[]'); } catch (e) {}
+
+    return {
+      members: Array.isArray(window.members) ? window.members : [],
+      pendingRegistrations: (Array.isArray(window.pendingRegistrations) && window.pendingRegistrations.length > 0)
+        ? window.pendingRegistrations
+        : safePendings,
+      plans: Array.isArray(window.plans) ? window.plans : [],
+      products: Array.isArray(window.products) ? window.products : [],
+      payments: Array.isArray(window.payments) ? window.payments : [],
+      expenses: (Array.isArray(window.expenses) && window.expenses.length > 0) ? window.expenses : safeExpenses,
+      salaries: (Array.isArray(window.salaries) && window.salaries.length > 0) ? window.salaries : safeSalaries,
+      turnReports: (Array.isArray(window.turnReports) && window.turnReports.length > 0) ? window.turnReports : safeTurns,
+      sales: (Array.isArray(window.kosmoSales) && window.kosmoSales.length > 0) ? window.kosmoSales : safeSales,
+      sentMessages: (Array.isArray(window.kosmoSentMessages) && window.kosmoSentMessages.length > 0) ? window.kosmoSentMessages : safeMsgs,
+      maints: Array.isArray(window.maints) ? window.maints : [],
+      punches: Array.isArray(window.punches) ? window.punches : [],
+      staffs: Array.isArray(window.staffs) ? window.staffs : [],
+      updatedAt: new Date().toISOString()
+    };
+  }
+
+  function applyCloudPayloadLocally(p) {
+    if (!p || typeof p !== 'object') return;
+    const mergeFn = typeof mesclarPorIdOuCodigo === 'function'
+      ? mesclarPorIdOuCodigo
+      : function(a, b) {
+          const base = Array.isArray(a) ? a.slice() : [];
+          if (!Array.isArray(b)) return base;
+          const seen = new Set(base.map(x => JSON.stringify(x)));
+          b.forEach(item => {
+            const k = JSON.stringify(item);
+            if (!seen.has(k)) { seen.add(k); base.push(item); }
+          });
+          return base;
+        };
+
+    if (Array.isArray(p.members)) window.members = mergeFn(window.members, p.members, true);
+    if (Array.isArray(p.pendingRegistrations)) {
+      window.pendingRegistrations = mergeFn(window.pendingRegistrations, p.pendingRegistrations, true);
+      try { localStorage.setItem('kosmo_safe_pendings', JSON.stringify(window.pendingRegistrations)); } catch (e) {}
+    }
+    if (Array.isArray(p.plans)) window.plans = mergeFn(window.plans, p.plans, true);
+    if (Array.isArray(p.products)) window.products = mergeFn(window.products, p.products, true);
+    if (Array.isArray(p.payments)) window.payments = mergeFn(window.payments, p.payments, true);
+    if (Array.isArray(p.expenses)) {
+      window.expenses = mergeFn(window.expenses, p.expenses, true);
+      try { localStorage.setItem('kosmo_safe_expenses', JSON.stringify(window.expenses)); } catch (e) {}
+    }
+    if (Array.isArray(p.salaries)) {
+      window.salaries = mergeFn(window.salaries, p.salaries, true);
+      try { localStorage.setItem('kosmo_safe_salaries', JSON.stringify(window.salaries)); } catch (e) {}
+    }
+    if (Array.isArray(p.turnReports)) {
+      window.turnReports = mergeFn(window.turnReports, p.turnReports, true);
+      try { localStorage.setItem('kosmo_safe_turn_reports', JSON.stringify(window.turnReports)); } catch (e) {}
+    }
+    if (Array.isArray(p.sales)) {
+      window.kosmoSales = mergeFn(window.kosmoSales, p.sales, true);
+      try { localStorage.setItem('kosmo_safe_sales', JSON.stringify(window.kosmoSales)); } catch (e) {}
+    }
+    if (Array.isArray(p.sentMessages)) {
+      window.kosmoSentMessages = mergeFn(window.kosmoSentMessages, p.sentMessages, true);
+      try { localStorage.setItem('kosmo_safe_sent_messages', JSON.stringify(window.kosmoSentMessages)); } catch (e) {}
+    }
+    if (Array.isArray(p.staffs)) window.staffs = mergeFn(window.staffs, p.staffs, true);
+
+    if (typeof renderAll === 'function') {
+      try { renderAll(); } catch (e) {}
+    }
+    if (typeof kosmoRefreshCentralNow === 'function') {
+      try { kosmoRefreshCentralNow(); } catch (e) {}
+    }
+  }
+
+  window.kosmoPushCloudNow = async function(silent) {
+    const statusEl = document.getElementById('kosmo-cloud-sync-feedback');
+    if (statusEl && !silent) statusEl.textContent = '⏳ A guardar todos os dados na Cloud...';
+
+    if (typeof saveAll === 'function') {
+      try { await saveAll(); } catch (e) {}
+    }
+
+    if (typeof supabaseClient === 'undefined' || !supabaseClient) {
+      if (statusEl && !silent) statusEl.textContent = '⚠️ Cliente Supabase não inicializado.';
+      return;
+    }
+
+    try {
+      const { data: existingRow } = await supabaseClient
+        .from('kosmo_data')
+        .select('payload')
+        .eq('id', 'main_state')
+        .maybeSingle();
+
+      if (existingRow && existingRow.payload) {
+        applyCloudPayloadLocally(existingRow.payload);
+      }
+
+      const fullPayload = collectFullKosmoPayload();
+      const { error } = await supabaseClient
+        .from('kosmo_data')
+        .upsert({ id: 'main_state', payload: fullPayload, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+
+      if (error) {
+        if (statusEl && !silent) statusEl.textContent = '❌ Erro ao guardar na Cloud: ' + error.message;
+        return;
+      }
+
+      if (statusEl && !silent) {
+        statusEl.textContent = '✅ Guardado na Cloud às ' + new Date().toLocaleTimeString('pt-PT') +
+          ' (' + fullPayload.members.length + ' membros, ' + fullPayload.pendingRegistrations.length + ' pendentes).';
+      }
+    } catch (err) {
+      if (statusEl && !silent) statusEl.textContent = '❌ Falha de ligação à Cloud: ' + (err.message || err);
+    }
+  };
+
+  window.kosmoPullCloudNow = async function(silent) {
+    const statusEl = document.getElementById('kosmo-cloud-sync-feedback');
+    if (statusEl && !silent) statusEl.textContent = '⏳ A descarregar dados da Cloud...';
+
+    if (typeof supabaseClient === 'undefined' || !supabaseClient) {
+      if (statusEl && !silent) statusEl.textContent = '⚠️ Cliente Supabase não inicializado.';
+      return;
+    }
+
+    try {
+      const { data: row, error } = await supabaseClient
+        .from('kosmo_data')
+        .select('payload')
+        .eq('id', 'main_state')
+        .maybeSingle();
+
+      if (error) {
+        if (statusEl && !silent) statusEl.textContent = '❌ Erro ao ler Cloud: ' + error.message;
+        return;
+      }
+
+      if (row && row.payload) {
+        applyCloudPayloadLocally(row.payload);
+        if (statusEl && !silent) {
+          const p = row.payload;
+          statusEl.textContent = '✅ Sincronizado da Cloud (' +
+            (Array.isArray(p.members) ? p.members.length : 0) + ' membros, ' +
+            (Array.isArray(p.pendingRegistrations) ? p.pendingRegistrations.length : 0) + ' pendentes).';
+        }
+      } else if (statusEl && !silent) {
+        statusEl.textContent = 'ℹ️ Ainda não existem dados guardados na Cloud.';
+      }
+    } catch (err) {
+      if (statusEl && !silent) statusEl.textContent = '❌ Falha de ligação: ' + (err.message || err);
+    }
+  };
+
+  function injectCloudSyncCard() {
+    const backupSec =
+      document.getElementById('view-backup') ||
+      Array.from(document.querySelectorAll('section, div[id^="view-"]')).find(el =>
+        /cópia\s+de\s+segurança|carregador\s+universal\s+de\s+backup/i.test(el.innerText || '')
+      );
+    if (!backupSec || document.getElementById('kosmo-cloud-sync-card')) return;
+
+    const card = document.createElement('div');
+    card.id = 'kosmo-cloud-sync-card';
+    card.style.cssText = 'margin-top:16px;padding:16px;border:2px solid #1971c2;border-radius:10px;background:#f8fbff;';
+    card.innerHTML = `
+      <h3 style="margin:0 0 6px;font-size:1.05rem;color:#1864ab;">☁️ Sincronização Cloud (Entre Computadores & Inscrições Online)</h3>
+      <p style="margin:0 0 12px;font-size:0.84rem;color:#495057;">
+        Depois de carregar um backup neste computador, clique em <strong>Guardar Tudo na Cloud Agora</strong> para enviar os dados para o Supabase e abri-los em qualquer outro computador ou domínio.
+      </p>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+        <button type="button" onclick="kosmoPushCloudNow(false)" style="background:#1971c2;color:#fff;border:none;padding:10px 16px;border-radius:6px;font-weight:700;cursor:pointer;">
+          ☁️ Guardar Tudo na Cloud Agora
+        </button>
+        <button type="button" onclick="kosmoPullCloudNow(false)" style="background:#2b8a3e;color:#fff;border:none;padding:10px 16px;border-radius:6px;font-weight:700;cursor:pointer;">
+          🔄 Puxar Dados da Cloud Agora
+        </button>
+      </div>
+      <div id="kosmo-cloud-sync-feedback" style="margin-top:10px;font-size:0.84rem;font-weight:600;color:#1864ab;"></div>
+    `;
+    backupSec.insertBefore(card, backupSec.firstChild);
+
+    backupSec.querySelectorAll('input[type="file"]').forEach(inp => {
+      if (inp.dataset.kosmoHooked) return;
+      inp.dataset.kosmoHooked = '1';
+      inp.addEventListener('change', function() {
+        setTimeout(function() { kosmoPushCloudNow(false); }, 1200);
+      });
+    });
+  }
+
+  setInterval(injectCloudSyncCard, 1200);
+  setInterval(function() { kosmoPullCloudNow(true); }, 10000);
+  setTimeout(function() { kosmoPullCloudNow(true); }, 1800);
+})();
+</script>
 </body>
 </html>
