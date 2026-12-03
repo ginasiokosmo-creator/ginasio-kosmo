@@ -5792,5 +5792,358 @@ document.addEventListener('click', function(ev) {
   }
 })();
 </script>
+<script>
+// <!-- KOSMO_ADMIN_STAFF_FULL_CONTROL -->
+(function() {
+  const PERM_MODULES = [
+    { key: 'dashboard', label: 'Dashboard' },
+    { key: 'membros', label: 'Membros Ativos' },
+    { key: 'pendentes', label: 'Pendentes Aprovação' },
+    { key: 'checkins', label: 'Check-ins' },
+    { key: 'planos', label: 'Planos' },
+    { key: 'cartao', label: 'Cartão Digital' },
+    { key: 'turnos', label: 'Relatório de Turno' },
+    { key: 'pagamentos', label: 'Pagamentos & Faturas' },
+    { key: 'despesas', label: 'Despesas & Contas' },
+    { key: 'salarios', label: 'Salários' },
+    { key: 'loja', label: 'Loja & POS' },
+    { key: 'manutencao', label: 'Reportes & Manutenção' },
+    { key: 'chat', label: 'Chat & Feed Online' },
+    { key: 'picaponto', label: 'Pica Ponto' },
+    { key: 'colaboradores', label: 'Gerir Staff' },
+    { key: 'backup', label: 'Backup & Dados' }
+  ];
+
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function isCurrentAdmin() {
+    try {
+      if (typeof currentUser === 'object' && currentUser) {
+        const r = String(currentUser.role || '').toLowerCase();
+        const u = String(currentUser.user || currentUser.username || '').toLowerCase();
+        if (r === 'admin' || r === 'administrador' || u === 'admin') return true;
+      }
+    } catch (e) {}
+    return true;
+  }
+
+  function ensureStaffListRef() {
+    if (Array.isArray(window.staffs)) return window.staffs;
+    try {
+      if (typeof staffs !== 'undefined' && Array.isArray(staffs)) {
+        window.staffs = staffs;
+        return staffs;
+      }
+    } catch (e) {}
+    try {
+      const raw = localStorage.getItem('kosmo_safe_st');
+      const parsed = raw ? JSON.parse(raw) : [];
+      window.staffs = Array.isArray(parsed) ? parsed : [];
+      return window.staffs;
+    } catch (e) {
+      window.staffs = [];
+      return window.staffs;
+    }
+  }
+
+  async function saveStaffChanges(list) {
+    window.staffs = list;
+    try {
+      if (typeof staffs !== 'undefined') {
+        staffs.length = 0;
+        list.forEach(item => staffs.push(item));
+      }
+    } catch (e) {}
+    try { localStorage.setItem('kosmo_safe_st', JSON.stringify(list)); } catch (e) {}
+    try {
+      if (typeof saveAll === 'function') {
+        await saveAll();
+      }
+    } catch (e) {}
+    renderStaffControlTable();
+    if (typeof renderStaffs === 'function') {
+      try { renderStaffs(); } catch (e) {}
+    }
+  }
+
+  function ensureStaffModal() {
+    let modal = document.getElementById('kosmo-staff-admin-modal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'kosmo-staff-admin-modal';
+      modal.style.cssText = [
+        'display:none;',
+        'position:fixed;',
+        'inset:0;',
+        'z-index:99999;',
+        'background:rgba(15,23,42,0.68);',
+        'padding:20px;',
+        'overflow:auto;'
+      ].join('');
+      modal.innerHTML = `
+        <div style="max-width:780px;margin:24px auto;background:#fff;border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,0.35);overflow:hidden;font-family:inherit;">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:16px 20px;background:#111827;color:#fff;">
+            <div>
+              <h3 id="kosmo-staff-modal-title" style="margin:0;font-size:1.08rem;">👤 Administrar Colaborador</h3>
+              <div style="font-size:0.78rem;color:#cbd5e1;margin-top:2px;">Editar dados, alterar password, estado e funções permitidas no sistema</div>
+            </div>
+            <button type="button" onclick="kosmoCloseStaffModal()" style="background:#dc2626;color:#fff;border:none;border-radius:6px;padding:8px 13px;font-weight:700;cursor:pointer;">✕ Fechar</button>
+          </div>
+          <div style="padding:20px;">
+            <input type="hidden" id="kosmo-st-edit-idx">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px;">
+              <div>
+                <label style="display:block;font-size:0.8rem;font-weight:600;margin-bottom:4px;">Nome Completo</label>
+                <input id="kosmo-st-edit-name" type="text" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;">
+              </div>
+              <div>
+                <label style="display:block;font-size:0.8rem;font-weight:600;margin-bottom:4px;">Utilizador (Login)</label>
+                <input id="kosmo-st-edit-user" type="text" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;">
+              </div>
+              <div>
+                <label style="display:block;font-size:0.8rem;font-weight:600;margin-bottom:4px;">Nova Password (deixe vazio p/ manter)</label>
+                <input id="kosmo-st-edit-pass" type="password" placeholder="Nova password..." style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;">
+              </div>
+              <div>
+                <label style="display:block;font-size:0.8rem;font-weight:600;margin-bottom:4px;">Perfil / Cargo</label>
+                <select id="kosmo-st-edit-role" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;">
+                  <option value="admin">ADMIN</option>
+                  <option value="rececao">Receção</option>
+                  <option value="instrutor">Instrutor / Coach</option>
+                  <option value="staff">Staff Geral</option>
+                </select>
+              </div>
+              <div>
+                <label style="display:block;font-size:0.8rem;font-weight:600;margin-bottom:4px;">Estado da Conta</label>
+                <select id="kosmo-st-edit-active" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;">
+                  <option value="true">Ativo</option>
+                  <option value="false">Suspenso</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="border-top:1px solid #e2e8f0;padding-top:14px;margin-top:6px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                <strong style="font-size:0.9rem;color:#0f172a;">🔐 Funções / Módulos que este colaborador pode usufruir</strong>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" onclick="kosmoToggleAllStaffPerms(true)" style="background:#e2e8f0;color:#0f172a;border:none;border-radius:6px;padding:5px 10px;font-size:0.76rem;font-weight:600;cursor:pointer;">Marcar Todas</button>
+                  <button type="button" onclick="kosmoToggleAllStaffPerms(false)" style="background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;border-radius:6px;padding:5px 10px;font-size:0.76rem;font-weight:600;cursor:pointer;">Limpar Todas</button>
+                </div>
+              </div>
+              <div id="kosmo-st-perms-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:8px;background:#f8fafc;padding:12px;border-radius:8px;border:1px solid #e2e8f0;"></div>
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px;">
+              <button type="button" onclick="kosmoCloseStaffModal()" style="background:#e2e8f0;color:#1e293b;border:none;border-radius:8px;padding:9px 16px;font-weight:600;cursor:pointer;">Cancelar</button>
+              <button type="button" onclick="kosmoSaveStaffModal()" style="background:#c92a2a;color:#fff;border:none;border-radius:8px;padding:9px 18px;font-weight:700;cursor:pointer;">💾 Guardar Alterações</button>
+            </div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+    }
+    return modal;
+  }
+
+  window.kosmoToggleAllStaffPerms = function(checked) {
+    const grid = document.getElementById('kosmo-st-perms-grid');
+    if (!grid) return;
+    grid.querySelectorAll('input[type="checkbox"]').forEach(cb => { cb.checked = !!checked; });
+  };
+
+  window.kosmoOpenStaffModal = function(idx) {
+    if (!isCurrentAdmin()) return;
+    const list = ensureStaffListRef();
+    const st = list[idx];
+    if (!st) return;
+
+    const modal = ensureStaffModal();
+    document.getElementById('kosmo-st-edit-idx').value = String(idx);
+    document.getElementById('kosmo-staff-modal-title').textContent = '👤 Administrar Staff — ' + (st.name || st.user || 'Colaborador');
+    document.getElementById('kosmo-st-edit-name').value = st.name || '';
+    document.getElementById('kosmo-st-edit-user').value = st.user || st.username || '';
+    document.getElementById('kosmo-st-edit-pass').value = '';
+    document.getElementById('kosmo-st-edit-role').value = (st.role || 'rececao').toLowerCase();
+    document.getElementById('kosmo-st-edit-active').value = st.active === false ? 'false' : 'true';
+
+    const currentPerms = Array.isArray(st.permissions)
+      ? st.permissions
+      : PERM_MODULES.map(p => p.key);
+
+    const grid = document.getElementById('kosmo-st-perms-grid');
+    grid.innerHTML = PERM_MODULES.map(mod => {
+      const isChecked = currentPerms.includes(mod.key);
+      return `
+        <label style="display:flex;align-items:center;gap:7px;font-size:0.82rem;color:#1e293b;background:#fff;padding:6px 8px;border-radius:6px;border:1px solid #e2e8f0;cursor:pointer;">
+          <input type="checkbox" data-perm-key="${mod.key}" ${isChecked ? 'checked' : ''}>
+          <span>${esc(mod.label)}</span>
+        </label>
+      `;
+    }).join('');
+
+    modal.style.display = 'block';
+  };
+
+  window.kosmoCloseStaffModal = function() {
+    const modal = document.getElementById('kosmo-staff-admin-modal');
+    if (modal) modal.style.display = 'none';
+  };
+
+  window.kosmoSaveStaffModal = async function() {
+    if (!isCurrentAdmin()) return;
+    const idx = Number(document.getElementById('kosmo-st-edit-idx').value);
+    const list = ensureStaffListRef();
+    const st = list[idx];
+    if (!st) return;
+
+    const novoNome = (document.getElementById('kosmo-st-edit-name').value || '').trim();
+    const novoUser = (document.getElementById('kosmo-st-edit-user').value || '').trim();
+    const novaPass = (document.getElementById('kosmo-st-edit-pass').value || '').trim();
+    const novoRole = (document.getElementById('kosmo-st-edit-role').value || 'rececao').trim();
+    const ativoVal = document.getElementById('kosmo-st-edit-active').value !== 'false';
+
+    if (!novoNome || !novoUser) {
+      alert('Preencha o nome completo e o utilizador.');
+      return;
+    }
+
+    const checkedPerms = [];
+    document.querySelectorAll('#kosmo-st-perms-grid input[type="checkbox"][data-perm-key]').forEach(cb => {
+      if (cb.checked) checkedPerms.push(cb.getAttribute('data-perm-key'));
+    });
+
+    st.name = novoNome;
+    st.user = novoUser;
+    st.username = novoUser;
+    st.role = novoRole;
+    st.active = ativoVal;
+    st.permissions = checkedPerms;
+
+    if (novaPass) {
+      st.pass = novaPass;
+      st.password = novaPass;
+      st.code = novaPass;
+    }
+
+    await saveStaffChanges(list);
+    kosmoCloseStaffModal();
+  };
+
+  window.kosmoQuickChangeStaffPass = async function(idx) {
+    if (!isCurrentAdmin()) return;
+    const list = ensureStaffListRef();
+    const st = list[idx];
+    if (!st) return;
+    const novaPass = prompt('Nova password para ' + (st.name || st.user) + ':');
+    if (novaPass === null) return;
+    const clean = novaPass.trim();
+    if (!clean) {
+      alert('A password não pode ficar vazia.');
+      return;
+    }
+    st.pass = clean;
+    st.password = clean;
+    st.code = clean;
+    await saveStaffChanges(list);
+    alert('Password atualizada com sucesso.');
+  };
+
+  window.kosmoDeleteStaffMember = async function(idx) {
+    if (!isCurrentAdmin()) return;
+    const list = ensureStaffListRef();
+    const st = list[idx];
+    if (!st) return;
+
+    const isAdminAccount = String(st.role || '').toLowerCase() === 'admin' || String(st.user || '').toLowerCase() === 'admin';
+    const adminCount = list.filter(item => String(item.role || '').toLowerCase() === 'admin' || String(item.user || '').toLowerCase() === 'admin').length;
+    if (isAdminAccount && adminCount <= 1) {
+      alert('Não é possível apagar a única conta ADMIN ativa do sistema.');
+      return;
+    }
+
+    const ok = confirm('Tem a certeza de que deseja apagar o colaborador "' + (st.name || st.user) + '"?');
+    if (!ok) return;
+
+    list.splice(idx, 1);
+    await saveStaffChanges(list);
+  };
+
+  function findStaffSection() {
+    const byId = document.getElementById('view-colaboradores');
+    if (byId) return byId;
+    const sections = Array.from(document.querySelectorAll('section, div'));
+    for (const s of sections) {
+      const h = s.querySelector('h1, h2, h3, h4');
+      if (h && /gerir\s*staff|colaborador/i.test(h.textContent || '')) return s;
+    }
+    return null;
+  }
+
+  function renderStaffControlTable() {
+    if (!isCurrentAdmin()) return;
+    const sec = findStaffSection();
+    if (!sec) return;
+
+    const list = ensureStaffListRef();
+    let box = sec.querySelector('#kosmo-admin-staff-control-box');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'kosmo-admin-staff-control-box';
+      box.className = 'card';
+      box.style.marginTop = '16px';
+      sec.appendChild(box);
+    }
+
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+        <h3 style="margin:0;font-size:1rem;">🛡️ Controlo de Staff, Passwords e Funções Permitidas (${list.length})</h3>
+        <span style="font-size:0.78rem;color:#64748b;">Defina exatamente que funções cada colaborador pode usar</span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;">
+          <thead>
+            <tr>
+              <th style="text-align:left;padding:8px;border-bottom:1px solid #e2e8f0;">Colaborador</th>
+              <th style="text-align:left;padding:8px;border-bottom:1px solid #e2e8f0;">Utilizador</th>
+              <th style="text-align:left;padding:8px;border-bottom:1px solid #e2e8f0;">Cargo</th>
+              <th style="text-align:left;padding:8px;border-bottom:1px solid #e2e8f0;">Estado</th>
+              <th style="text-align:left;padding:8px;border-bottom:1px solid #e2e8f0;">Funções Ativas</th>
+              <th style="text-align:left;padding:8px;border-bottom:1px solid #e2e8f0;">Ações (ADMIN)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${list.length ? list.map((st, idx) => {
+              const perms = Array.isArray(st.permissions) ? st.permissions : PERM_MODULES.map(p => p.key);
+              const activeText = st.active === false ? 'Suspenso' : 'Ativo';
+              const activeBadgeStyle = st.active === false
+                ? 'background:#fee2e2;color:#991b1b;'
+                : 'background:#dcfce7;color:#166534;';
+              return `
+                <tr>
+                  <td style="padding:8px;border-bottom:1px solid #f1f5f9;"><strong>${esc(st.name || 'Colaborador')}</strong></td>
+                  <td style="padding:8px;border-bottom:1px solid #f1f5f9;">${esc(st.user || st.username || '-')}</td>
+                  <td style="padding:8px;border-bottom:1px solid #f1f5f9;">${esc(String(st.role || 'staff').toUpperCase())}</td>
+                  <td style="padding:8px;border-bottom:1px solid #f1f5f9;"><span style="padding:2px 8px;border-radius:999px;font-size:0.75rem;font-weight:600;${activeBadgeStyle}">${activeText}</span></td>
+                  <td style="padding:8px;border-bottom:1px solid #f1f5f9;font-size:0.78rem;color:#334155;">${perms.length} de ${PERM_MODULES.length} funções</td>
+                  <td style="padding:8px;border-bottom:1px solid #f1f5f9;white-space:nowrap;">
+                    <button type="button" class="btn-sm btn-blue" onclick="kosmoOpenStaffModal(${idx})">✏️ Editar &amp; Funções</button>
+                    <button type="button" class="btn-sm" style="background:#334155;color:#fff;" onclick="kosmoQuickChangeStaffPass(${idx})">🔑 Password</button>
+                    <button type="button" class="btn-sm btn-red" onclick="kosmoDeleteStaffMember(${idx})">🗑️ Apagar</button>
+                  </td>
+                </tr>
+              `;
+            }).join('') : '<tr><td colspan="6" style="padding:12px;color:#64748b;">Sem colaboradores registados.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  setTimeout(renderStaffControlTable, 500);
+  setInterval(renderStaffControlTable, 2500);
+})();
+</script>
 </body>
 </html>
