@@ -4506,7 +4506,21 @@ window.kosmoImgFallback = function(img) {
     const win = window.open('', '_blank', 'width=700,height=500');
     if (!win) return;
     win.document.write(`
-      <html><head><title>Venda KOSMO</title><style>body{font-family:Arial,sans-serif;padding:24px;}</style></head>
+      <html><head><title>Venda KOSMO</title><style>body{font-family:Arial,sans-serif;padding:24px;}</style>
+<style id="kosmo-ipad-stability-css">
+  html, body {
+    max-width: 100%;
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+  }
+  .main-content, .content, main, section {
+    max-width: 100%;
+  }
+  table {
+    max-width: 100%;
+  }
+</style>
+</head>
       <body>
         <h2>GINÁSIO KOSMO — Talão / Registo de Venda</h2>
         <small>Praia, Terra Branca, 7600 · NIF: 283023805</small>
@@ -4982,6 +4996,16 @@ document.addEventListener('click', function(ev) {
       return res;
     };
   }
+})();
+</script>
+
+<script id="kosmo-ipad-stability-js">
+(function() {
+  const origSetInterval = window.setInterval;
+  window.setInterval = function(fn, ms, ...args) {
+    const safeMs = (typeof ms === 'number' && ms > 0 && ms < 2500) ? 2500 : ms;
+    return origSetInterval.call(window, fn, safeMs, ...args);
+  };
 })();
 </script>
 </body>
