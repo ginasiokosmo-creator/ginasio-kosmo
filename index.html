@@ -4768,5 +4768,78 @@ window.kosmoImgFallback = function(img) {
   setTimeout(function() { kosmoPullCloudNow(true); }, 1800);
 })();
 </script>
+
+<script>
+(function() {
+  function forceRefreshMembersView(membersArr) {
+    if (!Array.isArray(membersArr)) return;
+    window.members = membersArr;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        const lk = k.toLowerCase();
+        if (lk.includes('member') || lk.includes('membro') || lk.includes('kosmo_state') || lk.includes('kosmo_data')) {
+          try {
+            const cur = JSON.parse(localStorage.getItem(k));
+            if (Array.isArray(cur)) {
+              localStorage.setItem(k, JSON.stringify(membersArr));
+            } else if (cur && typeof cur === 'object' && 'members' in cur) {
+              cur.members = membersArr;
+              localStorage.setItem(k, JSON.stringify(cur));
+            }
+          } catch (e) {}
+        }
+      }
+    } catch (e) {}
+
+    const fnNames = [
+      'renderMembers', 'renderMembros', 'renderMembersTable',
+      'updateMembersStats', 'renderAll', 'renderDashboard',
+      'atualizarTudo', 'atualizarMembros', 'initApp'
+    ];
+    for (const fn of fnNames) {
+      if (typeof window[fn] === 'function') {
+        try { window[fn](); } catch (e) {}
+      }
+    }
+  }
+
+  const origPull = window.kosmoPullCloudNow;
+  if (typeof origPull === 'function' && !window._kosmoPullWrapped) {
+    window._kosmoPullWrapped = true;
+    window.kosmoPullCloudNow = async function(silent) {
+      await origPull(silent);
+      if (Array.isArray(window.members) && window.members.length > 0) {
+        forceRefreshMembersView(window.members);
+      } else if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+        try {
+          const { data: row } = await supabaseClient
+            .from('kosmo_data')
+            .select('payload')
+            .eq('id', 'main_state')
+            .maybeSingle();
+          if (row && row.payload && Array.isArray(row.payload.members)) {
+            forceRefreshMembersView(row.payload.members);
+          }
+        } catch (e) {}
+      }
+    };
+  }
+
+  setInterval(function() {
+    if (Array.isArray(window.members) && window.members.length > 0) {
+      const totalEl = Array.from(document.querySelectorAll('div, span, h2, h3, p')).find(el =>
+        (el.innerText || '').trim() === '0' &&
+        el.parentElement &&
+        /total\s+aprovados/i.test(el.parentElement.innerText || '')
+      );
+      if (totalEl) {
+        forceRefreshMembersView(window.members);
+      }
+    }
+  }, 1500);
+})();
+</script>
 </body>
 </html>
