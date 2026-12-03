@@ -1975,10 +1975,38 @@
     }
 
     function onScan(ev) {
-      if (ev.key !== 'Enter') return;
-      const code = (ev.target.value || '').trim().toLowerCase();
-      ev.target.value = '';
-      const m = members.find(x => String(x.barcode || '').toLowerCase() === code);
+      if (ev && ev.key && ev.key !== 'Enter' && ev.key !== 'Tab') return;
+      const targetEl = (ev && ev.target) || document.getElementById('chk-input');
+      const rawCode = targetEl && typeof targetEl.value === 'string' ? targetEl.value : '';
+      const code = String(rawCode || '').replace(/[\r\n\t]/g, '').trim().toLowerCase();
+      if (targetEl && typeof targetEl.value === 'string') {
+        targetEl.value = '';
+      }
+      if (!code) return;
+
+      const digitsOnly = code.replace(/\D+/g, '');
+      const pool = [];
+      try {
+        if (typeof members !== 'undefined' && Array.isArray(members)) pool.push(...members);
+        if (Array.isArray(window.members)) pool.push(...window.members);
+        if (window.kosmoState && Array.isArray(window.kosmoState.members)) pool.push(...window.kosmoState.members);
+      } catch (e) {}
+
+      const m = pool.find(x => {
+        if (!x || typeof x !== 'object') return false;
+        const candidates = [
+          x.barcode, x.code, x.codigo, x.cardCode, x.qr, x.qrCode,
+          x.id, x.nif, x.bi, x.doc, x.phone, x.telefone
+        ]
+          .filter(v => v != null && String(v).trim() !== '')
+          .map(v => String(v).trim().toLowerCase());
+
+        if (candidates.some(c => c === code)) return true;
+        if (digitsOnly.length >= 4 && candidates.some(c => c.replace(/\D+/g, '') === digitsOnly)) return true;
+        if (code.length >= 5 && candidates.some(c => c.includes(code) || code.includes(c))) return true;
+        return false;
+      });
+
       const standby = document.getElementById('totem-standby');
       const activeBox = document.getElementById('totem-active');
       if (!m) {
@@ -1987,8 +2015,8 @@
       }
       if (standby) standby.style.display = 'none';
       if (activeBox) activeBox.style.display = 'block';
-      document.getElementById('chk-name').innerText = m.name || '';
-      document.getElementById('chk-plan').innerText = 'Plano: ' + (m.plan || '-');
+      document.getElementById('chk-name').innerText = m.name || m.nome || '';
+      document.getElementById('chk-plan').innerText = 'Plano: ' + (m.plan || m.plano || '-');
       document.getElementById('chk-valid').innerText = 'Data: ' + (m.date || m.joinDate || '-');
       const b = document.getElementById('chk-badge');
       if (b) {
@@ -1996,6 +2024,7 @@
         b.innerText = 'ACESSO AUTORIZADO';
       }
     }
+    window.onScan = onScan;
 
     function renderProducts() {
       const tbody = document.getElementById('product-table-body');
