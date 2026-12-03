@@ -7401,5 +7401,138 @@ document.addEventListener('click', function(ev) {
   }, true);
 })();
 </script>
+<script>
+// <!-- KOSMO_SCANNER_GLOBAL_AUTO_FOCUS -->
+(function() {
+  let scanBuffer = '';
+  let lastKeyTs = 0;
+  let autoFlushTimer = null;
+  let lastSeenCode = '';
+
+  function ensureScannerHud() {
+    let hud = document.getElementById('kosmo-scanner-debug-hud');
+    if (!hud) {
+      hud = document.createElement('div');
+      hud.id = 'kosmo-scanner-debug-hud';
+      hud.style.cssText = 'position:fixed;bottom:10px;right:14px;z-index:99999;background:#0f172a;color:#f8fafc;padding:6px 10px;border-radius:8px;font-size:11px;font-family:monospace;box-shadow:0 4px 12px rgba(0,0,0,0.25);opacity:0.92;pointer-events:none;';
+      hud.textContent = 'Leitor USB: à escuta (aguarda leitura)';
+      document.body.appendChild(hud);
+    }
+    return hud;
+  }
+
+  function setHudText(msg) {
+    try {
+      const hud = ensureScannerHud();
+      hud.textContent = msg;
+    } catch (e) {}
+  }
+
+  function normalizeCode(val) {
+    return String(val || '').replace(/[\r\n\t]/g, '').trim();
+  }
+
+  function findMemberByCode(code) {
+    const clean = normalizeCode(code).toLowerCase();
+    if (!clean) return null;
+    const pools = [];
+    try {
+      if (typeof members !== 'undefined' && Array.isArray(members)) pools.push(members);
+      if (Array.isArray(window.members)) pools.push(window.members);
+      if (window.kosmoState && Array.isArray(window.kosmoState.members)) pools.push(window.kosmoState.members);
+    } catch (e) {}
+
+    for (const list of pools) {
+      for (const m of list) {
+        if (!m || typeof m !== 'object') continue;
+        const fields = [
+          m.id, m.code, m.codigo, m.cardCode, m.qr, m.qrCode,
+          m.nif, m.bi, m.doc, m.phone, m.telefone, m.name, m.nome
+        ];
+        for (const f of fields) {
+          if (f != null && String(f).trim().toLowerCase().includes(clean)) {
+            return m;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function flushScan(rawCode) {
+    const code = normalizeCode(rawCode);
+    if (!code || code.length < 3) return;
+    lastSeenCode = code;
+
+    const member = findMemberByCode(code);
+    const memberName = member ? (member.name || member.nome || 'Membro encontrado') : 'Não encontrado na lista';
+    setHudText('Último código: ' + code + ' | ' + memberName);
+
+    const targetInputs = Array.from(document.querySelectorAll(
+      'input[id*="qr" i], input[id*="scan" i], input[id*="checkin" i], input[id*="code" i], input[placeholder*="código" i], input[placeholder*="qr" i], input[placeholder*="leitor" i]'
+    )).filter(el => el.offsetParent !== null);
+
+    if (targetInputs.length > 0) {
+      const inp = targetInputs[0];
+      inp.value = code;
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+    }
+
+    try {
+      if (typeof window.kosmoProcessScannerCode === 'function') {
+        window.kosmoProcessScannerCode(code, member);
+        return;
+      }
+      if (typeof processCheckIn === 'function') {
+        processCheckIn(code);
+        return;
+      }
+      if (typeof handleCheckIn === 'function') {
+        handleCheckIn(code);
+        return;
+      }
+    } catch (e) {}
+  }
+
+  document.addEventListener('keydown', function(ev) {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const now = Date.now();
+    const delta = now - lastKeyTs;
+    lastKeyTs = now;
+
+    if (delta > 1200) {
+      scanBuffer = '';
+    }
+
+    if (autoFlushTimer) clearTimeout(autoFlushTimer);
+
+    if (ev.key === 'Enter' || ev.key === 'Tab') {
+      if (scanBuffer.length >= 3) {
+        const captured = scanBuffer;
+        scanBuffer = '';
+        flushScan(captured);
+      }
+      return;
+    }
+
+    if (ev.key && ev.key.length === 1) {
+      scanBuffer += ev.key;
+      setHudText('A ler...: ' + scanBuffer);
+      autoFlushTimer = setTimeout(function() {
+        if (scanBuffer.length >= 4) {
+          const captured = scanBuffer;
+          scanBuffer = '';
+          flushScan(captured);
+        }
+      }, 260);
+    }
+  }, true);
+
+  setTimeout(ensureScannerHud, 500);
+})();
+// <!-- /KOSMO_SCANNER_GLOBAL_AUTO_FOCUS -->
+</script>
 </body>
 </html>
