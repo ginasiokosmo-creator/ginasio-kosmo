@@ -5008,5 +5008,67 @@ document.addEventListener('click', function(ev) {
   };
 })();
 </script>
+
+<script id="kosmo-turn-capture-fix">
+(function() {
+  const TURN_KEY = 'kosmo_safe_turn_reports';
+
+  function readTurnTableRows() {
+    const tbody = document.getElementById('turno-table-body');
+    const rows = tbody
+      ? Array.from(tbody.querySelectorAll('tr'))
+      : Array.from(document.querySelectorAll('table tr')).filter(tr => {
+          const txt = (tr.closest('table')?.innerText || '').toLowerCase();
+          return txt.includes('higiene') || (txt.includes('entrada') && txt.includes('sa'));
+        });
+
+    const parsed = [];
+    rows.forEach(tr => {
+      if (tr.closest('#kosmo-central-arquivos-panel')) return;
+      const cells = Array.from(tr.querySelectorAll('td')).map(td => (td.innerText || '').trim());
+      if (cells.length >= 3 && !cells[0].toLowerCase().includes('sem relat')) {
+        const parts = (cells[1] || '').split('->').map(s => s.trim());
+        parsed.push({
+          date: cells[0] || '',
+          outStaff: parts[0] || cells[1] || '',
+          inStaff: parts[1] || '',
+          hygiene: cells[2] || '',
+          sales: cells[3] || '',
+          status: cells[4] || ''
+        });
+      }
+    });
+    return parsed;
+  }
+
+  function persistAndPushTurns() {
+    const fromTable = readTurnTableRows();
+    const currentList = (Array.isArray(window.turnReports) && window.turnReports.length > 0)
+      ? window.turnReports
+      : fromTable;
+
+    if (Array.isArray(currentList) && currentList.length > 0) {
+      window.turnReports = currentList;
+      try {
+        localStorage.setItem(TURN_KEY, JSON.stringify(currentList));
+      } catch (e) {}
+    }
+
+    if (typeof window.kosmoPushCloudNow === 'function') {
+      window.kosmoPushCloudNow(true).catch(() => {});
+    }
+  }
+
+  document.addEventListener('click', function(ev) {
+    const btn = ev.target.closest('button');
+    if (!btn) return;
+    const label = (btn.innerText || '').toLowerCase();
+    if (label.includes('relat') && (label.includes('guardar') || label.includes('submeter') || label.includes('registar'))) {
+      setTimeout(persistAndPushTurns, 350);
+      setTimeout(persistAndPushTurns, 1200);
+    }
+  }, true);
+})();
+</script>
 </body>
 </html>
