@@ -6948,7 +6948,115 @@ document.addEventListener('click', function(ev) {
   }, true);
 
   setTimeout(ensureProductFormEnhancements, 400);
-})();
+
+  function isTerminalJunkName(name) {
+    const s = String(name || '');
+    return s.includes('@ginasiokosmo-creator') || s.includes('cat <<') || s.includes('patch_loja_cat_photo_prod.py');
+  }
+
+  function sanitizeProductsArray() {
+    const prods = getProductsRef();
+    if (!Array.isArray(prods)) return [];
+    for (let i = prods.length - 1; i >= 0; i--) {
+      if (isTerminalJunkName(prods[i] && prods[i].name)) {
+        prods.splice(i, 1);
+      }
+    }
+    const metaMap = loadProdMetaMap();
+    let metaChanged = false;
+    Object.keys(metaMap).forEach(k => {
+      if (isTerminalJunkName(k)) {
+        delete metaMap[k];
+        metaChanged = true;
+      }
+    });
+    if (metaChanged) saveProdMetaMap(metaMap);
+    return prods;
+  }
+
+  window.kosmoCanManageProducts = function() {
+    try {
+      if (typeof currentUser === 'object' && currentUser) {
+        const r = String(currentUser.role || '').toLowerCase();
+        const u = String(currentUser.user || currentUser.username || '').toLowerCase();
+        if (r === 'admin' || r === 'administrador' || u === 'admin') return true;
+        let list = [];
+        try {
+          if (Array.isArray(window.staffs)) list = window.staffs;
+          else if (typeof staffs !== 'undefined' && Array.isArray(staffs)) list = staffs;
+          else {
+            const raw = localStorage.getItem('kosmo_safe_st');
+            list = raw ? JSON.parse(raw) : [];
+          }
+        } catch (e) {}
+        const match = Array.isArray(list) ? list.find(s =>
+          (currentUser.id != null && s.id != null && String(s.id) === String(currentUser.id)) ||
+          (currentUser.user && s.user && String(s.user).toLowerCase() === String(currentUser.user).toLowerCase())
+        ) : null;
+        const perms = (match && Array.isArray(match.permissions))
+          ? match.permissions
+          : (Array.isArray(currentUser.permissions) ? currentUser.permissions : []);
+        return perms.includes('gerir_produtos');
+      }
+    } catch (e) {}
+    return true;
+  };
+
+  function ensureGerirProdutosCheckbox() {
+    const grids = Array.from(document.querySelectorAll('#kosmo-st-perms-grid, #kosmo-create-perms-grid'));
+    grids.forEach(grid => {
+      if (grid.querySelector('input[value="gerir_produtos"], input[data-perm-key="gerir_produtos"], input[data-create-perm="gerir_produtos"]')) {
+        return;
+      }
+      const isCreate = grid.id === 'kosmo-create-perms-grid';
+      const attr = isCreate ? 'data-create-perm="gerir_produtos"' : 'data-perm-key="gerir_produtos"';
+      const lbl = document.createElement('label');
+      lbl.style.cssText = 'display:flex;align-items:center;gap:7px;font-size:0.82rem;color:#1e293b;background:#fff;padding:6px 8px;border-radius:6px;border:1px solid #e2e8f0;cursor:pointer;';
+      lbl.innerHTML = `<input type="checkbox" ${attr}><span>Gerir Produtos (Criar/Editar/Apagar)</span>`;
+      grid.appendChild(lbl);
+    });
+  }
+
+  document.addEventListener('click', function(ev) {
+    const el = ev.target && ev.target.closest ? ev.target.closest('button, a, [onclick]') : null;
+    if (!el) return;
+    const txt = (el.textContent || '').trim().toLowerCase();
+    const onclickAttr = (el.getAttribute('onclick') || '').toLowerCase();
+    const isProdMutation =
+      txt.includes('adicionar produto') ||
+      txt.includes('guardar categoria') ||
+      txt.includes('remover') ||
+      onclickAttr.includes('addproduct') ||
+      onclickAttr.includes('editproduct') ||
+      onclickAttr.includes('deleteproduct') ||
+      onclickAttr.includes('kosmodeletecategoryonly');
+
+    if (isProdMutation && !window.kosmoCanManageProducts()) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+      alert('Acesso negado: apenas o ADMIN (ou staff com a permissão "Gerir Produtos") pode criar, editar ou excluir produtos.');
+      return;
+    }
+
+    if (txt.includes('editar') && el.closest('#view-loja') && !window.kosmoCanManageProducts()) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+      alert('Acesso negado: o ADMIN não atribuiu a permissão "Gerir Produtos" a este colaborador.');
+    }
+  }, true);
+
+  setTimeout(function() {
+    sanitizeProductsArray();
+    ensureGerirProdutosCheckbox();
+  }, 400);
+  setInterval(function() {
+    sanitizeProductsArray();
+    ensureGerirProdutosCheckbox();
+  }, 2500);
+
+    })();
 </script>
 </body>
 </html>
