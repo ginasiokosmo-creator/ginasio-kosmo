@@ -6396,7 +6396,68 @@ document.addEventListener('click', function(ev) {
       setTimeout(() => applySubModeLayout('all'), 60);
     }
   }, true);
-})();
+
+  function ensureAddProductCategoryField() {
+    const addCard = Array.from(document.querySelectorAll('#view-loja .card')).find(c =>
+      /adicionar produto/i.test(c.textContent || '')
+    );
+    if (!addCard || addCard.querySelector('#kosmo-p-cat-wrap')) return;
+
+    const grid = addCard.querySelector('.form-grid');
+    if (!grid) return;
+
+    const cats = loadCategories();
+    const wrap = document.createElement('div');
+    wrap.id = 'kosmo-p-cat-wrap';
+    wrap.innerHTML = `
+      <label>Categoria</label>
+      <select id="kosmo-p-category" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;">
+        ${cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
+      </select>
+    `;
+    grid.appendChild(wrap);
+
+    const addBtn = Array.from(addCard.querySelectorAll('button')).find(b =>
+      /adicionar produto/i.test(b.textContent || '')
+    );
+    if (addBtn && !addBtn.dataset.kosmoCatBound) {
+      addBtn.dataset.kosmoCatBound = '1';
+      addBtn.addEventListener('click', function() {
+        const nameVal = (document.getElementById('p-name')?.value || '').trim();
+        const catVal = (document.getElementById('kosmo-p-category')?.value || '').trim();
+        if (nameVal && catVal) {
+          const map = loadProdCatMap();
+          map[nameVal] = catVal;
+          saveProdCatMap(map);
+          setTimeout(() => {
+            if (activeSubMode === 'produtos') renderCustomSubPanel('produtos');
+          }, 120);
+        }
+      });
+    }
+  }
+
+  const origApplySubModeLayout = applySubModeLayout;
+  applySubModeLayout = function(mode) {
+    ensureAddProductCategoryField();
+    origApplySubModeLayout(mode);
+    const lojaSec = document.getElementById('view-loja');
+    if (!lojaSec) return;
+    const cards = Array.from(lojaSec.querySelectorAll('.card')).filter(c => !c.closest('#kosmo-loja-custom-subpanel'));
+    const vendaCard = cards.find(c => /registo de venda/i.test(c.textContent || ''));
+    const addCard = cards.find(c => /adicionar produto/i.test(c.textContent || ''));
+    const vitrineCard = cards.find(c => /vitrine de produtos/i.test(c.textContent || ''));
+
+    if (mode === 'produtos') {
+      if (vendaCard) vendaCard.style.display = 'none';
+      if (addCard) addCard.style.display = '';
+      if (vitrineCard) vitrineCard.style.display = 'none';
+    }
+  };
+
+  setTimeout(ensureAddProductCategoryField, 400);
+
+    })();
 </script>
 </body>
 </html>
