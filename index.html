@@ -2841,6 +2841,7 @@
       const safePlano = plano.replace(/</g, '&lt;');
       const safeNif = nif.replace(/</g, '&lt;');
       const corEstado = /expir/i.test(estado) ? '#ff6b6b' : '#51cf66';
+      const barcodeSvgId = 'kosmo-real-barcode-' + String(codigo).replace(/[^a-zA-Z0-9_-]/g, '');
 
       preview.innerHTML = `
         <div class="kosmo-card-shell">
@@ -2852,20 +2853,19 @@
             <div class="kosmo-card-nif-top">${safeNif ? `NIF: ${safeNif}` : `Cód: ${safeCodigo}`}</div>
           </div>
           <div class="kosmo-card-body">
-            ${foto
-              ? `<img src="${foto}" alt="${safeNome}" class="kosmo-card-photo" onerror="this.style.display='none';">`
-              : `<div class="kosmo-card-photo-fallback">${inicial}</div>`
-            }
-            <div class="kosmo-card-meta">
+            <div class="kosmo-card-avatar">
+              ${foto ? `<img src="${foto}" alt="${safeNome}" onerror="kosmoImgFallback(this)">` : `<span>${inicial}</span>`}
+            </div>
+            <div class="kosmo-card-info">
               <div class="kosmo-card-name">${safeNome}</div>
+              <div class="kosmo-card-line"><strong>Código:</strong> ${safeCodigo}</div>
               <div class="kosmo-card-line"><strong>Plano:</strong> ${safePlano}</div>
-              ${safeNif ? `<div class="kosmo-card-line"><strong>NIF:</strong> ${safeNif}</div>` : ''}
               <div class="kosmo-card-line"><strong>Estado:</strong> <span style="color:${corEstado};font-weight:700;">${estado}</span></div>
             </div>
           </div>
-          <div class="kosmo-card-barcode-box">
-            ${gerarCodigoBarrasSvgKosmo(codigo)}
-            <div class="kosmo-card-barcode-code">${safeCodigo}</div>
+          <div class="kosmo-card-barcode-box" style="background:#ffffff;padding:12px 16px;border-radius:8px;">
+            <svg id="${barcodeSvgId}" style="display:block;margin:0 auto;max-width:100%;height:68px;"></svg>
+            <div class="kosmo-card-barcode-code" style="color:#111;margin-top:4px;">${safeCodigo}</div>
           </div>
           <div class="kosmo-card-actions">
             <button type="button" class="kosmo-btn-pdf" onclick="imprimirCartaoKosmoVisual()">Imprimir / Baixar PDF</button>
@@ -2873,6 +2873,28 @@
           </div>
         </div>
       `;
+
+      try {
+        const svgEl = document.getElementById(barcodeSvgId);
+        if (svgEl && typeof JsBarcode === 'function') {
+          JsBarcode(svgEl, String(codigo), {
+            format: 'CODE128',
+            lineColor: '#000000',
+            background: '#ffffff',
+            width: 2,
+            height: 54,
+            displayValue: false,
+            margin: 6
+          });
+        } else if (svgEl && typeof gerarCodigoBarrasSvgKosmo === 'function') {
+          svgEl.outerHTML = gerarCodigoBarrasSvgKosmo(codigo);
+        }
+      } catch (err) {
+        const svgEl = document.getElementById(barcodeSvgId);
+        if (svgEl && typeof gerarCodigoBarrasSvgKosmo === 'function') {
+          svgEl.outerHTML = gerarCodigoBarrasSvgKosmo(codigo);
+        }
+      }
     }
 
     (function() {
