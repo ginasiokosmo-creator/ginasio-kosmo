@@ -5001,13 +5001,28 @@ document.addEventListener('click', function(ev) {
 
 <script id="kosmo-ipad-stability-js">
 (function() {
+  if (window.__kosmoIntervalLocked) return;
+  window.__kosmoIntervalLocked = true;
   const origSetInterval = window.setInterval;
   window.setInterval = function(fn, ms, ...args) {
     const src = Function.prototype.toString.call(fn || '');
-    if (src.includes('kosmoPullCloudNow') || src.includes('kosmoPushCloudNow')) {
-      return origSetInterval.call(window, function() {}, 600000);
+    const isUiLoop =
+      src.includes('renderCentralArquivos') ||
+      src.includes('renderUnifiedAdminFiles') ||
+      src.includes('renderAdminMessagesLog') ||
+      src.includes('enhancePaymentsAdminControls') ||
+      src.includes('renderStaffDelegationMatrix') ||
+      src.includes('injectExpenseClipButton') ||
+      src.includes('syncSalariesIntoCentral') ||
+      src.includes('renderLojaSalesPanel') ||
+      src.includes('injectSalesFolderIntoCentral') ||
+      src.includes('injectCloudSyncCard') ||
+      src.includes('kosmoPullCloudNow') ||
+      src.includes('kosmoPushCloudNow');
+    if (isUiLoop) {
+      return origSetInterval.call(window, function() {}, 86400000);
     }
-    const safeMs = (typeof ms === 'number' && ms > 0 && ms < 10000) ? 10000 : ms;
+    const safeMs = (typeof ms === 'number' && ms > 0 && ms < 5000) ? 5000 : ms;
     return origSetInterval.call(window, fn, safeMs, ...args);
   };
 })();
@@ -5083,6 +5098,49 @@ document.addEventListener('click', function(ev) {
     const txt = (btn.innerText || '').toLowerCase();
     if (txt.includes('relat') && (txt.includes('guardar') || txt.includes('submeter') || txt.includes('registar'))) {
       setTimeout(runOnceAfterDom, 500);
+    }
+  }, true);
+})();
+</script>
+
+<script id="kosmo-ondemand-refresh">
+(function() {
+  if (window.__kosmoOnDemandBound) return;
+  window.__kosmoOnDemandBound = true;
+
+  let busy = false;
+  function refreshOnce() {
+    if (busy) return;
+    busy = true;
+    try {
+      if (typeof window.kosmoApplyMembersNow === 'function') {
+        try { window.kosmoApplyMembersNow(); } catch (e) {}
+      }
+      if (typeof window.kosmoRefreshCentralNow === 'function') {
+        try { window.kosmoRefreshCentralNow(); } catch (e) {}
+      }
+    } finally {
+      setTimeout(function() { busy = false; }, 250);
+    }
+  }
+
+  document.addEventListener('click', function(ev) {
+    const target = ev.target.closest('button, .nav-item, [onclick]');
+    if (!target) return;
+    const txt = (target.innerText || target.getAttribute('onclick') || '').toLowerCase();
+    if (
+      txt.includes('membros') ||
+      txt.includes('relat') ||
+      txt.includes('despesa') ||
+      txt.includes('salár') ||
+      txt.includes('salario') ||
+      txt.includes('pagamento') ||
+      txt.includes('loja') ||
+      txt.includes('backup') ||
+      txt.includes('cloud') ||
+      txt.includes('pasta')
+    ) {
+      setTimeout(refreshOnce, 180);
     }
   }, true);
 })();
