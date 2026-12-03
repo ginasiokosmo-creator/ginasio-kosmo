@@ -422,7 +422,7 @@
 
     try {
       if (window.supabase && window.supabase.createClient) {
-        supabase = window.supabase.createClient(SB_URL, SB_KEY, { db: { schema: 'kosmo' } });
+        supabase = window.supabase.createClient(SB_URL, SB_KEY, { db: { schema: 'kosmo' } }));
       }
     } catch (err) {
       console.warn("Supabase init:", err);
@@ -698,5 +698,251 @@
       manterFoco();
     }
   </script>
+<script>
+// <!-- KOSMO_TOTEM_OVAL_60S_RECEIVER -->
+(function() {
+  const TOTEM_HOLD_MS = 60000;
+  const STORAGE_KEY = 'kosmo_totem_last_checkin_v1';
+  const CHANNEL_NAME = 'kosmo_totem_channel_v1';
+  const OVERLAY_ID = 'kosmo-totem-oval-overlay';
+  let totemRevertTimer = null;
+  let lastAppliedTs = 0;
+
+  // Nunca abrir preso numa leitura anterior ao carregar a página
+  try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+
+  function ensureOvalStyles() {
+    if (document.getElementById('kosmo-totem-oval-receiver-style')) return;
+    const st = document.createElement('style');
+    st.id = 'kosmo-totem-oval-receiver-style';
+    st.textContent = `
+      #${OVERLAY_ID} {
+        position: fixed;
+        inset: 0;
+        z-index: 99990;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(2, 6, 23, 0.78);
+        pointer-events: auto;
+        cursor: pointer;
+      }
+      .kosmo-totem-oval-card {
+        width: min(740px, 92vw);
+        min-height: 360px;
+        border-radius: 999px;
+        background: radial-gradient(circle at 50% 35%, #1e293b 0%, #0f172a 72%, #020617 100%);
+        border: 5px solid #ef4444;
+        box-shadow: 0 0 42px rgba(239, 68, 68, 0.55), inset 0 0 28px rgba(255, 255, 255, 0.08);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 28px 48px;
+        color: #ffffff;
+        cursor: default;
+      }
+      .kosmo-totem-oval-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 24px;
+        width: 100%;
+        max-width: 640px;
+      }
+      .kosmo-totem-oval-photo {
+        width: 144px;
+        height: 144px;
+        min-width: 144px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 4px solid #facc15;
+        background: #1e293b;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+      }
+      .kosmo-totem-oval-initial {
+        width: 144px;
+        height: 144px;
+        min-width: 144px;
+        border-radius: 50%;
+        background: #2563eb;
+        border: 4px solid #facc15;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 3.1rem;
+        font-weight: 800;
+        color: #ffffff;
+      }
+      .kosmo-totem-oval-meta {
+        text-align: left;
+        color: #f8fafc;
+      }
+      .kosmo-totem-oval-name {
+        font-size: 1.8rem;
+        font-weight: 800;
+        line-height: 1.15;
+        color: #ffffff;
+        margin-bottom: 6px;
+      }
+      .kosmo-totem-oval-line {
+        font-size: 1.04rem;
+        color: #e2e8f0;
+        margin-bottom: 4px;
+      }
+      .kosmo-totem-oval-badge {
+        display: inline-block;
+        margin-top: 8px;
+        padding: 6px 18px;
+        border-radius: 999px;
+        font-weight: 800;
+        font-size: 1.04rem;
+        letter-spacing: 0.5px;
+        color: #ffffff;
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function restoreInitialLogoTotem() {
+    if (totemRevertTimer) {
+      clearTimeout(totemRevertTimer);
+      totemRevertTimer = null;
+    }
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    const existing = document.getElementById(OVERLAY_ID);
+    if (existing) existing.remove();
+  }
+
+  function normalizePayload(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const name = String(raw.name || raw.nome || '').trim();
+    if (!name) return null;
+    const plan = String(raw.plan || raw.plano || 'Sem plano').trim();
+    let dueDate = String(raw.dueDate || raw.validade || '').trim();
+    let statusText = String(raw.statusText || raw.estado || raw.status || 'ATIVO').trim();
+    let isExpired = Boolean(raw.isExpired);
+
+    if (!dueDate && (raw.date || raw.joinDate)) {
+      try {
+        const d = new Date(raw.date || raw.joinDate);
+        if (!isNaN(d.getTime())) {
+          d.setDate(d.getDate() + 30);
+          dueDate = d.toLocaleDateString('pt-PT');
+        }
+      } catch (e) {}
+    }
+
+    if (/expir|venc|inativ|susp/i.test(statusText) || /expir|venc|inativ|susp/i.test(String(raw.estado || ''))) {
+      isExpired = true;
+      if (!/^estado:/i.test(statusText)) statusText = statusText.toUpperCase();
+    }
+
+    const photoKeys = ['photo', 'foto', 'avatar', 'profilePhoto', 'fotoPerfil', 'foto_url', 'photoUrl', 'image', 'imagem', 'picture', 'img'];
+    let photo = '';
+    for (const k of photoKeys) {
+      if (typeof raw[k] === 'string' && raw[k].trim().length > 10) {
+        photo = raw[k].trim();
+        break;
+      }
+    }
+
+    return {
+      ts: Number(raw.ts || Date.now()),
+      name,
+      plan,
+      dueDate: dueDate || 'Não definida',
+      statusText: statusText || 'ATIVO',
+      isExpired,
+      photo
+    };
+  }
+
+  function renderMemberInOval(rawPayload, forceShow) {
+    const payload = normalizePayload(rawPayload);
+    if (!payload) return;
+    if (!forceShow && payload.ts <= lastAppliedTs && document.getElementById(OVERLAY_ID)) return;
+    lastAppliedTs = Math.max(lastAppliedTs, payload.ts);
+
+    ensureOvalStyles();
+    if (totemRevertTimer) {
+      clearTimeout(totemRevertTimer);
+      totemRevertTimer = null;
+    }
+
+    const inicial = payload.name.charAt(0).toUpperCase() || 'M';
+    const safeName = payload.name.replace(/</g, '&lt;');
+    const safePlan = payload.plan.replace(/</g, '&lt;');
+    const safeDue = payload.dueDate.replace(/</g, '&lt;');
+    const safeStatus = payload.statusText.replace(/</g, '&lt;').replace(/^Estado:\s*/i, '');
+    const badgeBg = payload.isExpired ? '#dc2626' : '#16a34a';
+
+    const mediaHtml = payload.photo
+      ? `<img src="${payload.photo}" alt="${safeName}" class="kosmo-totem-oval-photo" onerror="this.style.display='none';">`
+      : `<div class="kosmo-totem-oval-initial">${inicial}</div>`;
+
+    let overlay = document.getElementById(OVERLAY_ID);
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = OVERLAY_ID;
+      overlay.addEventListener('click', function(ev) {
+        if (ev.target === overlay) restoreInitialLogoTotem();
+      });
+      document.body.appendChild(overlay);
+    }
+
+    overlay.innerHTML = `
+      <div class="kosmo-totem-oval-card" onclick="event.stopPropagation()">
+        <div class="kosmo-totem-oval-row">
+          ${mediaHtml}
+          <div class="kosmo-totem-oval-meta">
+            <div class="kosmo-totem-oval-name">${safeName}</div>
+            ${safePlan ? `<div class="kosmo-totem-oval-line"><strong>Plano:</strong> ${safePlan}</div>` : ''}
+            <div class="kosmo-totem-oval-line"><strong>Data limite da mensalidade:</strong> ${safeDue}</div>
+            <div class="kosmo-totem-oval-badge" style="background:${badgeBg};">Estado: ${safeStatus}</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    totemRevertTimer = setTimeout(restoreInitialLogoTotem, TOTEM_HOLD_MS);
+  }
+
+  window.kosmoShowMemberOnTotemOval = function(m) {
+    const p = normalizePayload(Object.assign({ ts: Date.now() }, m || {}));
+    if (!p) return;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); } catch (e) {}
+    try {
+      if (typeof BroadcastChannel === 'function') {
+        const ch = new BroadcastChannel(CHANNEL_NAME);
+        ch.postMessage(p);
+        ch.close();
+      }
+    } catch (e) {}
+    renderMemberInOval(p, true);
+  };
+  window.kosmoRestoreTotemLogo = restoreInitialLogoTotem;
+
+  try {
+    if (typeof BroadcastChannel === 'function') {
+      const ch = new BroadcastChannel(CHANNEL_NAME);
+      ch.onmessage = function(ev) {
+        if (ev && ev.data) renderMemberInOval(ev.data, true);
+      };
+    }
+  } catch (e) {}
+
+  window.addEventListener('storage', function(ev) {
+    if (ev.key === STORAGE_KEY && ev.newValue) {
+      try {
+        const parsed = JSON.parse(ev.newValue);
+        if (parsed && (Date.now() - Number(parsed.ts || 0)) < TOTEM_HOLD_MS) {
+          renderMemberInOval(parsed, false);
+        }
+      } catch (e) {}
+    }
+  });
+})();
+// <!-- /KOSMO_TOTEM_OVAL_60S_RECEIVER -->
+</script>
 </body>
 </html>
