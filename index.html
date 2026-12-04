@@ -5484,6 +5484,30 @@ window.kosmoImgFallback = function(img) {
         return;
       }
 
+      try {
+        await supabaseClient
+          .from('app_data')
+          .upsert({
+            id: 'main_state',
+            payload: {
+              members: fullPayload.members || [],
+              membros: fullPayload.members || [],
+              attendanceLogs: (window.attendanceLogs || []),
+              punches: fullPayload.punches || [],
+              staffs: fullPayload.staffs || [],
+              plans: fullPayload.plans || [],
+              payments: fullPayload.payments || [],
+              expenses: fullPayload.expenses || [],
+              salaries: fullPayload.salaries || [],
+              maints: fullPayload.maints || [],
+              products: fullPayload.products || [],
+              turnos: fullPayload.turnos || [],
+              pendingRegistrations: fullPayload.pendingRegistrations || []
+            },
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'id' });
+      } catch (_) {}
+
       if (statusEl && !silent) {
         statusEl.textContent = '✅ Guardado na Cloud às ' + new Date().toLocaleTimeString('pt-PT') +
           ' (' + fullPayload.members.length + ' membros, ' + fullPayload.pendingRegistrations.length + ' pendentes).';
@@ -5568,7 +5592,26 @@ window.kosmoImgFallback = function(img) {
   }
 
   setInterval(injectCloudSyncCard, 1200);
-  setInterval(function() { kosmoPullCloudNow(true); }, 10000);
+  setInterval(function() { kosmoPullCloudNow(true); }, 3000);
+  (function ligarCanalRealtimeDireto() {
+    if (typeof supabaseClient === 'undefined' || !supabaseClient || typeof supabaseClient.channel !== 'function') {
+      setTimeout(ligarCanalRealtimeDireto, 1500);
+      return;
+    }
+    if (window.__kosmoLiveSyncBound) return;
+    window.__kosmoLiveSyncBound = true;
+    try {
+      supabaseClient
+        .channel('kosmo-realtime-all-domains')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'kosmo_data' }, function() {
+          try { kosmoPullCloudNow(true); } catch (_) {}
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'app_data' }, function() {
+          try { kosmoPullCloudNow(true); } catch (_) {}
+        })
+        .subscribe();
+    } catch (_) {}
+  })();
   setTimeout(function() { kosmoPullCloudNow(true); }, 1800);
 })();
 </script>
