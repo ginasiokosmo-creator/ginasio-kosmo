@@ -2455,6 +2455,7 @@
     }
 
     function renderAll() {
+      try { aplicarBloqueioFotosStaff(); } catch (_) {}
       updateDashboard();
       renderMembers();
       renderProducts();
@@ -2843,6 +2844,42 @@
       reader.readAsDataURL(file);
     }
 
+    function isKosmoAdminSession() {
+      const u = (typeof currentUser === 'object' && currentUser)
+        ? currentUser
+        : ((typeof window !== 'undefined' && typeof window.currentUser === 'object' && window.currentUser) ? window.currentUser : null);
+      if (!u) return false;
+      const roleVal = String(u.role || u.perfil || '').trim().toLowerCase();
+      const userVal = String(u.user || u.username || '').trim().toLowerCase();
+      return roleVal === 'admin' || roleVal === 'administrador' || userVal === 'admin';
+    }
+
+    function aplicarBloqueioFotosStaff() {
+      const isAdmin = isKosmoAdminSession();
+      if (isAdmin) return;
+      ['edit-m-photo-file', 'edit-m-doc-file', 'm-photo', 'm-doc-id', 'm-student-doc'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.disabled = true;
+          const wrap = el.closest('label') || el.parentElement;
+          if (wrap) wrap.style.display = 'none';
+        }
+      });
+      ['edit-m-photo-preview', 'edit-m-doc-preview'].forEach(id => {
+        const pv = document.getElementById(id);
+        if (pv) pv.style.display = 'none';
+      });
+      const modalEdit = document.getElementById(window.__kosmoEditModalId || 'kosmo-edit-member-modal');
+      if (modalEdit) {
+        modalEdit.querySelectorAll('img').forEach(img => {
+          const alt = String(img.getAttribute('alt') || '').toLowerCase();
+          if (alt.includes('foto') || alt.includes('bi') || alt.includes('documento')) {
+            img.style.display = 'none';
+          }
+        });
+      }
+    }
+
     function openEditMember(memberId) {
       const __mEditObj = (typeof m !== 'undefined' && m) ? m : ((typeof member !== 'undefined' && member) ? member : null);
       const __toIsoSafe = (val) => {
@@ -2970,6 +3007,7 @@
         </div>
       `;
       modal.style.display = 'flex';
+      aplicarBloqueioFotosStaff();
     }
 
     async function saveEditedMember(memberId) {
