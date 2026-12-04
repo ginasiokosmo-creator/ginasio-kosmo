@@ -627,30 +627,66 @@
       carregarDadosLocais();
       if (!supabase) return;
       try {
+        const extrairMembros = (obj) => {
+          if (!obj || typeof obj !== 'object') return [];
+          if (Array.isArray(obj.members) && obj.members.length > 0) return obj.members;
+          if (Array.isArray(obj.membros) && obj.membros.length > 0) return obj.membros;
+          if (obj.payload && Array.isArray(obj.payload.members) && obj.payload.members.length > 0) return obj.payload.members;
+          if (obj.data && Array.isArray(obj.data.members) && obj.data.members.length > 0) return obj.data.members;
+          return [];
+        };
+
         let payloadCloud = null;
-        const resApp = await supabase.from('app_data').select('payload').eq('id', 'main_state').single();
-        if (resApp && resApp.data && resApp.data.payload) {
-          payloadCloud = resApp.data.payload;
-        }
-        const temMembrosApp = payloadCloud && Array.isArray(payloadCloud.members) && payloadCloud.members.length > 0;
-        if (!temMembrosApp) {
+        try {
+          const resApp = await supabase.from('app_data').select('payload').eq('id', 'main_state').single();
+          if (resApp && resApp.data && resApp.data.payload) {
+            payloadCloud = resApp.data.payload;
+          }
+        } catch (_) {}
+
+        if (extrairMembros(payloadCloud).length === 0) {
           try {
             const resKosmo = await supabase.from('kosmo_data').select('payload').eq('id', 'main_state').single();
             if (resKosmo && resKosmo.data && resKosmo.data.payload) {
-              const pKosmo = resKosmo.data.payload;
-              const membrosKosmo = Array.isArray(pKosmo.members)
-                ? pKosmo.members
-                : (pKosmo.payload && Array.isArray(pKosmo.payload.members) ? pKosmo.payload.members : []);
-              if (membrosKosmo.length > 0) {
-                payloadCloud = Object.assign({}, payloadCloud || {}, pKosmo, { members: membrosKosmo });
-              }
+              const pK = resKosmo.data.payload;
+              payloadCloud = Object.assign({}, payloadCloud || {}, pK, {
+                members: extrairMembros(pK).length > 0 ? extrairMembros(pK) : extrairMembros(payloadCloud)
+              });
             }
           } catch (_) {}
         }
+
+        if (extrairMembros(payloadCloud).length === 0 && typeof SB_URL !== 'undefined' && typeof SB_KEY !== 'undefined') {
+          for (const tbl of ['kosmo_data', 'app_data']) {
+            try {
+              const url = `${SB_URL}/rest/v1/${tbl}?id=eq.main_state&select=payload`;
+              const resp = await fetch(url, {
+                headers: {
+                  'apikey': SB_KEY,
+                  'Authorization': `Bearer ${SB_KEY}`,
+                  'Accept-Profile': 'public'
+                }
+              });
+              if (resp && resp.ok) {
+                const rows = await resp.json();
+                if (Array.isArray(rows) && rows[0] && rows[0].payload) {
+                  const pPub = rows[0].payload;
+                  const memPub = extrairMembros(pPub);
+                  if (memPub.length > 0) {
+                    payloadCloud = Object.assign({}, payloadCloud || {}, pPub, { members: memPub });
+                    break;
+                  }
+                }
+              }
+            } catch (_) {}
+          }
+        }
+
         if (payloadCloud) {
+          const listaM = extrairMembros(payloadCloud);
           const planosCloud = Array.isArray(payloadCloud.plans) ? payloadCloud.plans : [];
-          if (Array.isArray(payloadCloud.members) && payloadCloud.members.length > 0) {
-            membersCache = payloadCloud.members.map(m => {
+          if (listaM.length > 0) {
+            membersCache = listaM.map(m => {
               const fotoVal = obterFotoMembroTotem(m);
               const aval = calcularEstadoEfetivoMembro({ ...m, foto: fotoVal }, planosCloud);
               return {
@@ -791,12 +827,21 @@
       const searchNorm = normalizar(rawCode);
 
       const rawTrim = String(rawCode || '').trim();
+      const digitsOnly = rawTrim.replace(/\D+/g, '');
       const m = membersCache.find(x => {
         if (!x) return false;
-        const cods = [x.barcode, x.code, x.codigo, x.cardCode, x.nif, x.id];
-        return cods.some(v => v != null && String(v).trim() === rawTrim) ||
-               cods.some(v => v != null && normalizar(v) === searchNorm) ||
-               normalizar(x.name) === searchNorm;
+        const cods = [
+          x.barcode, x.code, x.codigo, x.codigoBarras, x.codigo_barras,
+          x.cardCode, x.matricula, x.nif, x.id
+        ];
+        return cods.some(v => {
+          if (v == null) return false;
+          const sv = String(v).trim();
+          if (!sv) return false;
+          if (sv === rawTrim || normalizar(sv) === searchNorm) return true;
+          if (digitsOnly && sv.replace(/\D+/g, '') === digitsOnly) return true;
+          return false;
+        }) || normalizar(x.name) === searchNorm;
       });
 
       if (!m) {
