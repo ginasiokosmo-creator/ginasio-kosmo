@@ -2642,13 +2642,28 @@
         ? `<img src="${foto}" alt="${m.name || ''}" style="width:84px;height:84px;border-radius:50%;object-fit:cover;border:2px solid #d92626;">`
         : `<div style="width:84px;height:84px;border-radius:50%;background:#2b303a;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.4rem;">GK</div>`;
 
-      var modalId = (typeof modalId !== 'undefined' && modalId) ? modalId : 'kosmo-edit-member-modal';
       var modal = (typeof modal !== 'undefined' && modal) ? modal : document.getElementById(modalId);
       if (!modal) {
         modal = document.createElement('div');
         modal.id = modalId;
         modal.style.cssText = 'position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.65);padding:16px;';
         document.body.appendChild(modal);
+      }
+      if (typeof modalId === 'undefined' || !modalId) {
+        try { modalId = 'kosmo-edit-member-modal'; } catch (_) {}
+      }
+      if (typeof modal === 'undefined' || !modal) {
+        try {
+          var __mid = (typeof modalId !== 'undefined' && modalId) ? modalId : 'kosmo-edit-member-modal';
+          var __mel = document.getElementById(__mid);
+          if (!__mel) {
+            __mel = document.createElement('div');
+            __mel.id = __mid;
+            __mel.style.cssText = 'position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.65);padding:16px;';
+            document.body.appendChild(__mel);
+          }
+          modal = __mel;
+        } catch (_) {}
       }
       modal.innerHTML = `
         <div style="background:#fff;color:#111;max-width:480px;width:100%;border-radius:10px;padding:20px;box-shadow:0 12px 32px rgba(0,0,0,0.35);">
