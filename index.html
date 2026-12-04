@@ -1412,12 +1412,12 @@
             if (cloudSnap && cloudSnap.payload && typeof cloudSnap.payload === 'object') {
               const cp = cloudSnap.payload;
               if (Array.isArray(cp.members) && cp.members.length > 0 && typeof mesclarPorIdOuCodigo === 'function') {
-                members = mesclarPorIdOuCodigo(members, cp.members, false);
+                members = mesclarPorIdOuCodigo(members, cp.members, true);
                 window.members = members;
                 try { localStorage.setItem('kosmo_safe_m', JSON.stringify(members)); } catch (_) {}
               }
               if (Array.isArray(cp.staffs) && cp.staffs.length > 0 && typeof mesclarPorIdOuCodigo === 'function') {
-                staffs = mesclarPorIdOuCodigo(staffs, cp.staffs, false);
+                staffs = mesclarPorIdOuCodigo(staffs, cp.staffs, true);
                 window.staffs = staffs;
                 try { localStorage.setItem('kosmo_safe_st', JSON.stringify(staffs)); } catch (_) {}
               }
@@ -1429,15 +1429,7 @@
           if (resKosmo && resKosmo.error) {
             console.warn("Aviso upsert kosmo_data:", resKosmo.error.message || resKosmo.error);
           }
-          try {
-            const resApp = await supabaseClient.from('app_data').upsert({ id: 'main_state', payload: { members, attendanceLogs: (window.attendanceLogs || []), staffs, plans }, updated_at: new Date().toISOString() });
-            if (resApp && resApp.error) {
-              console.warn("Aviso upsert app_data:", resApp.error.message || resApp.error);
-            }
-          } catch (eApp) {
-            console.warn("Erro upsert app_data:", eApp);
-          }
-        } catch (e) {
+} catch (e) {
           console.warn("Erro ao guardar na nuvem, dados mantidos localmente:", e);
         }
         updateCloudBadge(false);
@@ -5488,32 +5480,7 @@ window.kosmoImgFallback = function(img) {
         if (statusEl && !silent) statusEl.textContent = '❌ Erro ao guardar na Cloud: ' + error.message;
         return;
       }
-
-      try {
-        await supabaseClient
-          .from('app_data')
-          .upsert({
-            id: 'main_state',
-            payload: {
-              members: fullPayload.members || [],
-              membros: fullPayload.members || [],
-              attendanceLogs: (window.attendanceLogs || []),
-              punches: fullPayload.punches || [],
-              staffs: fullPayload.staffs || [],
-              plans: fullPayload.plans || [],
-              payments: fullPayload.payments || [],
-              expenses: fullPayload.expenses || [],
-              salaries: fullPayload.salaries || [],
-              maints: fullPayload.maints || [],
-              products: fullPayload.products || [],
-              turnos: fullPayload.turnos || [],
-              pendingRegistrations: fullPayload.pendingRegistrations || []
-            },
-            updated_at: new Date().toISOString()
-          }, { onConflict: 'id' });
-      } catch (_) {}
-
-      if (statusEl && !silent) {
+if (statusEl && !silent) {
         statusEl.textContent = '✅ Guardado na Cloud às ' + new Date().toLocaleTimeString('pt-PT') +
           ' (' + fullPayload.members.length + ' membros, ' + fullPayload.pendingRegistrations.length + ' pendentes).';
       }
@@ -5609,9 +5576,6 @@ window.kosmoImgFallback = function(img) {
       supabaseClient
         .channel('kosmo-realtime-all-domains')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'kosmo_data' }, function() {
-          try { kosmoPullCloudNow(true); } catch (_) {}
-        })
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'app_data' }, function() {
           try { kosmoPullCloudNow(true); } catch (_) {}
         })
         .subscribe();
