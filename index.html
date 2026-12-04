@@ -1425,10 +1425,18 @@
           } catch (_) {}
           window.staffs = staffs;
           const payload = { members, pendingRegistrations, plans, products, payments, expenses, salaries, maints, punches, staffs, turnos };
-          await supabaseClient.from('kosmo_data').upsert({ id: 'main_state', payload, updated_at: new Date() });
+          const resKosmo = await supabaseClient.from('kosmo_data').upsert({ id: 'main_state', payload, updated_at: new Date() });
+          if (resKosmo && resKosmo.error) {
+            console.warn("Aviso upsert kosmo_data:", resKosmo.error.message || resKosmo.error);
+          }
           try {
-            await supabaseClient.from('app_data').upsert({ id: 'main_state', payload: { members, attendanceLogs: (window.attendanceLogs || []), staffs, plans }, updated_at: new Date().toISOString() });
-          } catch (_) {}
+            const resApp = await supabaseClient.from('app_data').upsert({ id: 'main_state', payload: { members, attendanceLogs: (window.attendanceLogs || []), staffs, plans }, updated_at: new Date().toISOString() });
+            if (resApp && resApp.error) {
+              console.warn("Aviso upsert app_data:", resApp.error.message || resApp.error);
+            }
+          } catch (eApp) {
+            console.warn("Erro upsert app_data:", eApp);
+          }
         } catch (e) {
           console.warn("Erro ao guardar na nuvem, dados mantidos localmente:", e);
         }
