@@ -1559,6 +1559,12 @@
 
     async function handlePublicContractSubmit(e) {
       e.preventDefault();
+      const formEl = (e && e.target && e.target.tagName === 'FORM')
+        ? e.target
+        : document.querySelector('#view-inscricao form, form');
+      const submitBtn = formEl ? formEl.querySelector('button[type="submit"]') : null;
+      const prevBtnText = submitBtn ? submitBtn.textContent : '';
+
       try {
         const agreementEl = document.getElementById('c-agreement-text');
         const agreement = (agreementEl ? agreementEl.value : '').trim().toLowerCase();
@@ -1580,6 +1586,11 @@
         if (occup.includes('Estudante') && !studentDocFile) {
           alert('Por favor, anexe a fotografia do comprovativo de estudante para usufruir da mensalidade especial.');
           return;
+        }
+
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = 'A enviar inscrição...';
         }
 
         const photoData = photoFile ? await readFileAsBase64(photoFile) : '';
@@ -1631,15 +1642,38 @@
         listaPend.unshift(novaInscricao);
         try { pendingRegistrations = listaPend; } catch (_) {}
         window.pendingRegistrations = listaPend;
-        try { localStorage.setItem('kosmo_safe_pendings', JSON.stringify(listaPend)); } catch (_) {}
 
         try {
-          if (typeof saveAll === 'function') await saveAll();
+          localStorage.setItem('kosmo_safe_pendings', JSON.stringify(listaPend));
+        } catch (_) {
+          try {
+            const leve = listaPend.map(item => ({
+              ...item,
+              photo: item.id === novaInscricao.id ? '' : item.photo,
+              docId: item.id === novaInscricao.id ? '' : item.docId,
+              studentDoc: item.id === novaInscricao.id ? '' : item.studentDoc,
+              signature: item.id === novaInscricao.id ? '' : item.signature
+            }));
+            localStorage.setItem('kosmo_safe_pendings', JSON.stringify(leve));
+          } catch (__) {}
+        }
+
+        try {
+          if (typeof renderPendingBadge === 'function') renderPendingBadge();
+        } catch (_) {}
+
+        try {
+          if (typeof saveAll === 'function') {
+            await Promise.race([
+              saveAll(),
+              new Promise(resolve => setTimeout(resolve, 4000))
+            ]);
+          }
         } catch (saveErr) {
           console.warn('Aviso ao sincronizar inscrição:', saveErr);
         }
 
-        try { if (e && e.target && typeof e.target.reset === 'function') e.target.reset(); } catch (_) {}
+        try { if (formEl && typeof formEl.reset === 'function') formEl.reset(); } catch (_) {}
         const successBox = document.getElementById('contract-success-box');
         if (successBox) {
           successBox.style.display = 'block';
@@ -1648,6 +1682,11 @@
       } catch (err) {
         console.error('Erro ao submeter inscrição:', err);
         alert('Não foi possível concluir a submissão da inscrição. Verifique os campos e tente novamente.');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = prevBtnText || 'Enviar Inscrição para Aprovação';
+        }
       }
     }
 
