@@ -1333,12 +1333,12 @@
           }
 
           if (data && data.length > 0) {
-            members = data.map(m => ({
+            const mappedTbl = data.map(m => ({
               id: m.id,
               name: m.name,
               barcode: m.barcode,
               phone: m.phone,
-        email: (document.getElementById('m-email')?.value || '').trim(),
+              email: m.email || '',
               occup: m.occup || 'Trabalhador(a)',
               plan: m.plan,
               joinDate: m.date || m.joinDate,
@@ -1347,7 +1347,14 @@
               docId: m.docId || '',
               studentDoc: m.studentDoc || ''
             }));
+            members = typeof mesclarPorIdOuCodigo === 'function'
+              ? mesclarPorIdOuCodigo(members, mappedTbl, true)
+              : (mappedTbl.length >= members.length ? mappedTbl : members);
+            window.members = members;
             saveAll(true);
+            renderAll();
+          } else if (Array.isArray(members) && members.length > 0) {
+            window.members = members;
             renderAll();
           }
           updateCloudBadge(false);
