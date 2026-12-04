@@ -2507,6 +2507,9 @@
             <label style="font-size:0.85rem;font-weight:600;">Telemóvel
               <input id="edit-m-phone" type="text" value="${String(m.phone || '').replace(/"/g, '&quot;')}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
             </label>
+            <label style="font-size:0.85rem;font-weight:600;">Email
+              <input id="edit-m-email" type="email" placeholder="Ex: membro@dominio.cv" value="${String(m.email || '').replace(/"/g, '&quot;')}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
+            </label>
             <label style="font-size:0.85rem;font-weight:600;">NIF do Membro
               <input id="edit-m-nif" type="text" value="${String(m.nif || '').replace(/"/g, '&quot;')}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
             </label>
@@ -2575,6 +2578,7 @@
         name: nameVal,
         barcode: (document.getElementById('edit-m-barcode')?.value || '').trim(),
         phone: (document.getElementById('edit-m-phone')?.value || '').trim(),
+        email: (document.getElementById('edit-m-email')?.value || '').trim(),
         nif: (document.getElementById('edit-m-nif')?.value || '').trim(),
         occup: (document.getElementById('edit-m-occup')?.value || '').trim() || 'Trabalhador(a)',
         plan: (document.getElementById('edit-m-plan')?.value || '').trim() || atual.plan || '',
