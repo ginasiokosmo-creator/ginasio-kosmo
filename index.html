@@ -2698,6 +2698,26 @@
     }
 
     function openEditMember(memberId) {
+      const __mEditObj = (typeof m !== 'undefined' && m) ? m : ((typeof member !== 'undefined' && member) ? member : null);
+      const __toIsoSafe = (val) => {
+        if (!val) return '';
+        const s = String(val).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+        const br = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+        if (br) return `${br[3]}-${br[2].padStart(2, '0')}-${br[1].padStart(2, '0')}`;
+        const dt = new Date(s);
+        if (!isNaN(dt.getTime())) {
+          return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        }
+        return '';
+      };
+      const dataIngressoInput = (typeof dataIngressoInput !== 'undefined' && dataIngressoInput)
+        ? dataIngressoInput
+        : (__toIsoSafe(__mEditObj && (__mEditObj.dataIngresso || __mEditObj.joinDate || __mEditObj.date || '')) || '');
+      const dataPagamentoInput = (typeof dataPagamentoInput !== 'undefined' && dataPagamentoInput)
+        ? dataPagamentoInput
+        : (__toIsoSafe(__mEditObj && (__mEditObj.dataPagamento || __mEditObj.ultimoPagamento || (Array.isArray(__mEditObj.pagamentosMensalidade) && __mEditObj.pagamentosMensalidade.length ? (__mEditObj.pagamentosMensalidade[__mEditObj.pagamentosMensalidade.length - 1].dataPagamento || __mEditObj.pagamentosMensalidade[__mEditObj.pagamentosMensalidade.length - 1]) : ''))) || '');
+
       const m = encontrarMembroPorId(memberId);
       if (!m) { alert('Membro não encontrado.'); return; }
       const modalId = 'kosmo-edit-member-modal';
