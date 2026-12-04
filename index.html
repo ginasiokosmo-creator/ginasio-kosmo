@@ -1362,8 +1362,12 @@
       if (supabaseClient && !skipCloud) {
         updateCloudBadge(true);
         try {
+          window.staffs = staffs;
           const payload = { members, pendingRegistrations, plans, products, payments, expenses, salaries, maints, punches, staffs, turnos };
           await supabaseClient.from('kosmo_data').upsert({ id: 'main_state', payload, updated_at: new Date() });
+          try {
+            await supabaseClient.from('app_data').upsert({ id: 'main_state', payload: { members, attendanceLogs: (window.attendanceLogs || []), staffs, plans }, updated_at: new Date().toISOString() });
+          } catch (_) {}
         } catch (e) {
           console.warn("Erro ao guardar na nuvem, dados mantidos localmente:", e);
         }
