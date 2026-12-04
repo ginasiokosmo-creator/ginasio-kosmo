@@ -866,6 +866,7 @@
             </div>
             <div><label>Plano</label><select id="m-plan"></select></div>
             <div><label>Data de Ingresso</label><input type="date" id="m-join"></div>
+            <div><label for="m-data-pagamento">Data de Pagamento</label><input type="date" id="m-data-pagamento"></div>
             <div><label>Foto de Perfil</label><input type="file" id="m-photo" accept="image/*"></div>
             <div><label>Foto do BI / Documento</label><input type="file" id="m-doc-id" accept="image/*"></div>
             <div id="m-box-student-doc" style="display: none; grid-column: 1 / -1;">
@@ -2752,6 +2753,10 @@
             </label>
             <label style="font-size:0.85rem;font-weight:600;">Data de Ingresso
               <input id="edit-m-join-date" type="date" value="${dataIngressoInput}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
+            </label>
+            <label style="font-size:0.85rem;font-weight:600;">Data de Pagamento
+              <input id="edit-m-data-pagamento" type="date" value="${dataPagamentoInput}" style="width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;margin-top:4px;">
+              <div id="edit-m-historico-pagamentos" style="margin-top:4px;font-size:0.78rem;color:#495057;font-weight:500;"></div>
             </label>
             <div style="font-size:0.85rem;font-weight:600;">
               <label style="display:block;">Foto de Perfil
