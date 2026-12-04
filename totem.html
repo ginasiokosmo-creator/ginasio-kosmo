@@ -627,11 +627,30 @@
       carregarDadosLocais();
       if (!supabase) return;
       try {
-        const { data } = await supabase.from('app_data').select('payload').eq('id', 'main_state').single();
-        if (data && data.payload) {
-          const planosCloud = Array.isArray(data.payload.plans) ? data.payload.plans : [];
-          if (Array.isArray(data.payload.members) && data.payload.members.length > 0) {
-            membersCache = data.payload.members.map(m => {
+        let payloadCloud = null;
+        const resApp = await supabase.from('app_data').select('payload').eq('id', 'main_state').single();
+        if (resApp && resApp.data && resApp.data.payload) {
+          payloadCloud = resApp.data.payload;
+        }
+        const temMembrosApp = payloadCloud && Array.isArray(payloadCloud.members) && payloadCloud.members.length > 0;
+        if (!temMembrosApp) {
+          try {
+            const resKosmo = await supabase.from('kosmo_data').select('payload').eq('id', 'main_state').single();
+            if (resKosmo && resKosmo.data && resKosmo.data.payload) {
+              const pKosmo = resKosmo.data.payload;
+              const membrosKosmo = Array.isArray(pKosmo.members)
+                ? pKosmo.members
+                : (pKosmo.payload && Array.isArray(pKosmo.payload.members) ? pKosmo.payload.members : []);
+              if (membrosKosmo.length > 0) {
+                payloadCloud = Object.assign({}, payloadCloud || {}, pKosmo, { members: membrosKosmo });
+              }
+            }
+          } catch (_) {}
+        }
+        if (payloadCloud) {
+          const planosCloud = Array.isArray(payloadCloud.plans) ? payloadCloud.plans : [];
+          if (Array.isArray(payloadCloud.members) && payloadCloud.members.length > 0) {
+            membersCache = payloadCloud.members.map(m => {
               const fotoVal = obterFotoMembroTotem(m);
               const aval = calcularEstadoEfetivoMembro({ ...m, foto: fotoVal }, planosCloud);
               return {
@@ -640,8 +659,11 @@
                 estado: aval.rotuloEstado
               };
             });
+            try { localStorage.setItem('kosmo_safe_m', JSON.stringify(membersCache)); } catch (_) {}
           }
-          attendanceCache = Array.isArray(data.payload.attendanceLogs) ? data.payload.attendanceLogs : [];
+          if (Array.isArray(payloadCloud.attendanceLogs)) {
+            attendanceCache = payloadCloud.attendanceLogs;
+          }
           const cloudTxt = document.getElementById('cloud-info');
           if (cloudTxt) cloudTxt.textContent = "Supabase Cloud Sync (" + membersCache.length + " membros)";
         }
@@ -745,9 +767,17 @@
       if (capPlan) capPlan.textContent = (membro.plan || 'Plano') + ' • ' + estadoTexto;
     }
 
-    function processarCheckin(rawCode) {
+    async function processarCheckin(rawCode) {
       if (timerFeedback) clearTimeout(timerFeedback);
       carregarDadosLocais();
+      if ((!Array.isArray(membersCache) || membersCache.length === 0) && typeof carregarDadosCloud === 'function') {
+        try {
+          await Promise.race([
+            carregarDadosCloud(),
+            new Promise(resolve => setTimeout(resolve, 1800))
+          ]);
+        } catch (_) {}
+      }
 
       const card = document.getElementById('feedback-card');
       const row = document.getElementById('member-profile');
@@ -760,12 +790,13 @@
 
       const searchNorm = normalizar(rawCode);
 
+      const rawTrim = String(rawCode || '').trim();
       const m = membersCache.find(x => {
-        return normalizar(x.barcode) === searchNorm ||
-               normalizar(x.nif) === searchNorm ||
-               normalizar(x.id) === searchNorm ||
-               normalizar(x.name) === searchNorm ||
-               String(x.barcode || '').trim() === rawCode;
+        if (!x) return false;
+        const cods = [x.barcode, x.code, x.codigo, x.cardCode, x.nif, x.id];
+        return cods.some(v => v != null && String(v).trim() === rawTrim) ||
+               cods.some(v => v != null && normalizar(v) === searchNorm) ||
+               normalizar(x.name) === searchNorm;
       });
 
       if (!m) {
