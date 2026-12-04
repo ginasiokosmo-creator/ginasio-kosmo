@@ -1305,6 +1305,20 @@
 
           if (stateRow && stateRow.payload && typeof stateRow.payload === 'object') {
             const p = stateRow.payload;
+            if (Array.isArray(p.members) && p.members.length > 0) {
+              members = typeof mesclarPorIdOuCodigo === 'function'
+                ? mesclarPorIdOuCodigo(members, p.members, true)
+                : p.members;
+              window.members = members;
+              try { localStorage.setItem('kosmo_safe_m', JSON.stringify(members)); } catch (_) {}
+            }
+            if (Array.isArray(p.staffs) && p.staffs.length > 0) {
+              staffs = typeof mesclarPorIdOuCodigo === 'function'
+                ? mesclarPorIdOuCodigo(staffs, p.staffs, true)
+                : p.staffs;
+              window.staffs = staffs;
+              try { localStorage.setItem('kosmo_safe_st', JSON.stringify(staffs)); } catch (_) {}
+            }
             if (Array.isArray(p.pendingRegistrations) && p.pendingRegistrations.length > 0) {
               pendingRegistrations = mesclarPorIdOuCodigo(pendingRegistrations, p.pendingRegistrations, true);
             }
@@ -1362,6 +1376,26 @@
       if (supabaseClient && !skipCloud) {
         updateCloudBadge(true);
         try {
+          try {
+            const { data: cloudSnap } = await supabaseClient
+              .from('kosmo_data')
+              .select('payload')
+              .eq('id', 'main_state')
+              .maybeSingle();
+            if (cloudSnap && cloudSnap.payload && typeof cloudSnap.payload === 'object') {
+              const cp = cloudSnap.payload;
+              if (Array.isArray(cp.members) && cp.members.length > 0 && typeof mesclarPorIdOuCodigo === 'function') {
+                members = mesclarPorIdOuCodigo(members, cp.members, false);
+                window.members = members;
+                try { localStorage.setItem('kosmo_safe_m', JSON.stringify(members)); } catch (_) {}
+              }
+              if (Array.isArray(cp.staffs) && cp.staffs.length > 0 && typeof mesclarPorIdOuCodigo === 'function') {
+                staffs = mesclarPorIdOuCodigo(staffs, cp.staffs, false);
+                window.staffs = staffs;
+                try { localStorage.setItem('kosmo_safe_st', JSON.stringify(staffs)); } catch (_) {}
+              }
+            }
+          } catch (_) {}
           window.staffs = staffs;
           const payload = { members, pendingRegistrations, plans, products, payments, expenses, salaries, maints, punches, staffs, turnos };
           await supabaseClient.from('kosmo_data').upsert({ id: 'main_state', payload, updated_at: new Date() });
