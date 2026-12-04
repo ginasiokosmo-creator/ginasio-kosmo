@@ -2713,7 +2713,12 @@
       if (Array.isArray(raiz.salaries)) salaries = mesclarPorIdOuCodigo(salaries, raiz.salaries, mesclar);
       if (Array.isArray(raiz.maints)) maints = mesclarPorIdOuCodigo(maints, raiz.maints, mesclar);
       if (Array.isArray(raiz.punches)) punches = mesclarPorIdOuCodigo(punches, raiz.punches, mesclar);
-      if (Array.isArray(raiz.staffs)) staffs = mesclarPorIdOuCodigo(staffs, raiz.staffs, mesclar);
+      if (Array.isArray(raiz.staffs)) { staffs = mesclarPorIdOuCodigo(staffs, raiz.staffs, mesclar); window.staffs = staffs; }
+      if (Array.isArray(raiz.turnos)) { turnos = mesclarPorIdOuCodigo(turnos, raiz.turnos, mesclar); window.turnos = turnos; }
+      window.members = members;
+      try { localStorage.setItem('kosmo_safe_m', JSON.stringify(members)); } catch (_) {}
+      try { if (typeof renderAll === 'function') renderAll(); } catch (_) {}
+      try { if (typeof saveAll === 'function') saveAll(false); } catch (_) {}
       return totalImportados;
     }
 
