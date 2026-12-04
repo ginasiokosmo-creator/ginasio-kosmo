@@ -2805,6 +2805,8 @@
       }
 
       const joinDateVal = (document.getElementById('edit-m-join-date')?.value || '').trim() || atual.joinDate || atual.date || '';
+      const dataPagamentoInp = document.getElementById('edit-m-data-pagamento');
+      const histPagEl = document.getElementById('edit-m-historico-pagamentos');
       members[idx] = {
         ...atual,
         name: nameVal,
@@ -8364,6 +8366,80 @@ document.addEventListener('click', function(ev) {
       }, true);
     })();
     /* <!-- /KOSMO_DATAS_INGRESSO_E_PAGAMENTOS --> */
+  
+/* <!-- KOSMO_SAFE_EDIT_MEMBER_PAYMENT_DATE --> */
+    (function() {
+      if (window.__kosmoSafeEditMemberPagInstalled) return;
+      window.__kosmoSafeEditMemberPagInstalled = true;
+
+      function fmtPt(v) {
+        if (!v) return '';
+        const s = String(v).trim();
+        const br = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+        if (br) return `${br[1].padStart(2, '0')}/${br[2].padStart(2, '0')}/${br[3]}`;
+        const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
+        const dt = new Date(s);
+        return isNaN(dt.getTime()) ? s : dt.toLocaleDateString('pt-PT');
+      }
+
+      function toIsoInput(v) {
+        if (!v) return '';
+        const s = String(v).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+        const br = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+        if (br) return `${br[3]}-${br[2].padStart(2, '0')}-${br[1].padStart(2, '0')}`;
+        const dt = new Date(s);
+        if (!isNaN(dt.getTime())) {
+          return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+        }
+        return '';
+      }
+
+      document.addEventListener('click', (ev) => {
+        const trigger = ev.target && ev.target.closest ? ev.target.closest('button, [onclick]') : null;
+        if (!trigger) return;
+        const info = ((trigger.getAttribute('onclick') || '') + ' ' + (trigger.title || '') + ' ' + (trigger.textContent || '')).toLowerCase();
+        if (!info.includes('edit')) return;
+
+        setTimeout(() => {
+          try {
+            const dataPagamentoInp = document.getElementById('edit-m-data-pagamento');
+            const histEl = document.getElementById('edit-m-historico-pagamentos');
+            const codEl = document.getElementById('edit-m-barcode');
+            const nomeEl = document.getElementById('edit-m-name');
+            const lista = Array.isArray(window.members) ? window.members : [];
+            const alvo = lista.find((m) => {
+              if (!m) return false;
+              if (codEl && codEl.value && String(m.barcode || '').trim() === String(codEl.value).trim()) return true;
+              if (nomeEl && nomeEl.value && String(m.name || '').trim() === String(nomeEl.value).trim()) return true;
+              return false;
+            });
+            if (!alvo) return;
+
+            const listaPag = [];
+            if (Array.isArray(alvo.pagamentosMensalidade)) {
+              alvo.pagamentosMensalidade.forEach((p) => {
+                const d = typeof p === 'string' ? p : (p && (p.dataPagamento || p.data || p.date) || '');
+                if (d) listaPag.push(fmtPt(d));
+              });
+            }
+            const ult = alvo.dataPagamento || alvo.ultimoPagamento || (listaPag.length ? listaPag[listaPag.length - 1] : '');
+            if (ult && !listaPag.includes(fmtPt(ult))) listaPag.push(fmtPt(ult));
+
+            if (dataPagamentoInp) dataPagamentoInp.value = toIsoInput(ult);
+            if (histEl) {
+              const ing = fmtPt(alvo.dataIngresso || alvo.joinDate || alvo.date || '');
+              const partes = [];
+              if (ing) partes.push(`Ingresso: <b>${ing}</b>`);
+              if (listaPag.length) partes.push(`Pagamentos: <b>${listaPag.join(', ')}</b>`);
+              histEl.innerHTML = partes.join(' | ');
+            }
+          } catch (_) {}
+        }, 70);
+      }, true);
+    })();
+    /* <!-- /KOSMO_SAFE_EDIT_MEMBER_PAYMENT_DATE --> */
   </script>
 </body>
 </html>
