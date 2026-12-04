@@ -1559,56 +1559,96 @@
 
     async function handlePublicContractSubmit(e) {
       e.preventDefault();
-      const agreement = document.getElementById('c-agreement-text').value.trim().toLowerCase();
-      if (agreement !== 'concordo plenamente') {
-        alert('Para prosseguir, deve escrever "concordo plenamente".');
-        return;
+      try {
+        const agreementEl = document.getElementById('c-agreement-text');
+        const agreement = (agreementEl ? agreementEl.value : '').trim().toLowerCase();
+        if (agreement !== 'concordo plenamente') {
+          alert('Para prosseguir, deve escrever "concordo plenamente".');
+          return;
+        }
+
+        const photoEl = document.getElementById('c-photo');
+        const docIdEl = document.getElementById('c-doc-id');
+        const studentDocEl = document.getElementById('c-student-doc');
+        const occupEl = document.getElementById('c-occup');
+
+        const photoFile = (photoEl && photoEl.files) ? photoEl.files[0] : null;
+        const docIdFile = (docIdEl && docIdEl.files) ? docIdEl.files[0] : null;
+        const studentDocFile = (studentDocEl && studentDocEl.files) ? studentDocEl.files[0] : null;
+        const occup = occupEl ? occupEl.value : 'Trabalhador(a)';
+
+        if (occup.includes('Estudante') && !studentDocFile) {
+          alert('Por favor, anexe a fotografia do comprovativo de estudante para usufruir da mensalidade especial.');
+          return;
+        }
+
+        const photoData = photoFile ? await readFileAsBase64(photoFile) : '';
+        const docIdData = docIdFile ? await readFileAsBase64(docIdFile) : '';
+        const studentDocData = studentDocFile ? await readFileAsBase64(studentDocFile) : '';
+
+        let sigData = '';
+        try {
+          if (typeof sigCanvas !== 'undefined' && sigCanvas && typeof sigCanvas.toDataURL === 'function') {
+            sigData = sigCanvas.toDataURL('image/png');
+          } else {
+            const cEl = document.getElementById('sig-canvas');
+            if (cEl && typeof cEl.toDataURL === 'function') sigData = cEl.toDataURL('image/png');
+          }
+        } catch (_) {
+          sigData = '';
+        }
+
+        let listaPend = (typeof pendingRegistrations !== 'undefined' && Array.isArray(pendingRegistrations))
+          ? pendingRegistrations
+          : (Array.isArray(window.pendingRegistrations) ? window.pendingRegistrations : []);
+
+        const novaInscricao = {
+          id: Date.now(),
+          subDate: new Date().toLocaleDateString('pt-PT'),
+          name: (document.getElementById('c-name')?.value || '').trim(),
+          father: document.getElementById('c-father')?.value || '---',
+          mother: document.getElementById('c-mother')?.value || '---',
+          birth: document.getElementById('c-birth')?.value || '',
+          age: document.getElementById('c-age')?.value || '',
+          phone: document.getElementById('c-phone')?.value || '',
+          address: document.getElementById('c-address')?.value || '',
+          nif: document.getElementById('c-nif')?.value || '',
+          occup,
+          weight: document.getElementById('c-weight')?.value || '',
+          hasDisease: document.getElementById('c-has-disease')?.value || 'Não',
+          diseaseDesc: document.getElementById('c-disease-desc')?.value || 'Nenhuma patologia declarada.',
+          goal: document.getElementById('c-goal')?.value || '',
+          experience: document.getElementById('c-experience')?.value || '',
+          plan: document.getElementById('c-plan')?.value || '',
+          regFee: 500,
+          photo: photoData,
+          docId: docIdData,
+          studentDoc: studentDocData,
+          signature: sigData,
+          status: 'Pendente'
+        };
+
+        listaPend.unshift(novaInscricao);
+        try { pendingRegistrations = listaPend; } catch (_) {}
+        window.pendingRegistrations = listaPend;
+        try { localStorage.setItem('kosmo_safe_pendings', JSON.stringify(listaPend)); } catch (_) {}
+
+        try {
+          if (typeof saveAll === 'function') await saveAll();
+        } catch (saveErr) {
+          console.warn('Aviso ao sincronizar inscrição:', saveErr);
+        }
+
+        try { if (e && e.target && typeof e.target.reset === 'function') e.target.reset(); } catch (_) {}
+        const successBox = document.getElementById('contract-success-box');
+        if (successBox) {
+          successBox.style.display = 'block';
+          successBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      } catch (err) {
+        console.error('Erro ao submeter inscrição:', err);
+        alert('Não foi possível concluir a submissão da inscrição. Verifique os campos e tente novamente.');
       }
-
-      const photoFile = document.getElementById('c-photo').files[0];
-      const docIdFile = document.getElementById('c-doc-id').files[0];
-      const studentDocFile = document.getElementById('c-student-doc').files[0];
-      const occup = document.getElementById('c-occup').value;
-
-      if (occup.includes('Estudante') && !studentDocFile) {
-        alert('Por favor, anexe a fotografia do comprovativo de estudante para usufruir da mensalidade especial.');
-        return;
-      }
-
-      const photoData = await readFileAsBase64(photoFile);
-      const docIdData = await readFileAsBase64(docIdFile);
-      const studentDocData = await readFileAsBase64(studentDocFile);
-      const sigData = sigCanvas ? sigCanvas.toDataURL('image/png') : '';
-
-      pendingRegistrations.unshift({
-        id: Date.now(),
-        subDate: new Date().toLocaleDateString('pt-PT'),
-        name: document.getElementById('c-name').value,
-        father: document.getElementById('c-father').value || '---',
-        mother: document.getElementById('c-mother').value || '---',
-        birth: document.getElementById('c-birth').value,
-        age: document.getElementById('c-age').value,
-        phone: document.getElementById('c-phone').value,
-        address: document.getElementById('c-address').value,
-        nif: document.getElementById('c-nif').value || '',
-        occup,
-        weight: document.getElementById('c-weight').value,
-        hasDisease: document.getElementById('c-has-disease').value,
-        diseaseDesc: document.getElementById('c-disease-desc').value || 'Nenhuma patologia declarada.',
-        goal: document.getElementById('c-goal').value,
-        experience: document.getElementById('c-experience').value,
-        plan: document.getElementById('c-plan').value,
-        regFee: 500,
-        photo: photoData,
-        docId: docIdData,
-        studentDoc: studentDocData,
-        signature: sigData,
-        status: 'Pendente'
-      });
-
-      await saveAll();
-      e.target.reset();
-      document.getElementById('contract-success-box').style.display = 'block';
     }
 
     function renderPendingBadge() {
