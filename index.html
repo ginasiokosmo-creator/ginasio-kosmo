@@ -8262,6 +8262,58 @@ document.addEventListener('click', function(ev) {
       });
     })();
     /* <!-- /KOSMO_TOTEM_VOICE_AND_OVAL_FIX --> */
+/* <!-- KOSMO_VOICE_DUCK_OTHER_MEDIA --> */
+    (function() {
+      if (window.__kosmoVoiceDuckInstalled) return;
+      window.__kosmoVoiceDuckInstalled = true;
+
+      let midiasPausadas = [];
+
+      function abafarMidiaDaPagina() {
+        midiasPausadas = [];
+        document.querySelectorAll('audio, video').forEach((el) => {
+          try {
+            if (!el.paused) {
+              midiasPausadas.push(el);
+              el.pause();
+            }
+          } catch (_) {}
+        });
+      }
+
+      function restaurarMidiaDaPagina() {
+        const lista = midiasPausadas.slice();
+        midiasPausadas = [];
+        lista.forEach((el) => {
+          try {
+            if (el && el.paused) {
+              el.play().catch(() => {});
+            }
+          } catch (_) {}
+        });
+      }
+
+      const falarOriginal = window.falarStatusMensalidadeKosmo;
+      window.falarStatusMensalidadeKosmo = function(isAtivo, forcarRepetir) {
+        abafarMidiaDaPagina();
+        if (typeof falarOriginal === 'function') {
+          falarOriginal(isAtivo, forcarRepetir);
+        }
+        if ('speechSynthesis' in window) {
+          let tentativas = 0;
+          const vigia = setInterval(() => {
+            tentativas++;
+            if (!window.speechSynthesis.speaking || tentativas > 80) {
+              clearInterval(vigia);
+              restaurarMidiaDaPagina();
+            }
+          }, 150);
+        } else {
+          setTimeout(restaurarMidiaDaPagina, 2500);
+        }
+      };
+    })();
+    /* <!-- /KOSMO_VOICE_DUCK_OTHER_MEDIA --> */
 
   </script>
 </body>

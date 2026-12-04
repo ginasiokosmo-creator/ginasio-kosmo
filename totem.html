@@ -943,6 +943,174 @@
   });
 })();
 // <!-- /KOSMO_TOTEM_OVAL_60S_RECEIVER -->
-</script>
+
+
+    /* <!-- KOSMO_TOTEM_VOICE_AND_OVAL_FIX --> */
+    function falarStatusMensalidadeKosmo(isAtivo) {
+      try {
+        const texto = isAtivo
+          ? 'mensalidade Activa, tenha um bom treino'
+          : 'mensalidade inativa, voçê náo pode treinar';
+
+        if (!isAtivo) {
+          try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              const ctx = new AudioCtx();
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = 'sawtooth';
+              osc.frequency.setValueAtTime(115, ctx.currentTime);
+              osc.frequency.linearRampToValueAtTime(78, ctx.currentTime + 0.35);
+              gain.gain.setValueAtTime(0.18, ctx.currentTime);
+              gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.38);
+              osc.connect(gain);
+              gain.connect(ctx.destination);
+              osc.start();
+              osc.stop(ctx.currentTime + 0.4);
+            }
+          } catch (_) {}
+        }
+
+        if (!('speechSynthesis' in window)) return;
+        window.speechSynthesis.cancel();
+
+        const utter = new SpeechSynthesisUtterance(texto);
+        utter.lang = 'pt-PT';
+        utter.volume = 1;
+
+        const vozes = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+        const ptVoices = vozes.filter((v) => /pt/i.test(v.lang || ''));
+        const pool = ptVoices.length ? ptVoices : vozes;
+
+        if (isAtivo) {
+          const fem = pool.find((v) => /maria|fernanda|ines|inês|camila|luciana|helena|francisca|female|mulher|woman/i.test(v.name || ''));
+          if (fem) utter.voice = fem;
+          utter.pitch = 1.28;
+          utter.rate = 0.96;
+        } else {
+          const masc = pool.find((v) => /duarte|jorge|antonio|antónio|daniel|ricardo|felipe|male|homem|man/i.test(v.name || ''));
+          if (masc) utter.voice = masc;
+          utter.pitch = 0.52;
+          utter.rate = 0.9;
+        }
+
+        window.speechSynthesis.speak(utter);
+      } catch (_) {}
+    }
+
+    (function instalarHookTotemVozKosmo() {
+      if (window.__kosmoTotemVozHookInstalled) return;
+      window.__kosmoTotemVozHookInstalled = true;
+
+      if ('speechSynthesis' in window && window.speechSynthesis.onvoiceschanged !== undefined) {
+        window.speechSynthesis.getVoices();
+      }
+
+      const observer = new MutationObserver(() => {
+        const containers = document.querySelectorAll('[id*="totem" i], [class*="totem" i], .kosmo-totem-oval, .totem-oval');
+        containers.forEach((box) => {
+          box.querySelectorAll('svg, button, i, span').forEach((el) => {
+            const txt = (el.textContent || '').trim();
+            if (txt === '^' || txt === '⌄' || /chevron|up/i.test(el.className || '')) {
+              if (el.tagName === 'SVG' || el.tagName === 'I') {
+                el.style.display = 'none';
+              }
+            }
+          });
+          box.querySelectorAll('img').forEach((img) => {
+            const src = String(img.getAttribute('src') || '');
+            if (src && !/logo|kosmo/i.test(src)) {
+              img.style.display = 'block';
+              img.style.opacity = '1';
+              img.style.visibility = 'visible';
+              img.style.width = '100%';
+              img.style.height = '100%';
+              img.style.objectFit = 'cover';
+              img.style.objectPosition = 'center 22%';
+            }
+          });
+        });
+
+        const statusNode = document.querySelector('[data-checkin-status], .checkin-status, .totem-status');
+        if (statusNode) {
+          const stText = (statusNode.textContent || '').toLowerCase();
+          const key = stText + '|' + (statusNode.dataset.lastSpoken || '');
+          if (stText.includes('permitido') || stText.includes('ativo')) {
+            if (statusNode.dataset.lastSpoken !== stText) {
+              statusNode.dataset.lastSpoken = stText;
+              falarStatusMensalidadeKosmo(true);
+            }
+          } else if (stText.includes('inativ') || stText.includes('expir') || stText.includes('negado') || stText.includes('bloquead')) {
+            if (statusNode.dataset.lastSpoken !== stText) {
+              statusNode.dataset.lastSpoken = stText;
+              falarStatusMensalidadeKosmo(false);
+            }
+          }
+        }
+      });
+
+      observer.observe(document.body || document.documentElement, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class', 'style', 'src']
+      });
+    })();
+    /* <!-- /KOSMO_TOTEM_VOICE_AND_OVAL_FIX --> */
+/* <!-- KOSMO_VOICE_DUCK_OTHER_MEDIA --> */
+    (function() {
+      if (window.__kosmoVoiceDuckInstalled) return;
+      window.__kosmoVoiceDuckInstalled = true;
+
+      let midiasPausadas = [];
+
+      function abafarMidiaDaPagina() {
+        midiasPausadas = [];
+        document.querySelectorAll('audio, video').forEach((el) => {
+          try {
+            if (!el.paused) {
+              midiasPausadas.push(el);
+              el.pause();
+            }
+          } catch (_) {}
+        });
+      }
+
+      function restaurarMidiaDaPagina() {
+        const lista = midiasPausadas.slice();
+        midiasPausadas = [];
+        lista.forEach((el) => {
+          try {
+            if (el && el.paused) {
+              el.play().catch(() => {});
+            }
+          } catch (_) {}
+        });
+      }
+
+      const falarOriginal = window.falarStatusMensalidadeKosmo;
+      window.falarStatusMensalidadeKosmo = function(isAtivo, forcarRepetir) {
+        abafarMidiaDaPagina();
+        if (typeof falarOriginal === 'function') {
+          falarOriginal(isAtivo, forcarRepetir);
+        }
+        if ('speechSynthesis' in window) {
+          let tentativas = 0;
+          const vigia = setInterval(() => {
+            tentativas++;
+            if (!window.speechSynthesis.speaking || tentativas > 80) {
+              clearInterval(vigia);
+              restaurarMidiaDaPagina();
+            }
+          }, 150);
+        } else {
+          setTimeout(restaurarMidiaDaPagina, 2500);
+        }
+      };
+    })();
+    /* <!-- /KOSMO_VOICE_DUCK_OTHER_MEDIA --> */
+
+  </script>
 </body>
 </html>
