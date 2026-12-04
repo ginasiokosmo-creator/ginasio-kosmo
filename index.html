@@ -198,9 +198,9 @@
   padding: 12px 8px;
 }
 .kosmo-card-shell {
-  width: 428px;
+  width: 432px;
   max-width: 100%;
-  min-height: 270px;
+  min-height: 274px;
   border-radius: 14px;
   background: radial-gradient(circle at 50% 10%, rgba(220, 38, 38, 0.28), transparent 60%),
               linear-gradient(155deg, #090d16 0%, #141824 55%, #1e090c 100%);
@@ -225,23 +225,23 @@
   border-bottom: 1px solid rgba(250, 204, 21, 0.32);
 }
 .kosmo-card-logo-oval {
-  width: 78px;
-  height: 44px;
+  width: 98px;
+  height: 56px;
   border-radius: 50%;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: transparent;
-  margin-bottom: 2px;
+  background: #1a1d24;
+  margin-bottom: 3px;
 }
 .kosmo-card-logo-oval img {
-  width: 78px;
-  height: 44px;
-  object-fit: contain;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.26);
   display: block;
-  mix-blend-mode: lighten;
-  filter: grayscale(45%) contrast(1.15);
+  filter: grayscale(100%) contrast(1.25) brightness(0.92);
 }
 .kosmo-card-official-title {
   font-size: 0.72rem;
@@ -259,15 +259,15 @@
   text-align: left;
 }
 .kosmo-card-avatar {
-  width: 88px !important;
-  height: 88px !important;
-  min-width: 88px !important;
-  max-width: 88px !important;
-  max-height: 88px !important;
+  width: 104px !important;
+  height: 104px !important;
+  min-width: 104px !important;
+  max-width: 104px !important;
+  max-height: 104px !important;
   border-radius: 50% !important;
   overflow: hidden !important;
   border: 2.5px solid #facc15;
-  box-shadow: 0 0 14px rgba(220, 38, 38, 0.55);
+  box-shadow: 0 0 16px rgba(220, 38, 38, 0.55);
   background: linear-gradient(135deg, #dc2626, #111827);
   display: flex;
   align-items: center;
@@ -275,17 +275,18 @@
   flex-shrink: 0;
 }
 .kosmo-card-avatar img {
-  width: 88px !important;
-  height: 88px !important;
-  max-width: 88px !important;
-  max-height: 88px !important;
+  width: 104px !important;
+  height: 104px !important;
+  max-width: 104px !important;
+  max-height: 104px !important;
   object-fit: cover !important;
-  object-position: center top !important;
+  object-position: center 22% !important;
+  filter: brightness(1.05) contrast(1.06) !important;
   display: block !important;
   border-radius: 50% !important;
 }
 .kosmo-card-avatar span {
-  font-size: 1.8rem;
+  font-size: 2.1rem;
   font-weight: 900;
   color: #facc15;
   line-height: 1;
@@ -295,11 +296,11 @@
   min-width: 0;
 }
 .kosmo-card-name {
-  font-size: 1rem;
+  font-size: 1.02rem;
   font-weight: 800;
   color: #ffffff;
   line-height: 1.2;
-  margin-bottom: 4px;
+  margin-bottom: 5px;
   word-break: break-word;
 }
 .kosmo-card-meta-grid {
@@ -308,18 +309,18 @@
   grid-template-columns: 1fr 1fr;
   gap: 3px 10px;
   text-align: left;
-  font-size: 0.73rem;
+  font-size: 0.74rem;
   color: #f3f4f6;
   background: rgba(255, 255, 255, 0.04);
   border-radius: 8px;
-  padding: 5px 8px;
+  padding: 6px 8px;
   box-sizing: border-box;
 }
 .kosmo-card-line {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.25;
+  line-height: 1.28;
 }
 .kosmo-card-line strong {
   color: #facc15;
@@ -344,7 +345,7 @@
   gap: 6px;
   justify-content: center;
   margin-top: 10px;
-  max-width: 428px;
+  max-width: 432px;
 }
 .kosmo-card-actions button {
   border: none;
@@ -378,18 +379,17 @@
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
-  .kosmo-card-logo-oval,
-  .kosmo-card-logo-oval img {
-    width: 15mm !important;
-    height: 8.5mm !important;
+  .kosmo-card-logo-oval {
+    width: 19mm !important;
+    height: 10.5mm !important;
   }
   .kosmo-card-avatar,
   .kosmo-card-avatar img {
-    width: 15mm !important;
-    height: 15mm !important;
-    min-width: 15mm !important;
-    max-width: 15mm !important;
-    max-height: 15mm !important;
+    width: 17mm !important;
+    height: 17mm !important;
+    min-width: 17mm !important;
+    max-width: 17mm !important;
+    max-height: 17mm !important;
   }
 }
 /* <!-- /KOSMO_DIGITAL_CARD_VIP_STYLE --> */
@@ -2994,7 +2994,7 @@
       }
     }
 
-                function enviarCartaoWhatsappKosmo() {
+                    function enviarCartaoWhatsappKosmo() {
       const alvo = obterMembroSelecionadoCartao();
       if (!alvo) { alert('Selecione um membro antes de enviar pelo WhatsApp.'); return; }
       const nome = String(alvo.name || 'Membro').trim();
@@ -3100,7 +3100,7 @@
           </div>
           <div class="kosmo-card-main-row">
             <div class="kosmo-card-avatar">
-              ${foto ? `<img src="${foto}" alt="${safeNome}" style="width:88px;height:88px;object-fit:cover;object-position:center top;border-radius:50%;" onerror="kosmoImgFallback(this)">` : `<span>${inicial}</span>`}
+              ${foto ? `<img src="${foto}" alt="${safeNome}" style="width:104px;height:104px;object-fit:cover;object-position:center 22%;border-radius:50%;" onerror="kosmoImgFallback(this)">` : `<span>${inicial}</span>`}
             </div>
             <div class="kosmo-card-info">
               <div class="kosmo-card-name">${safeNome}</div>
