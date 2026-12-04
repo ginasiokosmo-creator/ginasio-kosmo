@@ -1424,8 +1424,24 @@
             }
           } catch (_) {}
           window.staffs = staffs;
-          const payload = { members, pendingRegistrations, plans, products, payments, expenses, salaries, maints, punches, staffs, turnos };
-          const resKosmo = await supabaseClient.from('kosmo_data').upsert({ id: 'main_state', payload, updated_at: new Date() });
+          const membersLeves = Array.isArray(members)
+            ? members.map(m => {
+                if (!m || typeof m !== 'object') return m;
+                const copia = { ...m };
+                if (typeof copia.photo === 'string' && copia.photo.length > 65000) copia.photo = '';
+                return copia;
+              })
+            : [];
+          const staffsLeves = Array.isArray(staffs)
+            ? staffs.map(s => {
+                if (!s || typeof s !== 'object') return s;
+                const copia = { ...s };
+                if (typeof copia.photo === 'string' && copia.photo.length > 65000) copia.photo = '';
+                return copia;
+              })
+            : [];
+          const payload = { members: membersLeves, pendingRegistrations, plans, products, payments, expenses, salaries, maints, punches, staffs: staffsLeves, turnos };
+          const resKosmo = await supabaseClient.from('kosmo_data').upsert({ id: 'main_state', payload, updated_at: new Date().toISOString() });
           if (resKosmo && resKosmo.error) {
             console.warn("Aviso upsert kosmo_data:", resKosmo.error.message || resKosmo.error);
           }
