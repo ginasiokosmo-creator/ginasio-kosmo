@@ -195,18 +195,18 @@
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  padding: 12px 8px;
+  padding: 14px 8px;
 }
 .kosmo-card-shell {
-  width: 432px;
+  width: 446px;
   max-width: 100%;
-  min-height: 274px;
+  min-height: 282px;
   border-radius: 14px;
-  background: radial-gradient(circle at 50% 10%, rgba(220, 38, 38, 0.28), transparent 60%),
-              linear-gradient(155deg, #090d16 0%, #141824 55%, #1e090c 100%);
+  background: radial-gradient(circle at 50% 0%, rgba(220, 38, 38, 0.34), transparent 52%),
+              linear-gradient(180deg, #121316 0%, #0b0c0e 100%);
   border: 2px solid #facc15;
-  box-shadow: 0 14px 30px rgba(9, 13, 22, 0.42), 0 0 18px rgba(220, 38, 38, 0.25);
-  padding: 12px 16px 14px;
+  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.45);
+  padding: 10px 18px 16px;
   color: #ffffff;
   font-family: inherit;
   box-sizing: border-box;
@@ -221,73 +221,74 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding-bottom: 6px;
-  border-bottom: 1px solid rgba(250, 204, 21, 0.32);
 }
 .kosmo-card-logo-oval {
-  width: 112px;
-  height: 62px;
+  width: 158px;
+  height: 76px;
   border-radius: 50%;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #2b303a;
-  border: 1.5px solid rgba(250, 204, 21, 0.45);
-  margin-bottom: 3px;
+  background: #a5b4c4;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+  margin-bottom: 5px;
 }
 .kosmo-card-logo-oval img {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  transform: scale(1.12);
+  transform: scale(1.04);
   display: block;
-  filter: contrast(1.06) saturate(1.12);
 }
 .kosmo-card-official-title {
-  font-size: 0.72rem;
+  width: 100%;
+  font-size: 0.78rem;
   font-weight: 900;
-  letter-spacing: 1.3px;
+  letter-spacing: 1.1px;
   text-transform: uppercase;
   color: #facc15;
-  line-height: 1.15;
+  line-height: 1.2;
   text-align: center;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(250, 204, 21, 0.42);
 }
 .kosmo-card-main-row {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   text-align: left;
+  margin-top: 2px;
 }
 .kosmo-card-avatar {
-  width: 104px !important;
-  height: 104px !important;
-  min-width: 104px !important;
-  max-width: 104px !important;
-  max-height: 104px !important;
+  width: 96px !important;
+  height: 96px !important;
+  min-width: 96px !important;
+  max-width: 96px !important;
+  max-height: 96px !important;
   border-radius: 50% !important;
   overflow: hidden !important;
-  border: 2.5px solid #facc15;
-  box-shadow: 0 0 16px rgba(220, 38, 38, 0.55);
-  background: linear-gradient(135deg, #dc2626, #111827);
+  border: 2.5px solid #f59e0b;
+  box-shadow: 0 0 18px rgba(220, 38, 38, 0.65);
+  background: #18181b;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 .kosmo-card-avatar img {
-  width: 104px !important;
-  height: 104px !important;
-  max-width: 104px !important;
-  max-height: 104px !important;
+  width: 96px !important;
+  height: 96px !important;
+  max-width: 96px !important;
+  max-height: 96px !important;
   object-fit: cover !important;
-  object-position: center 22% !important;
-  filter: brightness(1.05) contrast(1.06) !important;
+  object-position: center 20% !important;
   display: block !important;
   border-radius: 50% !important;
 }
 .kosmo-card-avatar span {
-  font-size: 2.1rem;
+  font-size: 1.9rem;
   font-weight: 900;
   color: #facc15;
   line-height: 1;
@@ -297,77 +298,89 @@
   min-width: 0;
 }
 .kosmo-card-name {
-  font-size: 1.02rem;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 1.08rem;
   font-weight: 800;
   color: #ffffff;
   line-height: 1.2;
-  margin-bottom: 5px;
+  margin-bottom: 6px;
   word-break: break-word;
+}
+.kosmo-card-name::before {
+  content: "";
+  width: 3px;
+  height: 18px;
+  border-radius: 2px;
+  background: #ef4444;
+  flex-shrink: 0;
 }
 .kosmo-card-meta-grid {
   width: 100%;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 3px 10px;
+  gap: 4px 12px;
   text-align: left;
-  font-size: 0.74rem;
+  font-size: 0.76rem;
   color: #f3f4f6;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 8px;
-  padding: 6px 8px;
+  padding: 7px 10px;
   box-sizing: border-box;
 }
 .kosmo-card-line {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.28;
+  line-height: 1.3;
 }
 .kosmo-card-line strong {
   color: #facc15;
 }
 .kosmo-card-barcode-box {
   background: #ffffff;
-  border: 1.5px solid #facc15;
-  border-radius: 8px;
-  padding: 4px 8px;
+  border-radius: 10px;
+  padding: 8px 12px 6px;
   text-align: center;
+  margin-top: 2px;
 }
 .kosmo-card-barcode-code {
-  font-size: 0.74rem;
-  font-weight: 800;
-  letter-spacing: 1.6px;
+  font-size: 0.84rem;
+  font-weight: 900;
+  letter-spacing: 1.8px;
   color: #090d16;
-  line-height: 1.1;
+  line-height: 1.15;
+  margin-top: 2px;
 }
 .kosmo-card-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   justify-content: center;
-  margin-top: 10px;
-  max-width: 432px;
+  margin-top: 12px;
+  max-width: 446px;
 }
 .kosmo-card-actions button {
   border: none;
   border-radius: 7px;
-  padding: 7px 12px;
-  font-size: 0.78rem;
+  padding: 8px 14px;
+  font-size: 0.8rem;
   font-weight: 800;
   cursor: pointer;
 }
 .kosmo-btn-pdf {
-  background: linear-gradient(135deg, #facc15, #eab308);
-  color: #090d16;
+  background: #2563eb;
+  color: #ffffff;
 }
 .kosmo-btn-wa {
-  background: linear-gradient(135deg, #22c55e, #15803d);
+  background: #1f8a5b;
   color: #ffffff;
 }
 .kosmo-btn-email {
-  background: linear-gradient(135deg, #dc2626, #991b1b);
+  background: #991b1b;
   color: #ffffff;
-  border: 1px solid rgba(250, 204, 21, 0.55) !important;
 }
 @media print {
   .kosmo-card-shell {
@@ -381,16 +394,16 @@
     print-color-adjust: exact !important;
   }
   .kosmo-card-logo-oval {
-    width: 21mm !important;
-    height: 11.5mm !important;
+    width: 28mm !important;
+    height: 13.5mm !important;
   }
   .kosmo-card-avatar,
   .kosmo-card-avatar img {
-    width: 17mm !important;
-    height: 17mm !important;
-    min-width: 17mm !important;
-    max-width: 17mm !important;
-    max-height: 17mm !important;
+    width: 16mm !important;
+    height: 16mm !important;
+    min-width: 16mm !important;
+    max-width: 16mm !important;
+    max-height: 16mm !important;
   }
 }
 /* <!-- /KOSMO_DIGITAL_CARD_VIP_STYLE --> */
@@ -3101,7 +3114,7 @@
           </div>
           <div class="kosmo-card-main-row">
             <div class="kosmo-card-avatar">
-              ${foto ? `<img src="${foto}" alt="${safeNome}" style="width:104px;height:104px;object-fit:cover;object-position:center 22%;border-radius:50%;" onerror="kosmoImgFallback(this)">` : `<span>${inicial}</span>`}
+              ${foto ? `<img src="${foto}" alt="${safeNome}" style="width:96px;height:96px;object-fit:cover;object-position:center 20%;border-radius:50%;" onerror="kosmoImgFallback(this)">` : `<span>${inicial}</span>`}
             </div>
             <div class="kosmo-card-info">
               <div class="kosmo-card-name">${safeNome}</div>
