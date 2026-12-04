@@ -189,7 +189,7 @@
 
     .totem-view { text-align: center; padding: 20px; background: #f8f9fa; border-radius: 8px; border: 1px solid #dee2e6; }
   
-/* <!-- KOSMO_DIGITAL_CARD_VIP_STYLE --> */
+/* KOSMO_DIGITAL_CARD_VIP_STYLE */
 #digital-card-container {
   display: flex;
   flex-direction: column;
@@ -413,7 +413,7 @@
     max-height: 16mm !important;
   }
 }
-/* <!-- /KOSMO_DIGITAL_CARD_VIP_STYLE --> */
+/* /KOSMO_DIGITAL_CARD_VIP_STYLE */
 
   </style>
 
@@ -1292,16 +1292,34 @@
       setTimeout(async () => {
         try {
           updateCloudBadge(true);
-          const { data, error } = await supabaseClient.from('kosmo_membros').select('*');
-          if (error) {
-            updateCloudBadge(false);
-            return;
+          let data = null;
+          try {
+            const tblRes = await supabaseClient.from('kosmo_membros').select('*');
+            if (!tblRes.error && Array.isArray(tblRes.data)) data = tblRes.data;
+          } catch (_) {}
+          let stateRow = null;
+          try {
+            const stRes = await supabaseClient
+              .from('kosmo_data')
+              .select('payload')
+              .eq('id', 'main_state')
+              .maybeSingle();
+            if (stRes && stRes.data) stateRow = stRes.data;
+          } catch (_) {}
+          if (!stateRow || !stateRow.payload || !Array.isArray(stateRow.payload.members) || stateRow.payload.members.length === 0) {
+            try {
+              const appRes = await supabaseClient
+                .from('app_data')
+                .select('payload')
+                .eq('id', 'main_state')
+                .maybeSingle();
+              if (appRes && appRes.data && appRes.data.payload && Array.isArray(appRes.data.payload.members) && appRes.data.payload.members.length > 0) {
+                stateRow = Object.assign({}, stateRow || {}, {
+                  payload: Object.assign({}, (stateRow && stateRow.payload) || {}, appRes.data.payload)
+                });
+              }
+            } catch (_) {}
           }
-          const { data: stateRow } = await supabaseClient
-            .from('kosmo_data')
-            .select('payload')
-            .eq('id', 'main_state')
-            .maybeSingle();
 
           if (stateRow && stateRow.payload && typeof stateRow.payload === 'object') {
             const p = stateRow.payload;
@@ -1353,8 +1371,10 @@
             window.members = members;
             saveAll(true);
             renderAll();
-          } else if (Array.isArray(members) && members.length > 0) {
+          }
+          if (Array.isArray(members) && members.length > 0) {
             window.members = members;
+            try { localStorage.setItem('kosmo_safe_m', JSON.stringify(members)); } catch (_) {}
             renderAll();
           }
           updateCloudBadge(false);
@@ -8386,7 +8406,7 @@ document.addEventListener('click', function(ev) {
   
   
   
-/* <!-- KOSMO_DATAS_INGRESSO_E_PAGAMENTOS --> */
+/* KOSMO_DATAS_INGRESSO_E_PAGAMENTOS */
     (function() {
       if (window.__kosmoDatasPagamentoInstalled) return;
       window.__kosmoDatasPagamentoInstalled = true;
@@ -8591,9 +8611,9 @@ document.addEventListener('click', function(ev) {
         }, 80);
       }, true);
     })();
-    /* <!-- /KOSMO_DATAS_INGRESSO_E_PAGAMENTOS --> */
+    /* /KOSMO_DATAS_INGRESSO_E_PAGAMENTOS */
   
-/* <!-- KOSMO_SAFE_EDIT_MEMBER_PAYMENT_DATE --> */
+/* KOSMO_SAFE_EDIT_MEMBER_PAYMENT_DATE */
     (function() {
       if (window.__kosmoSafeEditMemberPagInstalled) return;
       window.__kosmoSafeEditMemberPagInstalled = true;
@@ -8665,7 +8685,7 @@ document.addEventListener('click', function(ev) {
         }, 70);
       }, true);
     })();
-    /* <!-- /KOSMO_SAFE_EDIT_MEMBER_PAYMENT_DATE --> */
+    /* /KOSMO_SAFE_EDIT_MEMBER_PAYMENT_DATE */
   </script>
 </body>
 </html>
