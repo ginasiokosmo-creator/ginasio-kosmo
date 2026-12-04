@@ -2721,6 +2721,27 @@
         )
       ) || '';
 
+      const __listaMembers = Array.isArray(window.members) ? window.members : (typeof members !== 'undefined' && Array.isArray(members) ? members : []);
+      const __mFound = (typeof m !== 'undefined' && m)
+        ? m
+        : ((typeof member !== 'undefined' && member)
+          ? member
+          : (__listaMembers.find(x => x && (String(x.id) === String(memberId) || String(x.barcode) === String(memberId) || String(x.name) === String(memberId))) || {}));
+      var m = __mFound;
+
+      const __listaPlanosRaw = (typeof window.plans !== 'undefined' && Array.isArray(window.plans))
+        ? window.plans
+        : ((typeof plans !== 'undefined' && Array.isArray(plans))
+          ? plans
+          : (typeof listaPlanos !== 'undefined' && Array.isArray(listaPlanos) ? listaPlanos : []));
+      var listaPlanos = __listaPlanosRaw.map(p => (typeof p === 'string' ? p : (p && (p.name || p.nome || p.titulo) || ''))).filter(Boolean);
+      if (!listaPlanos.length) {
+        listaPlanos = ['Mensal', 'Estudante', 'Trabalhador', 'Casal'];
+      }
+      var planoAtual = (typeof planoAtual !== 'undefined' && planoAtual)
+        ? planoAtual
+        : String((m && (m.plan || m.plano || m.planoNome)) || listaPlanos[0] || '');
+
             if (planoAtual && !listaPlanos.includes(planoAtual)) listaPlanos.unshift(planoAtual);
 
       const ocupacaoAtual = m.occup || 'Trabalhador(a)';
