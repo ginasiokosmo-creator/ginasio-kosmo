@@ -2776,18 +2776,17 @@
       const rawDataIngresso = m.joinDate || m.date || '';
       const dataIngressoInput = /^\d{4}-\d{2}-\d{2}$/.test(String(rawDataIngresso).slice(0, 10)) ? String(rawDataIngresso).slice(0, 10) : '';
 
-      const __editModalIdResolved = (typeof modalId !== 'undefined' && modalId) ? String(modalId) : 'kosmo-edit-member-modal';
-      let __editModalElResolved = document.getElementById(__editModalIdResolved) || document.getElementById('kosmo-edit-member-modal');
-      if (!__editModalElResolved) {
-        __editModalElResolved = document.createElement('div');
-        __editModalElResolved.id = __editModalIdResolved;
-        __editModalElResolved.style.cssText = 'position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.65);padding:16px;';
-        document.body.appendChild(__editModalElResolved);
+      window.__kosmoEditModalId = window.__kosmoEditModalId || 'kosmo-edit-member-modal';
+      let __kosmoModalTarget = document.getElementById(window.__kosmoEditModalId) || document.getElementById('kosmo-edit-member-modal');
+      if (!__kosmoModalTarget) {
+        __kosmoModalTarget = document.createElement('div');
+        __kosmoModalTarget.id = window.__kosmoEditModalId;
+        __kosmoModalTarget.style.cssText = 'position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.65);padding:16px;';
+        document.body.appendChild(__kosmoModalTarget);
       }
-      if (typeof modalId === 'undefined') { try { globalThis.modalId = __editModalIdResolved; } catch (_) {} }
-      if (typeof modal === 'undefined') { try { globalThis.modal = __editModalElResolved; } catch (_) {} }
-      const modal = (typeof __editModalElResolved !== 'undefined' && __editModalElResolved) ? __editModalElResolved : document.getElementById(__editModalIdResolved);
-      const modalId = __editModalIdResolved;
+      window.__kosmoEditModalEl = __kosmoModalTarget;
+      const modalId = __kosmoModalTarget.id || window.__kosmoEditModalId;
+      const modal = __kosmoModalTarget;
       modal.innerHTML = `
         <div style="background:#fff;color:#111;max-width:740px;width:100%;border-radius:10px;padding:22px;box-shadow:0 12px 32px rgba(0,0,0,0.35);max-height:92vh;overflow-y:auto;">
           <h3 style="margin:0 0 16px;border-left:4px solid #1971c2;padding-left:10px;">Editar Membro</h3>
