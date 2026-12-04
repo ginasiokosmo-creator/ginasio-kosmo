@@ -8152,6 +8152,213 @@ document.addEventListener('click', function(ev) {
 
   
   
+  
+/* <!-- KOSMO_DATAS_INGRESSO_E_PAGAMENTOS --> */
+    (function() {
+      if (window.__kosmoDatasPagamentoInstalled) return;
+      window.__kosmoDatasPagamentoInstalled = true;
+
+      function formatarDataPt(isoOuStr) {
+        if (!isoOuStr) return '';
+        const s = String(isoOuStr).trim();
+        const br = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+        if (br) {
+          return `${br[1].padStart(2, '0')}/${br[2].padStart(2, '0')}/${br[3]}`;
+        }
+        const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (iso) {
+          return `${iso[3]}/${iso[2]}/${iso[1]}`;
+        }
+        const dt = new Date(s);
+        if (!isNaN(dt.getTime())) {
+          return dt.toLocaleDateString('pt-PT');
+        }
+        return s;
+      }
+
+      function toInputDateValue(val) {
+        if (!val) return '';
+        const s = String(val).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+        const br = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+        if (br) {
+          return `${br[3]}-${br[2].padStart(2, '0')}-${br[1].padStart(2, '0')}`;
+        }
+        const dt = new Date(s);
+        if (!isNaN(dt.getTime())) {
+          const y = dt.getFullYear();
+          const m = String(dt.getMonth() + 1).padStart(2, '0');
+          const d = String(dt.getDate()).padStart(2, '0');
+          return `${y}-${m}-${d}`;
+        }
+        return '';
+      }
+
+      function normalizarPagamentosMembro(m) {
+        const lista = [];
+        if (Array.isArray(m.pagamentosMensalidade)) {
+          m.pagamentosMensalidade.forEach((p) => {
+            if (!p) return;
+            const d = typeof p === 'string' ? p : (p.dataPagamento || p.data || p.date || '');
+            if (d) lista.push({ dataPagamento: d, plano: (p && p.plano) || m.plan || '' });
+          });
+        }
+        if (Array.isArray(m.historicoPagamentos)) {
+          m.historicoPagamentos.forEach((p) => {
+            if (!p) return;
+            const d = typeof p === 'string' ? p : (p.dataPagamento || p.data || p.date || '');
+            if (d) lista.push({ dataPagamento: d, plano: (p && p.plano) || m.plan || '' });
+          });
+        }
+        const ultimo = m.dataPagamento || m.ultimoPagamento || m.paymentDate || '';
+        if (ultimo && !lista.some(item => formatarDataPt(item.dataPagamento) === formatarDataPt(ultimo))) {
+          lista.push({ dataPagamento: ultimo, plano: m.plan || '' });
+        }
+        return lista;
+      }
+
+      function enriquecerListaMembros(arr) {
+        if (!Array.isArray(arr)) return arr;
+        return arr.map((m) => {
+          if (!m || typeof m !== 'object') return m;
+          const ingressoVal = m.dataIngresso || m.date || m.ingresso || '';
+          const hist = normalizarPagamentosMembro(m);
+          const ultPag = m.dataPagamento || (hist.length ? hist[hist.length - 1].dataPagamento : '');
+          return {
+            ...m,
+            dataIngresso: ingressoVal,
+            dataPagamento: ultPag,
+            pagamentosMensalidade: hist
+          };
+        });
+      }
+
+      // Sincroniza registos existentes sem apagar nenhum membro
+      try {
+        const rawSafe = localStorage.getItem('kosmo_safe_m');
+        if (rawSafe) {
+          const parsedSafe = JSON.parse(rawSafe);
+          if (Array.isArray(parsedSafe)) {
+            localStorage.setItem('kosmo_safe_m', JSON.stringify(enriquecerListaMembros(parsedSafe)));
+          }
+        }
+      } catch (_) {}
+
+      // Ao submeter novo membro, guarda dataIngresso e dataPagamento/pagamentosMensalidade
+      document.addEventListener('submit', (ev) => {
+        const form = ev.target;
+        if (!form || !form.querySelector || !form.querySelector('#m-data-pagamento')) return;
+        const dataPagEl = document.getElementById('m-data-pagamento');
+        const dataIngEl = document.getElementById('m-date') || document.getElementById('m-ingresso');
+        const dataPag = dataPagEl ? dataPagEl.value : '';
+        const dataIng = dataIngEl ? dataIngEl.value : '';
+
+        setTimeout(() => {
+          try {
+            if (Array.isArray(window.members) && window.members.length > 0) {
+              const ultimo = window.members[window.members.length - 1];
+              if (ultimo) {
+                if (dataIng && !ultimo.dataIngresso) ultimo.dataIngresso = dataIng;
+                if (dataPag) {
+                  ultimo.dataPagamento = dataPag;
+                  const hist = normalizarPagamentosMembro(ultimo);
+                  if (!hist.some(x => formatarDataPt(x.dataPagamento) === formatarDataPt(dataPag))) {
+                    hist.push({ dataPagamento: dataPag, plano: ultimo.plan || '' });
+                  }
+                  ultimo.pagamentosMensalidade = hist;
+                }
+                if (typeof window.saveData === 'function') window.saveData();
+              }
+            }
+          } catch (_) {}
+        }, 60);
+      }, true);
+
+      // Ao clicar em editar membro, preenche dataIngresso, dataPagamento e histórico
+      document.addEventListener('click', (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('button, [onclick]') : null;
+        if (!btn) return;
+        const txt = ((btn.getAttribute('onclick') || '') + ' ' + (btn.title || '') + ' ' + (btn.textContent || '')).toLowerCase();
+        if (!txt.includes('edit')) return;
+
+        setTimeout(() => {
+          const editPag = document.getElementById('edit-m-data-pagamento');
+          const editIng = document.getElementById('edit-m-date') || document.getElementById('edit-m-ingresso');
+          const histBox = document.getElementById('edit-m-historico-pagamentos');
+          const nomeInput = document.getElementById('edit-m-name');
+          const codInput = document.getElementById('edit-m-barcode');
+          if (!editPag && !histBox) return;
+
+          const lista = Array.isArray(window.members) ? window.members : [];
+          const alvo = lista.find((m) => {
+            if (!m) return false;
+            if (codInput && codInput.value && String(m.barcode || '') === String(codInput.value)) return true;
+            if (nomeInput && nomeInput.value && String(m.name || '').trim() === String(nomeInput.value).trim()) return true;
+            return false;
+          });
+
+          if (alvo) {
+            const hist = normalizarPagamentosMembro(alvo);
+            const ultData = alvo.dataPagamento || (hist.length ? hist[hist.length - 1].dataPagamento : '');
+            if (editPag) editPag.value = toInputDateValue(ultData);
+            if (editIng && !editIng.value) {
+              editIng.value = toInputDateValue(alvo.dataIngresso || alvo.date || '');
+            }
+            if (histBox) {
+              const ingFmt = formatarDataPt(alvo.dataIngresso || alvo.date || '');
+              const pagListaFmt = hist.map(h => formatarDataPt(h.dataPagamento)).filter(Boolean);
+              const partes = [];
+              if (ingFmt) partes.push(`Ingresso: <strong>${ingFmt}</strong>`);
+              if (pagListaFmt.length) partes.push(`Pagamentos: <strong>${pagListaFmt.join(', ')}</strong>`);
+              histBox.innerHTML = partes.length ? partes.join(' • ') : 'Sem data de pagamento registada ainda.';
+            }
+          }
+        }, 50);
+      }, true);
+
+      // Ao guardar alterações do membro, atualiza dataIngresso e acrescenta nova data de pagamento se alterada
+      document.addEventListener('click', (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+        if (!btn) return;
+        const label = (btn.textContent || '').trim().toLowerCase();
+        if (!label.includes('guardar')) return;
+
+        const editPag = document.getElementById('edit-m-data-pagamento');
+        const editIng = document.getElementById('edit-m-date') || document.getElementById('edit-m-ingresso');
+        const codInput = document.getElementById('edit-m-barcode');
+        const nomeInput = document.getElementById('edit-m-name');
+        const novaDataPag = editPag ? editPag.value : '';
+        const novaDataIng = editIng ? editIng.value : '';
+
+        setTimeout(() => {
+          try {
+            const lista = Array.isArray(window.members) ? window.members : [];
+            const alvo = lista.find((m) => {
+              if (!m) return false;
+              if (codInput && codInput.value && String(m.barcode || '') === String(codInput.value)) return true;
+              if (nomeInput && nomeInput.value && String(m.name || '').trim() === String(nomeInput.value).trim()) return true;
+              return false;
+            });
+            if (alvo) {
+              if (novaDataIng) {
+                alvo.dataIngresso = novaDataIng;
+                if (!alvo.date) alvo.date = novaDataIng;
+              }
+              if (novaDataPag) {
+                alvo.dataPagamento = novaDataPag;
+                const hist = normalizarPagamentosMembro(alvo);
+                if (!hist.some(item => formatarDataPt(item.dataPagamento) === formatarDataPt(novaDataPag))) {
+                  hist.push({ dataPagamento: novaDataPag, plano: alvo.plan || '' });
+                }
+                alvo.pagamentosMensalidade = hist;
+              }
+              if (typeof window.saveData === 'function') window.saveData();
+            }
+          } catch (_) {}
+        }, 80);
+      }, true);
+    })();
+    /* <!-- /KOSMO_DATAS_INGRESSO_E_PAGAMENTOS --> */
   </script>
 </body>
 </html>
