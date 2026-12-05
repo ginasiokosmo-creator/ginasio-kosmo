@@ -13392,5 +13392,154 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 })();
 </script>
+
+<script id="kosmo-funcionario-emissor-arquivo-v1">
+(function() {
+  let rafEmissor = null;
+
+  function esc(v) {
+    return String(v || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function normStr(v) {
+    return String(v || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  function obterFuncionarioEmissor(tr) {
+    // 1. Verifica se a linha ou dados do registo já indicam operador/funcionário
+    if (tr) {
+      const attrFunc = tr.getAttribute('data-funcionario') || tr.getAttribute('data-operador') || tr.getAttribute('data-emitido-por');
+      if (attrFunc && attrFunc.trim()) return attrFunc.trim();
+    }
+
+    try {
+      const curUser = window.currentUser || window.loggedUser || window.activeUser;
+      if (curUser && typeof curUser === 'object') {
+        const nomeU = curUser.name || curUser.nome || curUser.fullName || curUser.username || '';
+        const roleU = curUser.role || curUser.perfil || curUser.cargo || '';
+        if (nomeU) return roleU ? (nomeU + ' (' + String(roleU).toUpperCase() + ')') : String(nomeU);
+      }
+    } catch (_) {}
+
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || '';
+        if (/session|user|auth|login|operador|staff/i.test(k)) {
+          const raw = localStorage.getItem(k) || '';
+          const mNome = raw.match(/"(?:name|nome|fullName|username)"\s*:\s*"([^"]+)"/i);
+          if (mNome && mNome[1] && !/kosmo_data|supabase/i.test(mNome[1])) {
+            return mNome[1].trim();
+          }
+        }
+      }
+    } catch (_) {}
+
+    const corpoTxt = (document.body ? document.body.innerText : '');
+    if (/Silvio\s+Cabral/i.test(corpoTxt) && /\bADMIN\b/i.test(corpoTxt)) {
+      return 'Silvio Cabral (ADMIN)';
+    }
+
+    const asideTxt = (document.querySelector('aside') ? document.querySelector('aside').innerText : '');
+    const linhasAside = asideTxt.split('\n').map((s) => s.trim()).filter(Boolean);
+    const idxSair = linhasAside.findIndex((l) => /^sair$/i.test(l));
+    if (idxSair > 0) {
+      const cand = linhasAside.slice(Math.max(0, idxSair - 2), idxSair).filter((x) => !/^sair$/i.test(x));
+      if (cand.length) return cand.join(' · ');
+    }
+
+    return 'Funcionário / Receção KOSMO';
+  }
+
+  function anotarEmissorAoLadoDoArquivo() {
+    const area = document.querySelector('main, .main-content, #app') || document.body;
+    if (!area) return;
+
+    const txtArea = normStr(area.innerText || '');
+    const ehCentral = txtArea.includes('central de arquivos') || txtArea.includes('controlo total por pasta');
+    const ehPag = txtArea.includes('historico de pagamentos') || txtArea.includes('controlo total de pagamentos');
+    if (!ehCentral && !ehPag) return;
+
+    area.querySelectorAll('table tbody tr').forEach((tr) => {
+      const tds = Array.from(tr.querySelectorAll('td'));
+      if (tds.length < 2) return;
+      const txtLinha = normStr(tr.innerText || '');
+      if (txtLinha.startsWith('nenhum ') || txtLinha.startsWith('sem ') || txtLinha.startsWith('neste momento nao')) return;
+
+      const emissor = obterFuncionarioEmissor(tr);
+      // Coloca o badge "Emitido por: ..." ao lado do arquivo / descrição (2.ª célula ou célula de descrição)
+      const celArquivo = tds[1] || tds[0];
+      if (!celArquivo) return;
+
+      let badge = celArquivo.querySelector('.kosmo-emissor-badge');
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'kosmo-emissor-badge';
+        badge.style.cssText = 'display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:2px 7px;border-radius:999px;background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;font-size:0.71rem;font-weight:700;white-space:nowrap;vertical-align:middle;';
+        celArquivo.appendChild(badge);
+      }
+      const textoBadge = '👤 Emitido por: ' + emissor;
+      if (badge.textContent !== textoBadge) {
+        badge.textContent = textoBadge;
+      }
+    });
+  }
+
+  // Garante que no modal de pré-visualização da Central de Arquivos aparece o emitente ao lado do arquivo,
+  // sem adicionar o nome do funcionário dentro do recibo/fatura do cliente
+  const abrirOrig = window.kosmoAbrirVisualizacaoLinha;
+  if (typeof abrirOrig === 'function') {
+    window.kosmoAbrirVisualizacaoLinha = function(tr) {
+      abrirOrig(tr);
+      setTimeout(() => {
+        const modal = document.getElementById('kosmo-modal-olho-ver');
+        const corpo = document.getElementById('kosmo-olho-corpo');
+        const titulo = document.getElementById('kosmo-olho-titulo');
+        if (!modal || !corpo || modal.style.display === 'none') return;
+        const ehReciboCliente = /recibo de pagamento/i.test((titulo && titulo.textContent) || '');
+        if (ehReciboCliente) return; // Mantém a fatura/recibo do cliente sem o nome do funcionário
+
+        if (!corpo.querySelector('.kosmo-emissor-linha-modal')) {
+          const emissor = obterFuncionarioEmissor(tr);
+          const alvoBox = corpo.querySelector('div[style*="background:#f8fafc"]') || corpo;
+          const divE = document.createElement('div');
+          divE.className = 'kosmo-emissor-linha-modal';
+          divE.style.cssText = 'display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px dashed #cbd5e1;';
+          divE.innerHTML =
+            '<span style="font-weight:700;color:#334155;">Funcionário / Emitente:</span>' +
+            '<span style="color:#0f172a;font-weight:700;">' + esc(emissor) + '</span>';
+          alvoBox.prepend(divE);
+        }
+      }, 30);
+    };
+  }
+
+  function agendarEmissor() {
+    if (rafEmissor) return;
+    rafEmissor = requestAnimationFrame(() => {
+      rafEmissor = null;
+      anotarEmissorAoLadoDoArquivo();
+    });
+  }
+
+  const obs = new MutationObserver(() => agendarEmissor());
+  if (document.body) {
+    obs.observe(document.body, { childList: true, subtree: true });
+  }
+  setInterval(anotarEmissorAoLadoDoArquivo, 1400);
+  if (document.readyState !== 'loading') {
+    setTimeout(anotarEmissorAoLadoDoArquivo, 250);
+  } else {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(anotarEmissorAoLadoDoArquivo, 250));
+  }
+})();
+</script>
 </body>
 </html>
