@@ -1207,5 +1207,93 @@
   
   
   </script>
+
+<script id="kosmo-totem-wakelock-audio-v1">
+(function() {
+  let wakeLockSentinel = null;
+
+  async function ativarWakeLockEcra() {
+    try {
+      if ('wakeLock' in navigator && navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+        if (!wakeLockSentinel || wakeLockSentinel.released) {
+          wakeLockSentinel = await navigator.wakeLock.request('screen');
+        }
+      }
+    } catch (_) {}
+  }
+
+  function prepararAudioMaximoEFila() {
+    document.querySelectorAll('audio, video').forEach((el) => {
+      try {
+        el.muted = false;
+        el.volume = 1.0;
+      } catch (_) {}
+    });
+
+    if ('speechSynthesis' in window && typeof window.SpeechSynthesisUtterance === 'function') {
+      const origSpeak = window.speechSynthesis.speak.bind(window.speechSynthesis);
+      window.speechSynthesis.speak = function(utterance) {
+        try {
+          if (utterance) {
+            utterance.volume = 1.0;
+          }
+          document.querySelectorAll('audio, video').forEach((el) => {
+            try {
+              if (!el.paused) {
+                el.dataset.kosmoWasPlaying = '1';
+                el.pause();
+              }
+            } catch (_) {}
+          });
+          if (utterance) {
+            const restaurarMedia = () => {
+              document.querySelectorAll('audio, video').forEach((el) => {
+                try {
+                  if (el.dataset.kosmoWasPlaying === '1') {
+                    el.dataset.kosmoWasPlaying = '';
+                    el.play().catch(() => {});
+                  }
+                } catch (_) {}
+              });
+            };
+            const prevEnd = utterance.onend;
+            utterance.onend = function(ev) {
+              restaurarMedia();
+              if (typeof prevEnd === 'function') prevEnd.call(this, ev);
+            };
+            const prevErr = utterance.onerror;
+            utterance.onerror = function(ev) {
+              restaurarMedia();
+              if (typeof prevErr === 'function') prevErr.call(this, ev);
+            };
+            const duracaoMs = Math.max(2500, Math.min(15000, String(utterance.text || '').length * 85));
+            setTimeout(restaurarMedia, duracaoMs);
+          }
+        } catch (_) {}
+        return origSpeak(utterance);
+      };
+    }
+  }
+
+  function recuperarAposHibernacaoOuFoco() {
+    ativarWakeLockEcra();
+    prepararAudioMaximoEFila();
+    try {
+      const inp = document.querySelector('input[type="text"], input:not([type])');
+      if (inp && typeof inp.focus === 'function') inp.focus();
+    } catch (_) {}
+  }
+
+  document.addEventListener('DOMContentLoaded', recuperarAposHibernacaoOuFoco);
+  document.addEventListener('visibilitychange', function() {
+    if (document.visibilityState === 'visible') {
+      recuperarAposHibernacaoOuFoco();
+    }
+  });
+  window.addEventListener('focus', recuperarAposHibernacaoOuFoco);
+  window.addEventListener('pageshow', recuperarAposHibernacaoOuFoco);
+  setInterval(ativarWakeLockEcra, 15000);
+})();
+</script>
 </body>
 </html>

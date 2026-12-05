@@ -8723,5 +8723,321 @@ document.addEventListener('click', function(ev) {
     })();
     /* /KOSMO_SAFE_EDIT_MEMBER_PAYMENT_DATE */
   </script>
+
+<script id="kosmo-extras-checkins-staff-v1">
+(function() {
+  const STAFF_LOG_STORAGE = 'kosmo_staff_checkin_logs_v1';
+  let periodoAtual = localStorage.getItem('kosmo_checkin_period_v1') || 'dia';
+
+  function montarPainelCheckinsEStaff() {
+    const sec = document.getElementById('view-checkins');
+    if (!sec || document.getElementById('kosmo-checkin-period-bar')) return;
+
+    const painel = document.createElement('div');
+    painel.id = 'kosmo-checkin-period-bar';
+    painel.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 14px;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;';
+    painel.innerHTML =
+      '<strong style="font-size:13px;color:#0f172a;margin-right:4px;">Período dos Check-ins:</strong>' +
+      '<button type="button" class="btn-secondary kosmo-period-btn" data-kosmo-period="dia" onclick="setKosmoCheckinPeriod(\'dia\')">Dia</button>' +
+      '<button type="button" class="btn-secondary kosmo-period-btn" data-kosmo-period="semanal" onclick="setKosmoCheckinPeriod(\'semanal\')">Semanais</button>' +
+      '<button type="button" class="btn-secondary kosmo-period-btn" data-kosmo-period="mensal" onclick="setKosmoCheckinPeriod(\'mensal\')">Mensais</button>' +
+      '<button type="button" class="btn-secondary kosmo-period-btn" data-kosmo-period="anual" onclick="setKosmoCheckinPeriod(\'anual\')">Anual</button>' +
+      '<span id="kosmo-checkin-period-count" style="margin-left:auto;font-size:12px;font-weight:700;color:#334155;"></span>';
+
+    const staffBox = document.createElement('div');
+    staffBox.id = 'kosmo-staff-checkin-panel';
+    staffBox.style.cssText = 'margin:12px 0 16px;padding:14px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;';
+    staffBox.innerHTML =
+      '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px;">' +
+        '<h3 style="margin:0;font-size:15px;color:#0f172a;">🪪 Cartão Exclusivo &amp; Registo de Check-ins dos Staffs (Entrada / Saída)</h3>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">' +
+          '<input type="text" id="kosmo-staff-card-code" placeholder="Código / Cartão Staff" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;min-width:170px;">' +
+          '<select id="kosmo-staff-card-action" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;">' +
+            '<option value="auto">Auto (Entrada / Saída)</option>' +
+            '<option value="ENTRADA">Entrada de Serviço</option>' +
+            '<option value="SAIDA">Saída de Serviço</option>' +
+          '</select>' +
+          '<button type="button" class="btn-primary" onclick="registrarCheckinCartaoStaff()">Registar Entrada / Saída</button>' +
+          '<button type="button" class="btn-secondary" onclick="imprimirCartaoStaffExclusivo()">🖨️ Imprimir Cartão Staff</button>' +
+        '</div>' +
+      '</div>' +
+      '<div id="kosmo-staff-card-preview" style="margin-bottom:12px;padding:10px 12px;background:#0f172a;color:#f8fafc;border-radius:10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">' +
+        '<div>' +
+          '<div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#38bdf8;font-weight:700;">CARTÃO EXCLUSIVO STAFF · GINÁSIO KOSMO</div>' +
+          '<div id="kosmo-staff-card-holder" style="font-size:15px;font-weight:800;margin-top:2px;">Selecione ou introduza o código de um Staff</div>' +
+          '<div id="kosmo-staff-card-meta" style="font-size:12px;color:#cbd5e1;margin-top:2px;">Pronto para registo de entrada e saída de serviço</div>' +
+        '</div>' +
+        '<div id="kosmo-staff-card-badge" style="padding:6px 12px;border-radius:999px;background:#1e293b;font-size:12px;font-weight:700;color:#e2e8f0;">AGUARDAR STAFF</div>' +
+      '</div>' +
+      '<div style="overflow-x:auto;">' +
+        '<table style="width:100%;border-collapse:collapse;font-size:13px;">' +
+          '<thead>' +
+            '<tr style="background:#f1f5f9;text-align:left;">' +
+              '<th style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">Staff</th>' +
+              '<th style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">Código / Cartão</th>' +
+              '<th style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">Movimento</th>' +
+              '<th style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">Data / Hora</th>' +
+            '</tr>' +
+          '</thead>' +
+          '<tbody id="kosmo-staff-checkins-tbody">' +
+            '<tr><td colspan="4" style="padding:10px;color:#64748b;">Sem registos de entrada/saída de staff ainda.</td></tr>' +
+          '</tbody>' +
+        '</table>' +
+      '</div>';
+
+    sec.insertBefore(staffBox, sec.firstChild);
+    sec.insertBefore(painel, sec.firstChild);
+
+    const inp = document.getElementById('kosmo-staff-card-code');
+    if (inp) inp.addEventListener('input', renderizarCartaoECheckinsStaff);
+  }
+
+  function lerLogsStaff() {
+    try {
+      if (Array.isArray(window.staffCheckinLogs)) return window.staffCheckinLogs;
+      const raw = localStorage.getItem(STAFF_LOG_STORAGE);
+      const parsed = raw ? JSON.parse(raw) : [];
+      window.staffCheckinLogs = Array.isArray(parsed) ? parsed : [];
+      return window.staffCheckinLogs;
+    } catch (_) {
+      window.staffCheckinLogs = [];
+      return [];
+    }
+  }
+
+  function gravarLogsStaff(lista) {
+    window.staffCheckinLogs = Array.isArray(lista) ? lista : [];
+    try { localStorage.setItem(STAFF_LOG_STORAGE, JSON.stringify(window.staffCheckinLogs)); } catch (_) {}
+    try { if (typeof saveAll === 'function') saveAll(false); } catch (_) {}
+  }
+
+  function obterListaStaff() {
+    if (Array.isArray(window.staffs) && window.staffs.length) return window.staffs;
+    try {
+      if (typeof staffs !== 'undefined' && Array.isArray(staffs)) return staffs;
+    } catch (_) {}
+    try {
+      const raw = localStorage.getItem('kosmo_safe_st');
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function encontrarStaffPorCodigoOuNome(valor) {
+    const q = String(valor || '').trim().toLowerCase();
+    const lista = obterListaStaff();
+    if (!lista.length) return null;
+    if (!q) return lista[0];
+    return lista.find(s =>
+      String(s.barcode || s.codigo || s.code || s.id || s.matricula || '').trim().toLowerCase() === q ||
+      String(s.name || s.nome || '').trim().toLowerCase().includes(q)
+    ) || null;
+  }
+
+  function parseDataRegistro(item) {
+    const cand = item && (item.timestamp || item.createdAt || item.dateTime || item.datetime || item.date || item.data || item.hora);
+    if (!cand) return new Date();
+    const d = new Date(cand);
+    return isNaN(d.getTime()) ? new Date() : d;
+  }
+
+  function dentroDoPeriodo(d, periodo) {
+    const agora = new Date();
+    if (periodo === 'dia') {
+      return d.getFullYear() === agora.getFullYear() &&
+             d.getMonth() === agora.getMonth() &&
+             d.getDate() === agora.getDate();
+    }
+    if (periodo === 'semanal') {
+      const diffDias = (agora.getTime() - d.getTime()) / (1000 * 60 * 60 * 24);
+      return diffDias >= -0.5 && diffDias <= 7.5;
+    }
+    if (periodo === 'mensal') {
+      return d.getFullYear() === agora.getFullYear() &&
+             d.getMonth() === agora.getMonth();
+    }
+    if (periodo === 'anual') {
+      return d.getFullYear() === agora.getFullYear();
+    }
+    return true;
+  }
+
+  function atualizarTabelaCheckinsPorPeriodo() {
+    montarPainelCheckinsEStaff();
+    const sec = document.getElementById('view-checkins');
+    const badge = document.getElementById('kosmo-checkin-period-count');
+    document.querySelectorAll('.kosmo-period-btn').forEach(btn => {
+      const ativo = btn.getAttribute('data-kosmo-period') === periodoAtual;
+      btn.style.background = ativo ? '#0f172a' : '';
+      btn.style.color = ativo ? '#ffffff' : '';
+    });
+
+    const listaCheckins = Array.isArray(window.checkins)
+      ? window.checkins
+      : (Array.isArray(window.punches) ? window.punches : []);
+
+    const filtrados = listaCheckins.filter(c => dentroDoPeriodo(parseDataRegistro(c), periodoAtual));
+    if (badge) {
+      const nomes = { dia: 'Dia', semanal: 'Semanais', mensal: 'Mensais', anual: 'Anual' };
+      badge.textContent = (nomes[periodoAtual] || periodoAtual) + ': ' + filtrados.length + ' registo(s)';
+    }
+
+    if (!sec) return;
+    const linhas = sec.querySelectorAll('tbody tr');
+    linhas.forEach(tr => {
+      if (tr.closest('#kosmo-staff-checkins-tbody')) return;
+      const textoData = tr.textContent || '';
+      const matchData = textoData.match(/(\d{2}\/\d{2}\/\d{4})|(\d{4}-\d{2}-\d{2})/);
+      if (!matchData) return;
+      let dt = null;
+      if (matchData[1]) {
+        const parts = matchData[1].split('/');
+        dt = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]));
+      } else if (matchData[2]) {
+        const parts = matchData[2].split('-');
+        dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      }
+      if (dt && !isNaN(dt.getTime())) {
+        tr.style.display = dentroDoPeriodo(dt, periodoAtual) ? '' : 'none';
+      }
+    });
+  }
+
+  window.setKosmoCheckinPeriod = function(periodo) {
+    periodoAtual = periodo || 'dia';
+    try { localStorage.setItem('kosmo_checkin_period_v1', periodoAtual); } catch (_) {}
+    atualizarTabelaCheckinsPorPeriodo();
+  };
+
+  function renderizarCartaoECheckinsStaff() {
+    montarPainelCheckinsEStaff();
+    const inputEl = document.getElementById('kosmo-staff-card-code');
+    const holderEl = document.getElementById('kosmo-staff-card-holder');
+    const metaEl = document.getElementById('kosmo-staff-card-meta');
+    const badgeEl = document.getElementById('kosmo-staff-card-badge');
+    const tbody = document.getElementById('kosmo-staff-checkins-tbody');
+
+    const staff = encontrarStaffPorCodigoOuNome(inputEl ? inputEl.value : '');
+    const logs = lerLogsStaff();
+
+    if (holderEl && metaEl && badgeEl) {
+      if (staff) {
+        const nome = staff.name || staff.nome || 'Colaborador Staff';
+        const codigo = staff.barcode || staff.codigo || staff.code || staff.id || 'STAFF';
+        const cargo = staff.role || staff.cargo || staff.occup || 'Staff';
+        const ultimo = logs.find(l => String(l.staffCode || '').toLowerCase() === String(codigo).toLowerCase());
+        holderEl.textContent = nome + ' (' + codigo + ')';
+        metaEl.textContent = 'Função: ' + cargo + ' · Último movimento: ' + (ultimo ? (ultimo.tipo + ' em ' + ultimo.dataHora) : 'Sem registo ainda');
+        badgeEl.textContent = ultimo && ultimo.tipo === 'ENTRADA' ? 'EM SERVIÇO' : 'FORA DE SERVIÇO';
+        badgeEl.style.background = ultimo && ultimo.tipo === 'ENTRADA' ? '#166534' : '#334155';
+        badgeEl.style.color = '#ffffff';
+      } else {
+        holderEl.textContent = 'Selecione ou introduza o código de um Staff';
+        metaEl.textContent = 'Pronto para registo de entrada e saída de serviço';
+        badgeEl.textContent = 'AGUARDAR STAFF';
+        badgeEl.style.background = '#1e293b';
+        badgeEl.style.color = '#e2e8f0';
+      }
+    }
+
+    if (tbody) {
+      if (!logs.length) {
+        tbody.innerHTML = '<tr><td colspan="4" style="padding:10px;color:#64748b;">Sem registos de entrada/saída de staff ainda.</td></tr>';
+      } else {
+        tbody.innerHTML = logs.slice(0, 50).map(l => {
+          const isEntrada = String(l.tipo || '').toUpperCase().includes('ENTRADA');
+          const cor = isEntrada ? '#15803d' : '#b91c1c';
+          return '<tr>' +
+            '<td style="padding:8px 10px;border-bottom:1px solid #f1f5f9;font-weight:600;">' + (l.staffName || 'Staff') + '</td>' +
+            '<td style="padding:8px 10px;border-bottom:1px solid #f1f5f9;">' + (l.staffCode || '-') + '</td>' +
+            '<td style="padding:8px 10px;border-bottom:1px solid #f1f5f9;color:' + cor + ';font-weight:700;">' + (isEntrada ? 'Entrada de Serviço' : 'Saída de Serviço') + '</td>' +
+            '<td style="padding:8px 10px;border-bottom:1px solid #f1f5f9;">' + (l.dataHora || '') + '</td>' +
+          '</tr>';
+        }).join('');
+      }
+    }
+  }
+
+  window.registrarCheckinCartaoStaff = function() {
+    const inputEl = document.getElementById('kosmo-staff-card-code');
+    const actionEl = document.getElementById('kosmo-staff-card-action');
+    const staff = encontrarStaffPorCodigoOuNome(inputEl ? inputEl.value : '');
+    if (!staff) {
+      alert('Staff não encontrado. Verifique o código ou nome do colaborador.');
+      return;
+    }
+    const codigo = String(staff.barcode || staff.codigo || staff.code || staff.id || 'STAFF').trim();
+    const nome = String(staff.name || staff.nome || 'Colaborador Staff').trim();
+    const logs = lerLogsStaff();
+    const ultimoDoStaff = logs.find(l => String(l.staffCode || '').toLowerCase() === codigo.toLowerCase());
+
+    let tipo = actionEl ? actionEl.value : 'auto';
+    if (!tipo || tipo === 'auto') {
+      tipo = (!ultimoDoStaff || String(ultimoDoStaff.tipo).toUpperCase() === 'SAIDA') ? 'ENTRADA' : 'SAIDA';
+    }
+
+    const agora = new Date();
+    const dataHora = agora.toLocaleString('pt-PT');
+    const novoRegisto = {
+      id: 'stchk_' + Date.now(),
+      staffId: staff.id || codigo,
+      staffCode: codigo,
+      staffName: nome,
+      tipo: tipo,
+      dataHora: dataHora,
+      timestamp: agora.toISOString()
+    };
+
+    const atualizados = [novoRegisto, ...logs];
+    gravarLogsStaff(atualizados);
+    renderizarCartaoECheckinsStaff();
+    alert(nome + ' (' + codigo + '): ' + (tipo === 'ENTRADA' ? 'Entrada de Serviço' : 'Saída de Serviço') + ' registada às ' + dataHora + '.');
+  };
+
+  window.imprimirCartaoStaffExclusivo = function() {
+    const inputEl = document.getElementById('kosmo-staff-card-code');
+    const staff = encontrarStaffPorCodigoOuNome(inputEl ? inputEl.value : '') || {
+      name: 'Colaborador Staff',
+      barcode: 'STAFF-01',
+      role: 'Staff'
+    };
+    const nome = staff.name || staff.nome || 'Colaborador Staff';
+    const codigo = staff.barcode || staff.codigo || staff.code || staff.id || 'STAFF-01';
+    const cargo = staff.role || staff.cargo || staff.occup || 'Staff';
+    const win = window.open('', '_blank', 'width=440,height=280');
+    if (!win) return;
+    win.document.write(
+      '<html><head><title>Cartão Exclusivo Staff - Ginásio KOSMO</title>' +
+      '<style>body{font-family:Arial,sans-serif;display:flex;justify-content:center;align-items:center;height:100vh;margin:0;background:#f1f5f9;}' +
+      '.card{width:360px;padding:20px;border-radius:14px;background:#0f172a;color:#fff;box-shadow:0 10px 25px rgba(0,0,0,.2);}' +
+      '.tag{font-size:11px;letter-spacing:1.2px;color:#38bdf8;font-weight:700;text-transform:uppercase;}' +
+      '.name{font-size:20px;font-weight:800;margin:8px 0 4px;}' +
+      '.meta{font-size:13px;color:#cbd5e1;margin-bottom:14px;}' +
+      '.code{font-size:16px;font-weight:700;background:#1e293b;padding:8px 12px;border-radius:8px;display:inline-block;}</style></head>' +
+      '<body><div class="card"><div class="tag">CARTÃO EXCLUSIVO STAFF · ENTRADA / SAÍDA</div>' +
+      '<div class="name">' + nome + '</div><div class="meta">Ginásio KOSMO · ' + cargo + '</div>' +
+      '<div class="code">CÓDIGO: ' + codigo + '</div></div></body></html>'
+    );
+    win.document.close();
+    win.focus();
+    setTimeout(function() {
+      try { win.print(); } catch (_) {}
+    }, 200);
+  };
+
+  document.addEventListener('DOMContentLoaded', function() {
+    montarPainelCheckinsEStaff();
+    renderizarCartaoECheckinsStaff();
+    atualizarTabelaCheckinsPorPeriodo();
+  });
+
+  setInterval(function() {
+    renderizarCartaoECheckinsStaff();
+    atualizarTabelaCheckinsPorPeriodo();
+  }, 2000);
+})();
+</script>
 </body>
 </html>
