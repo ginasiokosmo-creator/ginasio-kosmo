@@ -12134,14 +12134,25 @@ document.addEventListener('DOMContentLoaded', function() {
     );
   }
 
-  function enriquecerArquivoPagamento(txtDoc) {
-    const mNome = txtDoc.match(/Identifica[çc][ãa]o\s*\/?\s*Descri[çc][ãa]o:\s*([^\n\r]+)/i);
-    const mCat = txtDoc.match(/Categoria\s*\/?\s*Detalhe:\s*([^\n\r]+)/i);
-    const mVal = txtDoc.match(/Valor\s*\/?\s*Refer[êe]ncia:\s*([^\n\r]+)/i);
-    const mData = txtDoc.match(/Data:\s*([0-9/\-]+)/i);
+  function enriquecerArquivoPagamento(htmlOuTexto) {
+    const semScript = String(htmlOuTexto || '')
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ');
+
+    const tmp = document.createElement('div');
+    tmp.innerHTML = semScript;
+    const txtDoc = (tmp.innerText || tmp.textContent || '')
+      .replace(/window\.onload[\s\S]*$/i, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const mData = txtDoc.match(/Data:\s*([0-9]{2}\/[0-9]{2}\/[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2})/i);
+    const mNome = txtDoc.match(/Identifica[çc][ãa]o\s*\/?\s*Descri[çc][ãa]o:\s*(.+?)(?=\s*(?:Categoria\s*\/?\s*Detalhe:|Valor\s*\/?\s*Refer[êe]ncia:|Data:|$))/i);
+    const mCat = txtDoc.match(/Categoria\s*\/?\s*Detalhe:\s*(.+?)(?=\s*(?:Valor\s*\/?\s*Refer[êe]ncia:|Data:|Identifica[çc][ãa]o|$))/i);
+    const mVal = txtDoc.match(/Valor\s*\/?\s*Refer[êe]ncia:\s*([0-9]+(?:[.,][0-9]+)?)/i);
 
     const valorBruto = mVal && mVal[1] ? mVal[1].trim() : '0';
-    const valorNum = Number(String(valorBruto).replace(/[^\d.,-]/g, '').replace(',', '.'));
+    const valorNum = Number(String(valorBruto).replace(',', '.'));
     const valorFmt = Number.isFinite(valorNum)
       ? valorNum.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' CVE'
       : esc(valorBruto);
@@ -12192,7 +12203,7 @@ document.addEventListener('DOMContentLoaded', function() {
       }
 
       if (/pagamentos\s*&\s*faturas/i.test(txt) || (/fatura/i.test(txt) && /valor\s*\/?\s*refer[êe]ncia:/i.test(txt))) {
-        return origWrite(enriquecerArquivoPagamento(txt));
+        return origWrite(enriquecerArquivoPagamento(str));
       }
 
       return origWrite(str);
