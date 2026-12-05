@@ -11473,5 +11473,515 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 })();
 </script>
+
+<script id="kosmo-admin-central-arquivos-tab-v1">
+(function() {
+  const PASTAS_DEFINICAO = [
+    { id: 'payments', titulo: 'Pagamentos & Faturas', chaves: ['payments'] },
+    { id: 'expenses', titulo: 'Despesas & Contas', chaves: ['expenses'] },
+    { id: 'salaries', titulo: 'Folha de Salários', chaves: ['salaries'] },
+    { id: 'turnos', titulo: 'Relatórios de Turno', chaves: ['turnos'] },
+    { id: 'shiftClosings', titulo: 'Fechos de Conta', chaves: ['shiftClosings'], localKey: 'kosmo_shift_closings_v1' },
+    { id: 'pendingRegistrations', titulo: 'Inscrições Pendentes', chaves: ['pendingRegistrations'] },
+    { id: 'sales', titulo: 'Vendas Loja', chaves: ['sales', 'vendas', 'lojaSales'] },
+    { id: 'punches', titulo: 'Pica Ponto', chaves: ['punches'], localKey: 'kosmo_punches' }
+  ];
+
+  let pastaAtivaId = 'payments';
+  let filtroTexto = '';
+  let viewCentralAberta = false;
+
+  function esc(v) {
+    return String(v || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function ehAdminAtual() {
+    const cands = [window.currentUser, window.loggedUser, window.activeUser, window.sessionUser];
+    for (const c of cands) {
+      if (c && typeof c === 'object') {
+        const r = String(c.role || c.cargo || c.perfil || '').trim().toUpperCase();
+        const u = String(c.username || c.user || c.login || '').trim().toLowerCase();
+        if (r === 'ADMIN' || r.includes('ADMIN') || u === 'admin') return true;
+        if (r || u) return false;
+      }
+    }
+    const rodape = (document.querySelector('aside, [class*="sidebar" i]')?.innerText || '');
+    return /silvio\s+cabral[\s\S]{0,40}\badmin\b/i.test(rodape) || /\badmin\b/i.test(rodape);
+  }
+
+  function lerKosmoData() {
+    try {
+      const raw = localStorage.getItem('kosmo_data');
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function gravarKosmoData(kd) {
+    if (!kd || typeof kd !== 'object') return;
+    try {
+      localStorage.setItem('kosmo_data', JSON.stringify(kd));
+    } catch (_) {}
+    try {
+      if (typeof saveAll === 'function') saveAll();
+      else if (typeof window.saveData === 'function') window.saveData();
+    } catch (_) {}
+  }
+
+  function obterColecaoPasta(pastaDef) {
+    const kd = lerKosmoData();
+    const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : (kd || {});
+
+    for (const k of pastaDef.chaves) {
+      if (Array.isArray(window[k])) return window[k];
+      if (Array.isArray(raiz[k])) return raiz[k];
+    }
+
+    if (pastaDef.localKey) {
+      try {
+        const raw = localStorage.getItem(pastaDef.localKey);
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) return arr;
+        }
+      } catch (_) {}
+    }
+
+    return [];
+  }
+
+  function salvarColecaoPasta(pastaDef, novaLista) {
+    const listaLimpa = Array.isArray(novaLista) ? novaLista : [];
+    const chavePrincipal = pastaDef.chaves[0];
+
+    try { window[chavePrincipal] = listaLimpa; } catch (_) {}
+
+    if (pastaDef.localKey) {
+      try { localStorage.setItem(pastaDef.localKey, JSON.stringify(listaLimpa)); } catch (_) {}
+    }
+
+    const kd = lerKosmoData();
+    if (kd && typeof kd === 'object') {
+      if (kd.payload && typeof kd.payload === 'object') {
+        kd.payload[chavePrincipal] = listaLimpa;
+      } else {
+        kd[chavePrincipal] = listaLimpa;
+      }
+      gravarKosmoData(kd);
+    } else {
+      try {
+        if (typeof saveAll === 'function') saveAll();
+        else if (typeof window.saveData === 'function') window.saveData();
+      } catch (_) {}
+    }
+  }
+
+  function normalizarRegisto(item, idx) {
+    if (!item || typeof item !== 'object') {
+      return {
+        idx,
+        data: '-',
+        titulo: String(item || 'Registo'),
+        categoria: 'Geral',
+        valor: '-',
+        raw: item
+      };
+    }
+
+    const data = item.date || item.dataPt || item.data || (item.createdAt ? String(item.createdAt).slice(0, 10) : '-');
+    const titulo = item.memberName || item.staffName || item.clientName || item.name || item.nome || item.description || item.descricao || item.title || ('Registo #' + (idx + 1));
+    const categoria = item.category || item.categoria || item.type || item.tipo || item.turno || item.plan || item.status || 'Registo';
+    const valorNum = item.totalGanhos ?? item.saldoLiquido ?? item.amount ?? item.value ?? item.valor ?? item.total ?? item.price ?? '';
+    const valor = valorNum !== '' && valorNum !== null && valorNum !== undefined ? String(valorNum) : '-';
+
+    return { idx, data: String(data), titulo: String(titulo), categoria: String(categoria), valor, raw: item };
+  }
+
+  function resumoTextoRegisto(pastaTitulo, reg) {
+    return [
+      'GINÁSIO KOSMO · CENTRAL DE ARQUIVOS (ADMIN)',
+      'Pasta: ' + pastaTitulo,
+      'Data: ' + reg.data,
+      'Identificação / Descrição: ' + reg.titulo,
+      'Categoria / Detalhe: ' + reg.categoria,
+      'Valor / Ref.: ' + reg.valor
+    ].join('\n');
+  }
+
+  window.kosmoCentralEditarItem = function(pastaId, idx) {
+    if (!ehAdminAtual()) return;
+    const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaId);
+    if (!pasta) return;
+    const lista = obterColecaoPasta(pasta).slice();
+    const item = lista[idx];
+    if (!item || typeof item !== 'object') return;
+
+    const atualNome = item.memberName || item.staffName || item.name || item.nome || item.description || item.descricao || '';
+    const novoNome = prompt('Editar Identificação / Descrição:', atualNome);
+    if (novoNome === null) return;
+
+    const atualCat = item.category || item.categoria || item.type || item.tipo || item.turno || '';
+    const novaCat = prompt('Editar Categoria / Detalhe:', atualCat);
+    if (novaCat === null) return;
+
+    const atualVal = item.amount ?? item.value ?? item.valor ?? item.total ?? '';
+    const novoVal = prompt('Editar Valor / Referência:', String(atualVal));
+    if (novoVal === null) return;
+
+    const atualizado = { ...item };
+    if ('memberName' in atualizado) atualizado.memberName = novoNome.trim();
+    else if ('staffName' in atualizado) atualizado.staffName = novoNome.trim();
+    else if ('description' in atualizado) atualizado.description = novoNome.trim();
+    else if ('descricao' in atualizado) atualizado.descricao = novoNome.trim();
+    else atualizado.name = novoNome.trim();
+
+    if ('category' in atualizado) atualizado.category = novaCat.trim();
+    else if ('categoria' in atualizado) atualizado.categoria = novaCat.trim();
+    else if ('tipo' in atualizado) atualizado.tipo = novaCat.trim();
+    else atualizado.type = novaCat.trim();
+
+    const numVal = Number(String(novoVal).replace(',', '.'));
+    if (!Number.isNaN(numVal) && String(novoVal).trim() !== '') {
+      if ('amount' in atualizado) atualizado.amount = numVal;
+      else if ('valor' in atualizado) atualizado.valor = numVal;
+      else if ('total' in atualizado) atualizado.total = numVal;
+      else atualizado.value = numVal;
+    }
+
+    atualizado.updatedAt = new Date().toISOString();
+    lista[idx] = atualizado;
+    salvarColecaoPasta(pasta, lista);
+    renderizarCentralArquivos();
+  };
+
+  window.kosmoCentralEliminarItem = function(pastaId, idx) {
+    if (!ehAdminAtual()) return;
+    const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaId);
+    if (!pasta) return;
+    const lista = obterColecaoPasta(pasta).slice();
+    const norm = normalizarRegisto(lista[idx], idx);
+    if (!confirm('Eliminar permanentemente "' + norm.titulo + '" da pasta ' + pasta.titulo + '?')) return;
+
+    lista.splice(idx, 1);
+    salvarColecaoPasta(pasta, lista);
+    renderizarCentralArquivos();
+  };
+
+  window.kosmoCentralGuardarItem = function(pastaId, idx) {
+    if (!ehAdminAtual()) return;
+    const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaId);
+    if (!pasta) return;
+    const lista = obterColecaoPasta(pasta);
+    const item = lista[idx];
+    if (item === undefined) return;
+
+    const blob = new Blob([JSON.stringify(item, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'kosmo-' + pasta.id + '-' + (idx + 1) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  window.kosmoCentralImprimirItem = function(pastaId, idx) {
+    if (!ehAdminAtual()) return;
+    const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaId);
+    if (!pasta) return;
+    const lista = obterColecaoPasta(pasta);
+    const reg = normalizarRegisto(lista[idx], idx);
+
+    const w = window.open('', '_blank', 'width=760,height=640');
+    if (!w) return;
+    w.document.write(
+      '<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><title>Arquivo KOSMO - ' + esc(pasta.titulo) + '</title>' +
+      '<style>body{font-family:Arial,sans-serif;padding:28px;color:#111827;}h1{color:#7f1d1d;font-size:19px;margin:0 0 6px;}' +
+      '.box{border:1px solid #cbd5e1;border-radius:8px;padding:16px;margin-top:14px;}.row{padding:8px 0;border-bottom:1px dashed #e2e8f0;}' +
+      '.row:last-child{border-bottom:0;}</style></head><body>' +
+      '<h1>GINÁSIO KOSMO — CENTRAL DE ARQUIVOS (ADMIN)</h1>' +
+      '<div>Praia, Terra Branca, 7600 · NIF: 283023805</div>' +
+      '<div class="box">' +
+        '<div class="row"><strong>Pasta:</strong> ' + esc(pasta.titulo) + '</div>' +
+        '<div class="row"><strong>Data:</strong> ' + esc(reg.data) + '</div>' +
+        '<div class="row"><strong>Identificação / Descrição:</strong> ' + esc(reg.titulo) + '</div>' +
+        '<div class="row"><strong>Categoria / Detalhe:</strong> ' + esc(reg.categoria) + '</div>' +
+        '<div class="row"><strong>Valor / Referência:</strong> ' + esc(reg.valor) + '</div>' +
+      '</div>' +
+      '<script>window.onload=function(){window.print();};</' + 'script></body></html>'
+    );
+    w.document.close();
+  };
+
+  window.kosmoCentralWhatsappItem = function(pastaId, idx) {
+    if (!ehAdminAtual()) return;
+    const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaId);
+    if (!pasta) return;
+    const reg = normalizarRegisto(obterColecaoPasta(pasta)[idx], idx);
+    window.open('https://wa.me/?text=' + encodeURIComponent(resumoTextoRegisto(pasta.titulo, reg)), '_blank', 'noopener,noreferrer');
+  };
+
+  window.kosmoCentralEmailItem = function(pastaId, idx) {
+    if (!ehAdminAtual()) return;
+    const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaId);
+    if (!pasta) return;
+    const reg = normalizarRegisto(obterColecaoPasta(pasta)[idx], idx);
+    const subj = encodeURIComponent('Arquivo KOSMO - ' + pasta.titulo + ' (' + reg.titulo + ')');
+    const body = encodeURIComponent(resumoTextoRegisto(pasta.titulo, reg));
+    window.location.href = 'mailto:?subject=' + subj + '&body=' + body;
+  };
+
+  window.kosmoCentralGuardarPasta = function() {
+    if (!ehAdminAtual()) return;
+    const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaAtivaId) || PASTAS_DEFINICAO[0];
+    const lista = obterColecaoPasta(pasta);
+    const blob = new Blob([JSON.stringify(lista, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'kosmo-pasta-' + pasta.id + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  window.kosmoCentralImprimirPasta = function() {
+    if (!ehAdminAtual()) return;
+    const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaAtivaId) || PASTAS_DEFINICAO[0];
+    const lista = obterColecaoPasta(pasta).map(normalizarRegisto);
+    const w = window.open('', '_blank', 'width=900,height=700');
+    if (!w) return;
+    const linhasHtml = lista.length
+      ? lista.map((r) => '<tr><td>' + esc(r.data) + '</td><td>' + esc(r.titulo) + '</td><td>' + esc(r.categoria) + '</td><td>' + esc(r.valor) + '</td></tr>').join('')
+      : '<tr><td colspan="4">Sem registos nesta pasta.</td></tr>';
+    w.document.write(
+      '<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><title>Pasta ' + esc(pasta.titulo) + '</title>' +
+      '<style>body{font-family:Arial,sans-serif;padding:24px;color:#111827;}h1{color:#7f1d1d;font-size:18px;}' +
+      'table{width:100%;border-collapse:collapse;margin-top:12px;}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;font-size:12px;}th{background:#f8fafc;}</style></head><body>' +
+      '<h1>GINÁSIO KOSMO — ' + esc(pasta.titulo) + ' (' + lista.length + ' registos)</h1>' +
+      '<table><thead><tr><th>Data</th><th>Identificação / Descrição</th><th>Categoria / Detalhe</th><th>Valor / Ref.</th></tr></thead><tbody>' +
+      linhasHtml + '</tbody></table><script>window.onload=function(){window.print();};</' + 'script></body></html>'
+    );
+    w.document.close();
+  };
+
+  function esconderCentralAntigaEmOutrasAbas() {
+    document.querySelectorAll('section, div').forEach((el) => {
+      if (el.id === 'kosmo-central-admin-view' || el.closest('#kosmo-central-admin-view')) return;
+      const txt = (el.textContent || '').trim();
+      if (/^Central de Arquivos do Administrador\s*\(Controlo Total por Pasta\)/i.test(txt)) {
+        el.style.display = 'none';
+      }
+    });
+  }
+
+  function renderizarCentralArquivos() {
+    const view = document.getElementById('kosmo-central-admin-view');
+    if (!view) return;
+    if (!ehAdminAtual()) {
+      view.style.display = 'none';
+      return;
+    }
+
+    const pastaAtual = PASTAS_DEFINICAO.find((p) => p.id === pastaAtivaId) || PASTAS_DEFINICAO[0];
+    const registosBrutos = obterColecaoPasta(pastaAtual);
+    const registosNorm = registosBrutos.map(normalizarRegisto).filter((r) => {
+      if (!filtroTexto) return true;
+      const q = filtroTexto.toLowerCase();
+      return r.data.toLowerCase().includes(q) || r.titulo.toLowerCase().includes(q) || r.categoria.toLowerCase().includes(q) || r.valor.toLowerCase().includes(q);
+    });
+
+    const pastasHtml = PASTAS_DEFINICAO.map((p) => {
+      const qtd = obterColecaoPasta(p).length;
+      const ativa = p.id === pastaAtual.id;
+      return (
+        '<button type="button" data-pasta-id="' + esc(p.id) + '" class="kosmo-pasta-pill" style="' +
+          'padding:9px 14px;border-radius:10px;border:1px solid ' + (ativa ? '#b91c1c' : '#cbd5e1') + ';' +
+          'background:' + (ativa ? '#991b1b' : '#ffffff') + ';color:' + (ativa ? '#ffffff' : '#1e293b') + ';' +
+          'font-weight:700;font-size:0.84rem;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 1px 2px rgba(0,0,0,0.05);">' +
+          '<span>📁 ' + esc(p.titulo) + '</span>' +
+          '<span style="padding:1px 7px;border-radius:999px;font-size:0.76rem;background:' + (ativa ? 'rgba(255,255,255,0.22)' : '#f1f5f9') + ';">' + qtd + '</span>' +
+        '</button>'
+      );
+    }).join('');
+
+    const linhasHtml = registosNorm.length
+      ? registosNorm.map((r) => (
+          '<tr style="border-bottom:1px solid #e2e8f0;">' +
+            '<td style="padding:11px 10px;white-space:nowrap;color:#334155;">' + esc(r.data) + '</td>' +
+            '<td style="padding:11px 10px;font-weight:700;color:#0f172a;">' + esc(r.titulo) + '</td>' +
+            '<td style="padding:11px 10px;color:#475569;">' + esc(r.categoria) + '</td>' +
+            '<td style="padding:11px 10px;font-weight:700;color:#111827;">' + esc(r.valor) + '</td>' +
+            '<td style="padding:11px 10px;white-space:nowrap;">' +
+              '<button type="button" onclick="kosmoCentralEditarItem(\'' + esc(pastaAtual.id) + '\',' + r.idx + ')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#0284c7;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Editar</button>' +
+              '<button type="button" onclick="kosmoCentralEliminarItem(\'' + esc(pastaAtual.id) + '\',' + r.idx + ')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#dc2626;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Eliminar</button>' +
+              '<button type="button" onclick="kosmoCentralImprimirItem(\'' + esc(pastaAtual.id) + '\',' + r.idx + ')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#334155;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Imprimir</button>' +
+              '<button type="button" onclick="kosmoCentralGuardarItem(\'' + esc(pastaAtual.id) + '\',' + r.idx + ')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#7c3aed;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Guardar</button>' +
+              '<button type="button" onclick="kosmoCentralWhatsappItem(\'' + esc(pastaAtual.id) + '\',' + r.idx + ')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#16a34a;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">WhatsApp</button>' +
+              '<button type="button" onclick="kosmoCentralEmailItem(\'' + esc(pastaAtual.id) + '\',' + r.idx + ')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#2563eb;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Email</button>' +
+            '</td>' +
+          '</tr>'
+        )).join('')
+      : '<tr><td colspan="5" style="padding:18px;text-align:center;color:#64748b;">Nenhum registo encontrado na pasta <strong>' + esc(pastaAtual.titulo) + '</strong>.</td></tr>';
+
+    view.innerHTML =
+      '<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:22px;box-shadow:0 4px 18px rgba(15,23,42,0.06);">' +
+        '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;border-bottom:2px solid #f1f5f9;padding-bottom:14px;margin-bottom:16px;">' +
+          '<div>' +
+            '<div style="display:inline-block;padding:3px 9px;border-radius:999px;background:#fef2f2;color:#991b1b;font-size:0.75rem;font-weight:800;letter-spacing:0.04em;margin-bottom:6px;">ACESSO EXCLUSIVO ADMINISTRADOR</div>' +
+            '<h2 style="margin:0;font-size:1.32rem;color:#0f172a;">Central de Arquivos do Administrador</h2>' +
+            '<p style="margin:4px 0 0;font-size:0.86rem;color:#64748b;">Controlo total organizado por pasta: editar, eliminar, imprimir, guardar e enviar por Email ou WhatsApp.</p>' +
+          '</div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
+            '<button type="button" onclick="kosmoCentralGuardarPasta()" style="padding:9px 14px;border-radius:8px;border:0;background:#6d28d9;color:#fff;font-weight:700;font-size:0.83rem;cursor:pointer;">Guardar Pasta (.JSON)</button>' +
+            '<button type="button" onclick="kosmoCentralImprimirPasta()" style="padding:9px 14px;border-radius:8px;border:0;background:#1e293b;color:#fff;font-weight:700;font-size:0.83rem;cursor:pointer;">Imprimir Pasta Atual</button>' +
+          '</div>' +
+        '</div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;">' + pastasHtml + '</div>' +
+        '<div style="margin-bottom:14px;">' +
+          '<input id="kosmo-central-busca" type="text" value="' + esc(filtroTexto) + '" placeholder="Pesquisar nesta pasta por nome, data, categoria ou valor..." style="width:100%;max-width:420px;padding:9px 12px;border-radius:8px;border:1px solid #cbd5e1;font-size:0.86rem;">' +
+        '</div>' +
+        '<div style="overflow-x:auto;border:1px solid #e2e8f0;border-radius:10px;">' +
+          '<table style="width:100%;border-collapse:collapse;font-size:0.85rem;">' +
+            '<thead><tr style="background:#f8fafc;border-bottom:1px solid #e2e8f0;text-align:left;color:#475569;">' +
+              '<th style="padding:10px;">Data</th>' +
+              '<th style="padding:10px;">Identificação / Descrição</th>' +
+              '<th style="padding:10px;">Categoria / Detalhe</th>' +
+              '<th style="padding:10px;">Valor / Ref.</th>' +
+              '<th style="padding:10px;">Ações Totais (ADMIN)</th>' +
+            '</tr></thead>' +
+            '<tbody>' + linhasHtml + '</tbody>' +
+          '</table>' +
+        '</div>' +
+      '</div>';
+
+    view.querySelectorAll('.kosmo-pasta-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        pastaAtivaId = btn.getAttribute('data-pasta-id') || 'payments';
+        renderizarCentralArquivos();
+      });
+    });
+
+    const buscaEl = document.getElementById('kosmo-central-busca');
+    if (buscaEl) {
+      buscaEl.addEventListener('input', (e) => {
+        filtroTexto = e.target.value || '';
+        renderizarCentralArquivos();
+      });
+    }
+  }
+
+  function abrirAbaCentralArquivos() {
+    if (!ehAdminAtual()) return;
+    viewCentralAberta = true;
+
+    const areaPrincipal = document.querySelector('main, .main-content, #app') || document.body;
+    Array.from(areaPrincipal.children).forEach((child) => {
+      if (child.id === 'kosmo-central-admin-view') return;
+      if (child.tagName === 'HEADER' || child.classList?.contains('topbar') || child.querySelector?.('#menu-toggle')) return;
+      if (child.style.display !== 'none') {
+        child.dataset.kosmoPrevDisplay = child.style.display || '';
+        child.style.display = 'none';
+      }
+    });
+
+    let view = document.getElementById('kosmo-central-admin-view');
+    if (!view) {
+      view = document.createElement('section');
+      view.id = 'kosmo-central-admin-view';
+      view.style.padding = '18px';
+      areaPrincipal.appendChild(view);
+    }
+    view.style.display = 'block';
+
+    document.querySelectorAll('aside .nav-item, nav .nav-item, [class*="sidebar" i] button, [class*="sidebar" i] a').forEach((b) => {
+      b.classList.remove('active');
+    });
+    const btnCentral = document.getElementById('nav-admin-central-arquivos');
+    if (btnCentral) btnCentral.classList.add('active');
+
+    renderizarCentralArquivos();
+  }
+
+  function fecharAbaCentralArquivos() {
+    if (!viewCentralAberta) return;
+    viewCentralAberta = false;
+    const view = document.getElementById('kosmo-central-admin-view');
+    if (view) view.style.display = 'none';
+
+    const areaPrincipal = document.querySelector('main, .main-content, #app') || document.body;
+    Array.from(areaPrincipal.children).forEach((child) => {
+      if (child.id === 'kosmo-central-admin-view') return;
+      if ('kosmoPrevDisplay' in child.dataset) {
+        child.style.display = child.dataset.kosmoPrevDisplay;
+        delete child.dataset.kosmoPrevDisplay;
+      }
+    });
+  }
+
+  function garantirBotaoMenuAdmin() {
+    const isAdmin = ehAdminAtual();
+    const existente = document.getElementById('nav-admin-central-arquivos');
+
+    if (!isAdmin) {
+      if (existente) existente.style.display = 'none';
+      if (viewCentralAberta) fecharAbaCentralArquivos();
+      return;
+    }
+
+    if (existente) {
+      existente.style.display = '';
+      return;
+    }
+
+    const sidebar = document.querySelector('aside, nav, [class*="sidebar" i]');
+    if (!sidebar) return;
+
+    const refBtn = Array.from(sidebar.querySelectorAll('button, a')).find((b) => /backup|gerir\s+staff|sal[áa]rios/i.test(b.textContent || ''));
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'nav-admin-central-arquivos';
+    btn.className = refBtn ? refBtn.className.replace(/\bactive\b/g, '').trim() : 'nav-item';
+    btn.innerHTML = '🗂️ Central de Arquivos';
+    btn.style.marginTop = '4px';
+    btn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      abrirAbaCentralArquivos();
+    });
+
+    if (refBtn && refBtn.parentElement) {
+      refBtn.insertAdjacentElement('afterend', btn);
+    } else {
+      sidebar.appendChild(btn);
+    }
+  }
+
+  document.addEventListener('click', (ev) => {
+    const alvo = ev.target && ev.target.closest ? ev.target.closest('aside button, aside a, nav button, nav a, .nav-item') : null;
+    if (!alvo || alvo.id === 'nav-admin-central-arquivos') return;
+    fecharAbaCentralArquivos();
+  }, true);
+
+  setInterval(() => {
+    esconderCentralAntigaEmOutrasAbas();
+    garantirBotaoMenuAdmin();
+  }, 400);
+
+  if (document.readyState !== 'loading') {
+    setTimeout(() => { esconderCentralAntigaEmOutrasAbas(); garantirBotaoMenuAdmin(); }, 250);
+  } else {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(() => { esconderCentralAntigaEmOutrasAbas(); garantirBotaoMenuAdmin(); }, 250));
+  }
+})();
+</script>
 </body>
 </html>
