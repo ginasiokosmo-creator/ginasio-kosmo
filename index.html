@@ -11983,5 +11983,224 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 })();
 </script>
+
+<script id="kosmo-pica-ponto-pagamentos-fix-v3">
+(function() {
+  function esc(v) {
+    return String(v || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function normStr(v) {
+    return String(v || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  function obterLogoUrl() {
+    const imgLogo = document.querySelector('aside img[src], header img[src], .logo img[src], [class*="logo" i] img[src]');
+    return imgLogo && imgLogo.src ? imgLogo.src : '';
+  }
+
+  function obterMembros() {
+    const acc = [];
+    if (Array.isArray(window.members)) acc.push(...window.members);
+    try { if (typeof members !== 'undefined' && Array.isArray(members)) acc.push(...members); } catch (_) {}
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        if (kd && Array.isArray(kd.members)) acc.push(...kd.members);
+        if (kd && kd.payload && Array.isArray(kd.payload.members)) acc.push(...kd.payload.members);
+      }
+    } catch (_) {}
+    return acc.filter((m) => m && typeof m === 'object');
+  }
+
+  function obterPagamentos() {
+    const acc = [];
+    if (Array.isArray(window.payments)) acc.push(...window.payments);
+    try { if (typeof payments !== 'undefined' && Array.isArray(payments)) acc.push(...payments); } catch (_) {}
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        if (kd && Array.isArray(kd.payments)) acc.push(...kd.payments);
+        if (kd && kd.payload && Array.isArray(kd.payload.payments)) acc.push(...kd.payload.payments);
+      }
+    } catch (_) {}
+    return acc.filter((p) => p && typeof p === 'object');
+  }
+
+  function resolverNomeCompletoCliente(cand, valor) {
+    const membros = obterMembros();
+    const pagamentos = obterPagamentos();
+
+    if (cand && !/^registo\s*#?\d*$/i.test(String(cand).trim())) {
+      const a = normStr(cand);
+      const m = membros.find((x) => {
+        const n = normStr(x.name || x.nome || x.fullName || '');
+        return n && (n === a || n.includes(a) || a.includes(n));
+      });
+      if (m) return String(m.name || m.nome || m.fullName || cand).trim();
+      return String(cand).trim();
+    }
+
+    const vLimpo = String(valor || '').replace(/[^\d.,-]/g, '').replace(',', '.');
+    const vNum = Number(vLimpo);
+    if (Number.isFinite(vNum) && vNum > 0) {
+      const pMatch = pagamentos.find((p) => {
+        const pv = Number(String(p.amount ?? p.valor ?? p.total ?? '').replace(',', '.'));
+        return Number.isFinite(pv) && pv === vNum;
+      });
+      if (pMatch) {
+        const nomePag = String(pMatch.memberName || pMatch.clientName || pMatch.name || pMatch.nome || '').trim();
+        if (nomePag) return nomePag;
+      }
+    }
+
+    if (membros.length === 1) {
+      return String(membros[0].name || membros[0].nome || membros[0].fullName || 'Cliente KOSMO').trim();
+    }
+
+    return 'Cliente KOSMO';
+  }
+
+  function resolverMesPagamento(clienteNome, textoExtra) {
+    const pagamentos = obterPagamentos();
+    const cNorm = normStr(clienteNome);
+    const pMatch = pagamentos.find((p) => {
+      const pNome = normStr(p.memberName || p.clientName || p.name || p.nome || '');
+      return cNorm && pNome && (pNome === cNorm || pNome.includes(cNorm) || cNorm.includes(pNome));
+    });
+
+    if (pMatch) {
+      const mRaw = String(pMatch.month || pMatch.mes || pMatch.referenceMonth || pMatch.period || '').trim();
+      if (mRaw) return mRaw;
+    }
+
+    const mTexto = String(textoExtra || '').match(/\b(janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s*(?:de|\/|-)\s*\d{4})?\b/i);
+    if (mTexto && mTexto[0]) return mTexto[0];
+
+    const agora = new Date();
+    const mesAtual = agora.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+    return mesAtual.charAt(0).toUpperCase() + mesAtual.slice(1);
+  }
+
+  function enriquecerRegistoPicaPonto(txtDoc) {
+    const mNome = txtDoc.match(/Identifica[çc][ãa]o\s*\/?\s*Descri[çc][ãa]o:\s*([^\n\r]+)/i);
+    const mCat = txtDoc.match(/Categoria\s*\/?\s*Detalhe:\s*([^\n\r]+)/i);
+    const mData = txtDoc.match(/Data:\s*([0-9/\-]+)/i);
+
+    const nome = (mNome && mNome[1] ? mNome[1].trim() : 'Colaborador');
+    const tipoBruto = normStr(mCat && mCat[1] ? mCat[1] : 'entrada');
+    const ehSaida = tipoBruto.includes('saida');
+    const tipoRotulo = ehSaida ? 'Saída' : 'Entrada';
+    const nomeTipoRegisto = ehSaida
+      ? 'Pica Ponto · Registo de Saída (Check-out)'
+      : 'Pica Ponto · Registo de Entrada (Check-in)';
+
+    const agora = new Date();
+    const horaAtual = agora.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const diaSemana = agora.toLocaleDateString('pt-PT', { weekday: 'long' });
+    const dataStr = (mData && mData[1]) ? mData[1].trim() : agora.toLocaleDateString('pt-PT');
+    const logoUrl = obterLogoUrl();
+
+    const carimboHtml = logoUrl
+      ? '<div style="position:absolute;right:18px;bottom:14px;transform:rotate(-13deg);border:2.5px solid rgba(127,29,29,0.75);color:rgba(127,29,29,0.85);border-radius:10px;padding:6px 10px;text-align:center;background:rgba(255,255,255,0.75);"><img src="' + esc(logoUrl) + '" style="width:40px;height:40px;object-fit:contain;display:block;margin:0 auto 2px;"><span style="display:block;font-size:11px;font-weight:900;">PICA PONTO · ' + esc(tipoRotulo.toUpperCase()) + '</span></div>'
+      : '';
+
+    return (
+      '<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><title>' + esc(nomeTipoRegisto) + ' - ' + esc(nome) + '</title>' +
+      '<style>body{font-family:Arial,Helvetica,sans-serif;padding:26px;color:#111827;max-width:740px;margin:0 auto;}' +
+      '.hdr{border-bottom:2.5px solid #7f1d1d;padding-bottom:10px;margin-bottom:16px;}h1{margin:0;color:#7f1d1d;font-size:19px;}' +
+      '.box{position:relative;border:1.5px solid #cbd5e1;border-radius:10px;padding:16px;min-height:170px;overflow:hidden;}' +
+      '.row{padding:8px 0;border-bottom:1px dashed #e2e8f0;}.row:last-of-type{border-bottom:0;}</style></head><body>' +
+      '<div class="hdr"><h1>GINÁSIO KOSMO — ' + esc(nomeTipoRegisto.toUpperCase()) + '</h1>' +
+      '<div style="font-size:12px;color:#475569;margin-top:4px;">Praia, Terra Branca, 7600 · Frente Escola Amor De Deus · NIF: 283023805</div></div>' +
+      '<div class="box">' +
+        '<div class="row"><strong>Colaborador:</strong> ' + esc(nome) + '</div>' +
+        '<div class="row"><strong>Tipo de Registo:</strong> ' + esc(nomeTipoRegisto) + ' (' + esc(tipoRotulo) + ')</div>' +
+        '<div class="row"><strong>Data de Entrada / Registo:</strong> ' + esc(dataStr) + ' (' + esc(diaSemana) + ')</div>' +
+        '<div class="row"><strong>Horário da Entrada / Registo:</strong> ' + esc(horaAtual) + '</div>' +
+        carimboHtml +
+      '</div>' +
+      '<script>window.onload=function(){setTimeout(function(){window.print();},150);};</' + 'script></body></html>'
+    );
+  }
+
+  function enriquecerArquivoPagamento(txtDoc) {
+    const mNome = txtDoc.match(/Identifica[çc][ãa]o\s*\/?\s*Descri[çc][ãa]o:\s*([^\n\r]+)/i);
+    const mCat = txtDoc.match(/Categoria\s*\/?\s*Detalhe:\s*([^\n\r]+)/i);
+    const mVal = txtDoc.match(/Valor\s*\/?\s*Refer[êe]ncia:\s*([^\n\r]+)/i);
+    const mData = txtDoc.match(/Data:\s*([0-9/\-]+)/i);
+
+    const valorBruto = mVal && mVal[1] ? mVal[1].trim() : '0';
+    const valorNum = Number(String(valorBruto).replace(/[^\d.,-]/g, '').replace(',', '.'));
+    const valorFmt = Number.isFinite(valorNum)
+      ? valorNum.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' CVE'
+      : esc(valorBruto);
+
+    const nomeCompleto = resolverNomeCompletoCliente(mNome && mNome[1] ? mNome[1].trim() : '', valorBruto);
+    const mesRef = resolverMesPagamento(nomeCompleto, (mCat && mCat[1] ? mCat[1] : '') + ' ' + txtDoc);
+    const dataDoc = (mData && mData[1]) ? mData[1].trim() : new Date().toLocaleDateString('pt-PT');
+    const logoUrl = obterLogoUrl();
+
+    const carimboHtml = logoUrl
+      ? '<div style="position:absolute;right:18px;bottom:14px;transform:rotate(-14deg);border:2.5px solid rgba(127,29,29,0.78);color:rgba(127,29,29,0.88);border-radius:10px;padding:6px 11px;text-align:center;background:rgba(255,255,255,0.78);"><img src="' + esc(logoUrl) + '" style="width:42px;height:42px;object-fit:contain;display:block;margin:0 auto 2px;"><span style="display:block;font-size:11px;font-weight:900;">PAGO · GINÁSIO KOSMO</span></div>'
+      : '<div style="position:absolute;right:18px;bottom:14px;transform:rotate(-14deg);border:2.5px solid rgba(127,29,29,0.78);color:rgba(127,29,29,0.88);border-radius:10px;padding:6px 11px;text-align:center;font-weight:900;">PAGO · KOSMO</div>';
+
+    return (
+      '<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><title>Recibo de Pagamento - ' + esc(nomeCompleto) + '</title>' +
+      '<style>body{font-family:Arial,Helvetica,sans-serif;padding:24px;color:#111827;max-width:760px;margin:0 auto;}' +
+      '.hdr{border-bottom:2.5px solid #7f1d1d;padding-bottom:10px;margin-bottom:16px;}h1{margin:0;color:#7f1d1d;font-size:19px;}' +
+      '.box{position:relative;border:1.5px solid #cbd5e1;border-radius:10px;padding:16px;min-height:185px;overflow:hidden;}' +
+      '.row{padding:8px 0;border-bottom:1px dashed #e2e8f0;}.row:last-of-type{border-bottom:0;}</style></head><body>' +
+      '<div class="hdr"><h1>GINÁSIO KOSMO — RECIBO DE PAGAMENTO &amp; FATURA</h1>' +
+      '<div style="font-size:12px;color:#475569;margin-top:4px;">Praia, Terra Branca, 7600 · Frente Escola Amor De Deus · NIF: 283023805</div></div>' +
+      '<div class="box">' +
+        '<div class="row"><strong>Nome Completo do Cliente:</strong> ' + esc(nomeCompleto) + '</div>' +
+        '<div class="row"><strong>Mês Referente ao Pagamento:</strong> ' + esc(mesRef) + '</div>' +
+        '<div class="row"><strong>Data do Pagamento:</strong> ' + esc(dataDoc) + '</div>' +
+        '<div class="row"><strong>Valor Pago:</strong> <strong style="color:#7f1d1d;font-size:15px;">' + esc(valorFmt) + '</strong></div>' +
+        carimboHtml +
+      '</div>' +
+      '<script>window.onload=function(){setTimeout(function(){window.print();},150);};</' + 'script></body></html>'
+    );
+  }
+
+  // Envolve window.open para garantir que impressões de Pica Ponto e Pagamentos/Faturas saiam completas
+  const origWindowOpen = window.open.bind(window);
+  window.open = function(url, target, features) {
+    const win = origWindowOpen(url, target, features);
+    if (!win) return win;
+
+    const origWrite = win.document.write.bind(win.document);
+    win.document.write = function(conteudo) {
+      const str = String(conteudo || '');
+      const tmp = document.createElement('div');
+      tmp.innerHTML = str;
+      const txt = tmp.innerText || '';
+
+      if (/categoria\s*\/?\s*detalhe:\s*(entrada|sa[íi]da)/i.test(txt) || /pica\s*ponto/i.test(txt)) {
+        return origWrite(enriquecerRegistoPicaPonto(txt));
+      }
+
+      if (/pagamentos\s*&\s*faturas/i.test(txt) || (/fatura/i.test(txt) && /valor\s*\/?\s*refer[êe]ncia:/i.test(txt))) {
+        return origWrite(enriquecerArquivoPagamento(txt));
+      }
+
+      return origWrite(str);
+    };
+
+    return win;
+  };
+})();
+</script>
 </body>
 </html>
