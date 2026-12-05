@@ -10179,5 +10179,120 @@ document.addEventListener('DOMContentLoaded', function() {
   setInterval(aplicarPermissoesStaff, 2000);
 })();
 </script>
+
+<script id="kosmo-auto-qr-codes-members-staff-v1">
+(function() {
+  function coletarCodigosExistentes(listaMembros, listaStaffs) {
+    const usados = new Set();
+    const add = (val) => {
+      if (val === undefined || val === null) return;
+      const s = String(val).trim().toUpperCase();
+      if (s) usados.add(s);
+    };
+    (Array.isArray(listaMembros) ? listaMembros : []).forEach((m) => {
+      add(m.code); add(m.codigo); add(m.barcode); add(m.qrCode); add(m.qrcode); add(m.gymmerCode);
+    });
+    (Array.isArray(listaStaffs) ? listaStaffs : []).forEach((s) => {
+      add(s.code); add(s.codigo); add(s.barcode); add(s.qrCode); add(s.qrcode); add(s.staffCode);
+    });
+    return usados;
+  }
+
+  function gerarCodigoUnico(prefixo, usados) {
+    for (let i = 0; i < 200; i++) {
+      const num = String(Math.floor(100000 + Math.random() * 900000));
+      const cand = prefixo + num;
+      if (!usados.has(cand.toUpperCase())) {
+        usados.add(cand.toUpperCase());
+        return cand;
+      }
+    }
+    const fallback = prefixo + String(Date.now()).slice(-6);
+    usados.add(fallback.toUpperCase());
+    return fallback;
+  }
+
+  function aplicarCodigosAutomaticosSemAlterarGymmer() {
+    const membersArr = Array.isArray(window.members) ? window.members : (typeof members !== 'undefined' && Array.isArray(members) ? members : null);
+    const staffsArr = Array.isArray(window.staffs) ? window.staffs : (typeof staffs !== 'undefined' && Array.isArray(staffs) ? staffs : null);
+    if (!membersArr && !staffsArr) return;
+
+    const usados = coletarCodigosExistentes(membersArr || [], staffsArr || []);
+    let alterou = false;
+
+    if (Array.isArray(membersArr)) {
+      membersArr.forEach((m) => {
+        if (!m || typeof m !== 'object') return;
+        const existente = String(m.code || m.codigo || m.barcode || m.qrCode || m.qrcode || '').trim();
+        if (existente) {
+          if (!m.code) m.code = existente;
+          if (!m.codigo) m.codigo = existente;
+          if (!m.barcode) m.barcode = existente;
+          return;
+        }
+        const novoCod = gerarCodigoUnico('K', usados);
+        m.code = novoCod;
+        m.codigo = novoCod;
+        m.barcode = novoCod;
+        m.qrCode = novoCod;
+        alterou = true;
+      });
+    }
+
+    if (Array.isArray(staffsArr)) {
+      staffsArr.forEach((s) => {
+        if (!s || typeof s !== 'object') return;
+        const existente = String(s.code || s.codigo || s.barcode || s.qrCode || s.qrcode || s.staffCode || '').trim();
+        if (existente) {
+          if (!s.code) s.code = existente;
+          if (!s.codigo) s.codigo = existente;
+          if (!s.barcode) s.barcode = existente;
+          if (!s.qrCode) s.qrCode = existente;
+          return;
+        }
+        const novoCod = gerarCodigoUnico('STF', usados);
+        s.code = novoCod;
+        s.codigo = novoCod;
+        s.barcode = novoCod;
+        s.qrCode = novoCod;
+        s.staffCode = novoCod;
+        alterou = true;
+      });
+    }
+
+    if (alterou) {
+      try {
+        if (typeof saveAll === 'function') saveAll();
+        else if (typeof window.saveData === 'function') window.saveData();
+      } catch (_) {}
+      try {
+        if (typeof window.renderStaffCardsAdmin === 'function') window.renderStaffCardsAdmin();
+      } catch (_) {}
+    }
+  }
+
+  window.kosmoAtribuirCodigosAutomaticos = aplicarCodigosAutomaticosSemAlterarGymmer;
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(aplicarCodigosAutomaticosSemAlterarGymmer, 250));
+  } else {
+    setTimeout(aplicarCodigosAutomaticosSemAlterarGymmer, 250);
+  }
+
+  let pendente = false;
+  const obs = new MutationObserver(() => {
+    if (pendente) return;
+    pendente = true;
+    requestAnimationFrame(() => {
+      pendente = false;
+      aplicarCodigosAutomaticosSemAlterarGymmer();
+    });
+  });
+  if (document.body) {
+    obs.observe(document.body, { childList: true, subtree: true });
+  }
+  setInterval(aplicarCodigosAutomaticosSemAlterarGymmer, 2500);
+})();
+</script>
 </body>
 </html>
