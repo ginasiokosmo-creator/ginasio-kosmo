@@ -12202,5 +12202,197 @@ document.addEventListener('DOMContentLoaded', function() {
   };
 })();
 </script>
+
+<script id="kosmo-cargos-ginasio-cartao-v1">
+(function() {
+  const CARGOS_GINASIO = [
+    { value: 'admin', label: 'Administrador (Total)', cartao: 'ADMINISTRADOR' },
+    { value: 'gerente_turno', label: 'Gerente / Supervisor de Turno', cartao: 'GERENTE DE TURNO' },
+    { value: 'rececao', label: 'Receção / Atendimento', cartao: 'RECEÇÃO' },
+    { value: 'treinador', label: 'Treinador de Sala / Musculação', cartao: 'TREINADOR' },
+    { value: 'personal_trainer', label: 'Personal Trainer', cartao: 'PERSONAL TRAINER' },
+    { value: 'instrutor_grupo', label: 'Instrutor de Aulas de Grupo / CROSSHITBOX', cartao: 'INSTRUTOR DE GRUPO' },
+    { value: 'avaliacao_fisica', label: 'Avaliação Física / Fisioterapeuta', cartao: 'AVALIAÇÃO FÍSICA' },
+    { value: 'nutricionista', label: 'Nutricionista', cartao: 'NUTRICIONISTA' },
+    { value: 'operador_loja', label: 'Operador de Loja / Suplementos & Bar', cartao: 'OPERADOR DE LOJA' },
+    { value: 'limpeza', label: 'Limpeza & Higienização', cartao: 'LIMPEZA & HIGIENIZAÇÃO' },
+    { value: 'manutencao', label: 'Manutenção & Equipamentos', cartao: 'MANUTENÇÃO' },
+    { value: 'seguranca', label: 'Segurança / Controlo de Acessos', cartao: 'SEGURANÇA' }
+  ];
+
+  function normStr(v) {
+    return String(v || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  function resolverCargoPorValorOuTexto(v) {
+    const n = normStr(v);
+    if (!n) return null;
+    return CARGOS_GINASIO.find((c) =>
+      normStr(c.value) === n ||
+      normStr(c.label) === n ||
+      normStr(c.cartao) === n ||
+      (n === 'recepcao' && c.value === 'rececao')
+    ) || null;
+  }
+
+  function popularSelectsCargos() {
+    document.querySelectorAll('select').forEach((sel) => {
+      const optsTxt = Array.from(sel.options || []).map((o) => normStr(o.textContent || o.value));
+      const ehSelectCargo = optsTxt.some((t) => t.includes('administrador (total)') || (t.includes('rececao') && t.includes('treinador')));
+      if (!ehSelectCargo) return;
+      if (sel.dataset.kosmoCargosPopulated === '1' && sel.options.length >= CARGOS_GINASIO.length) return;
+
+      const valorAnterior = sel.value;
+      const textoAnterior = sel.selectedOptions && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent.trim() : '';
+
+      sel.innerHTML = '';
+      CARGOS_GINASIO.forEach((c) => {
+        const opt = document.createElement('option');
+        opt.value = c.value;
+        opt.textContent = c.label;
+        opt.dataset.cartaoLabel = c.cartao;
+        sel.appendChild(opt);
+      });
+
+      const matchPrev = resolverCargoPorValorOuTexto(valorAnterior) || resolverCargoPorValorOuTexto(textoAnterior);
+      if (matchPrev) {
+        sel.value = matchPrev.value;
+      }
+      sel.dataset.kosmoCargosPopulated = '1';
+    });
+  }
+
+  function obterListaStaffsRef() {
+    if (Array.isArray(window.staffs)) return window.staffs;
+    try { if (typeof staffs !== 'undefined' && Array.isArray(staffs)) return staffs; } catch (_) {}
+    return null;
+  }
+
+  function sincronizarCargoNoStaffECartao(nomeAlvo, loginAlvo, cargoEscolhido) {
+    if (!cargoEscolhido) return;
+    const lista = obterListaStaffsRef();
+    const nNome = normStr(nomeAlvo);
+    const nLogin = normStr(loginAlvo);
+
+    if (Array.isArray(lista)) {
+      const alvo = lista.find((s) => {
+        if (!s || typeof s !== 'object') return false;
+        const sn = normStr(s.name || s.nome || '');
+        const sl = normStr(s.username || s.user || s.login || '');
+        return (nLogin && sl === nLogin) || (nNome && sn === nNome);
+      });
+      if (alvo) {
+        alvo.role = cargoEscolhido.value;
+        alvo.cargo = cargoEscolhido.cartao;
+        alvo.funcao = cargoEscolhido.label;
+        alvo.roleLabel = cargoEscolhido.cartao;
+      }
+    }
+
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        const arr = (kd && kd.payload && Array.isArray(kd.payload.staffs))
+          ? kd.payload.staffs
+          : (kd && Array.isArray(kd.staffs) ? kd.staffs : null);
+        if (Array.isArray(arr)) {
+          const item = arr.find((s) => {
+            const sn = normStr(s.name || s.nome || '');
+            const sl = normStr(s.username || s.user || s.login || '');
+            return (nLogin && sl === nLogin) || (nNome && sn === nNome);
+          });
+          if (item) {
+            item.role = cargoEscolhido.value;
+            item.cargo = cargoEscolhido.cartao;
+            item.funcao = cargoEscolhido.label;
+            item.roleLabel = cargoEscolhido.cartao;
+            localStorage.setItem('kosmo_data', JSON.stringify(kd));
+          }
+        }
+      }
+    } catch (_) {}
+
+    try {
+      if (typeof saveAll === 'function') saveAll();
+      else if (typeof window.saveData === 'function') window.saveData();
+    } catch (_) {}
+  }
+
+  function atualizarRotulosCartoesStaffNoDom() {
+    const lista = obterListaStaffsRef() || [];
+    let dadosStorage = [];
+    try {
+      const kd = JSON.parse(localStorage.getItem('kosmo_data') || '{}');
+      dadosStorage = (kd.payload && Array.isArray(kd.payload.staffs)) ? kd.payload.staffs : (Array.isArray(kd.staffs) ? kd.staffs : []);
+    } catch (_) {}
+
+    const todosStaffs = [...lista, ...dadosStorage].filter((s) => s && typeof s === 'object');
+    if (!todosStaffs.length) return;
+
+    document.querySelectorAll('div, section, article').forEach((card) => {
+      const txt = card.innerText || '';
+      if (!/cart[ãa]o\s+staff|c[óo]digo\s+de\s+barras\s*-\s*entrada/i.test(txt)) return;
+      if (card.children.length > 18) return;
+
+      const st = todosStaffs.find((s) => {
+        const nome = String(s.name || s.nome || '').trim();
+        return nome && txt.includes(nome);
+      });
+      if (!st) return;
+
+      const cargoObj = resolverCargoPorValorOuTexto(st.cargo || st.roleLabel || st.funcao || st.role);
+      if (!cargoObj) return;
+
+      Array.from(card.querySelectorAll('div, span, p')).forEach((el) => {
+        if (el.children.length > 0) return;
+        const t = normStr(el.textContent || '');
+        if (['rececao', 'recepcao', 'treinador', 'admin', 'administrador', 'staff', 'gerente_turno', 'personal_trainer', 'instrutor_grupo', 'avaliacao_fisica', 'nutricionista', 'operador_loja', 'limpeza', 'manutencao', 'seguranca'].includes(t)) {
+          if (el.textContent.trim() !== cargoObj.cartao) {
+            el.textContent = cargoObj.cartao;
+          }
+        }
+      });
+    });
+  }
+
+  // Captura o clique em "+ Adicionar Colaborador" ou "Guardar Alterações" para gravar a função completa
+  document.addEventListener('click', function(ev) {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn) return;
+    const bt = normStr(btn.textContent || '');
+    if (!bt.includes('adicionar colaborador') && !bt.includes('guardar alteracoes')) return;
+
+    const formBox = btn.closest('.modal, section, form, div') || document;
+    const selCargo = Array.from(formBox.querySelectorAll('select')).find((s) => s.dataset.kosmoCargosPopulated === '1');
+    if (!selCargo) return;
+
+    const cargoObj = resolverCargoPorValorOuTexto(selCargo.value);
+    const inputs = Array.from(formBox.querySelectorAll('input[type="text"], input:not([type])'));
+    const nomeVal = inputs[0] ? inputs[0].value.trim() : '';
+    const loginVal = inputs[1] ? inputs[1].value.trim() : '';
+
+    setTimeout(() => {
+      sincronizarCargoNoStaffECartao(nomeVal, loginVal, cargoObj);
+      atualizarRotulosCartoesStaffNoDom();
+    }, 180);
+  }, true);
+
+  setInterval(() => {
+    popularSelectsCargos();
+    atualizarRotulosCartoesStaffNoDom();
+  }, 400);
+
+  if (document.readyState !== 'loading') {
+    setTimeout(() => { popularSelectsCargos(); atualizarRotulosCartoesStaffNoDom(); }, 200);
+  } else {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(() => { popularSelectsCargos(); atualizarRotulosCartoesStaffNoDom(); }, 200));
+  }
+})();
+</script>
 </body>
 </html>
