@@ -13680,6 +13680,7 @@ document.addEventListener('DOMContentLoaded', function() {
 })();
 </script>
 
+
 <script id="kosmo-persistencia-pagamentos-arquivos-v1">
 (function() {
   const CHAVE_ESPELHO = 'kosmo_pagamentos_persistidos_v1';
@@ -13717,20 +13718,74 @@ document.addEventListener('DOMContentLoaded', function() {
     return num.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' CVE';
   }
 
+  function ehNomeValidoCliente(nome) {
+    const n = normStr(nome);
+    if (!n) return false;
+    if (/^--\s*selecione/.test(n) || /selecione\s+o\s+membro/.test(n)) return false;
+    if (n === 'membro / cliente' || n === 'membro/cliente' || n === 'cliente' || n === 'membro') return false;
+    if (/^fat-\d+$/i.test(n) || /^registo\s*#?\d*$/i.test(n)) return false;
+    if (n.includes('silvio cabraladmin') || n.includes('fatura / mensalidade')) return false;
+    return true;
+  }
+
   function lerLista() {
+    let lista = [];
     try {
       const raw = localStorage.getItem(CHAVE_ESPELHO);
-      if (!raw) return [];
-      const arr = JSON.parse(raw);
-      return Array.isArray(arr) ? arr.filter((x) => x && typeof x === 'object' && x.membro) : [];
-    } catch (_) {
-      return [];
-    }
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) {
+          lista = arr.filter((x) => x && typeof x === 'object' && ehNomeValidoCliente(x.membro));
+        }
+      }
+    } catch (_) {}
+
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
+        const colecoes = [];
+        if (raiz && typeof raiz === 'object') {
+          if (Array.isArray(raiz.payments)) colecoes.push(...raiz.payments);
+          if (Array.isArray(raiz.invoices)) colecoes.push(...raiz.invoices);
+          if (Array.isArray(raiz.faturas)) colecoes.push(...raiz.faturas);
+          if (Array.isArray(raiz.pagamentos)) colecoes.push(...raiz.pagamentos);
+        }
+        colecoes.forEach((p, i) => {
+          if (!p || typeof p !== 'object') return;
+          const nome = String(p.memberName || p.clientName || p.name || p.nome || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+          if (!ehNomeValidoCliente(nome)) return;
+          const val = String(p.amount || p.valor || p.total || '').trim();
+          const data = String(p.date || p.data || new Date().toLocaleDateString('pt-PT')).trim();
+          const jaTem = lista.some((x) =>
+            normStr(x.membro) === normStr(nome) &&
+            String(x.valor).replace(/[^\d]/g, '') === val.replace(/[^\d]/g, '') &&
+            x.data === data
+          );
+          if (!jaTem) {
+            lista.push({
+              ref: String(p.id || p.invoiceId || p.ref || ('FAT-' + (lista.length + i + 1))),
+              data: data,
+              mes: String(p.month || p.mes || ''),
+              membro: nome,
+              valor: val || '0',
+              metodo: String(p.method || p.metodo || 'Numerário'),
+              estado: 'Pago',
+              emitidoPor: String(p.emitidoPor || 'Silvio Cabral (ADMIN)')
+            });
+          }
+        });
+      }
+    } catch (_) {}
+
+    return lista;
   }
 
   function gravarLista(lista) {
+    const limpa = lista.filter((x) => x && ehNomeValidoCliente(x.membro));
     try {
-      localStorage.setItem(CHAVE_ESPELHO, JSON.stringify(lista));
+      localStorage.setItem(CHAVE_ESPELHO, JSON.stringify(limpa));
     } catch (_) {}
 
     try {
@@ -13739,7 +13794,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const kd = JSON.parse(kdRaw);
         const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
         if (raiz && typeof raiz === 'object') {
-          raiz.payments = lista.map((p, idx) => ({
+          raiz.payments = limpa.map((p, idx) => ({
             id: p.ref || ('FAT-' + (idx + 1)),
             memberName: p.membro,
             clientName: p.membro,
@@ -13772,8 +13827,11 @@ document.addEventListener('DOMContentLoaded', function() {
       const optTxt = sel.selectedOptions[0].textContent.trim();
       if (!optTxt || /^--\s*selecione/i.test(normStr(optTxt))) continue;
       if (/numerario|dinheiro|transferencia|vinti4|cartao/i.test(normStr(optTxt))) continue;
-      membro = optTxt.replace(/\s*\([^)]*\)\s*$/, '').trim();
-      break;
+      const cand = optTxt.replace(/\s*\([^)]*\)\s*$/, '').trim();
+      if (ehNomeValidoCliente(cand)) {
+        membro = cand;
+        break;
+      }
     }
 
     let valor = '';
@@ -13817,92 +13875,84 @@ document.addEventListener('DOMContentLoaded', function() {
     };
   }
 
-  function absorverLinhasReaisDoHistorico() {
-    const lista = lerLista();
-    let mudou = false;
+  function deduplicarHistoricoVisivel() {
+    const area = document.querySelector('main, .main-content, #app') || document.body;
+    if (!area) return;
+    const cabHist = Array.from(area.querySelectorAll('h2, h3, h4, div')).find((el) =>
+      /hist[óo]rico\s+de\s+pagamentos\s*&\s*faturas/i.test((el.textContent || '').trim())
+    );
+    if (!cabHist) return;
+    const boxHist = cabHist.closest('section, .card, .box') || cabHist.parentElement;
+    const tbodyHist = boxHist ? boxHist.querySelector('table tbody') : null;
+    if (!tbodyHist) return;
 
-    document.querySelectorAll('table tbody tr').forEach((tr) => {
-      const txt = normStr(tr.innerText || '');
-      if (!txt || txt.startsWith('nenhum ') || txt.startsWith('sem ')) return;
-      const tds = Array.from(tr.querySelectorAll('td')).map((td) => {
-        const c = td.cloneNode(true);
-        c.querySelectorAll('button, a, .kosmo-olho-ver-btn, .kosmo-share-group, .kosmo-emissor-badge').forEach((b) => b.remove());
-        return (c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim();
-      });
-
-      // Só absorve linhas com data válida DD/MM/AAAA e sem "FAT-" na primeira coluna nem "ADMIN" colado
-      if (tds.length >= 3 && /^\d{2}\/\d{2}\/\d{4}$/.test(tds[0]) && tds[1]) {
-        const nomeLimpo = tds[1].replace(/\s*\([^)]*\)\s*$/, '').replace(/ADMIN$/i, '').trim();
-        if (!nomeLimpo || /^--\s*selecione/i.test(normStr(nomeLimpo)) || /^fat-\d+$/i.test(nomeLimpo)) return;
-        const valLimpo = tds[2];
-        const existe = lista.some((x) =>
-          normStr(x.membro) === normStr(nomeLimpo) &&
-          x.data === tds[0] &&
-          String(x.valor).replace(/[^\d]/g, '') === String(valLimpo).replace(/[^\d]/g, '')
-        );
-        if (!existe) {
-          const agora = new Date();
-          const mesExt = agora.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
-          lista.push({
-            ref: 'FAT-' + (lista.length + 1),
-            data: tds[0],
-            mes: mesExt.charAt(0).toUpperCase() + mesExt.slice(1),
-            membro: nomeLimpo,
-            valor: valLimpo,
-            metodo: tds[3] || 'Numerário',
-            estado: 'Pago',
-            emitidoPor: obterEmitente(),
-            timestamp: Date.now()
-          });
-          mudou = true;
-        }
+    const vistas = new Set();
+    Array.from(tbodyHist.querySelectorAll('tr')).forEach((tr) => {
+      const chave = normStr((tr.innerText || '').replace(/\s+/g, ' '));
+      if (!chave) return;
+      if (vistas.has(chave)) {
+        tr.remove();
+      } else {
+        vistas.add(chave);
       }
     });
-
-    if (mudou) gravarLista(lista);
-    return lista;
   }
 
-  function sincronizarControloTotal() {
-    const lista = absorverLinhasReaisDoHistorico();
+  function sincronizarCentralArquivos() {
+    const lista = lerLista();
     if (!lista.length) return;
 
     const area = document.querySelector('main, .main-content, #app') || document.body;
     if (!area) return;
 
-    const cabCtrl = Array.from(area.querySelectorAll('h2, h3, h4, div')).find((el) =>
-      /controlo\s+total\s+de\s+pagamentos\s*&\s*faturas/i.test((el.textContent || '').trim())
-    );
-    if (!cabCtrl) return;
+    const txtArea = normStr(area.innerText || '');
+    const naCentral = txtArea.includes('central de arquivos do administrador');
+    if (!naCentral) return;
 
-    const boxCtrl = cabCtrl.closest('section, .card, .box') || cabCtrl.parentElement;
-    const tbodyCtrl = boxCtrl ? boxCtrl.querySelector('table tbody') : null;
-    if (!tbodyCtrl) return;
+    // Atualiza o contador do botão da pasta "Pagamentos & Faturas" se estiver em 0
+    const botoesPasta = Array.from(area.querySelectorAll('button, a, [role="tab"]'));
+    const btnPag = botoesPasta.find((el) => /^pagamentos\s*&\s*faturas/i.test(normStr(el.textContent || '')));
+    if (btnPag) {
+      const spansNum = Array.from(btnPag.querySelectorAll('span, badge')).filter((s) => /^\s*\d+\s*$/.test(s.textContent || ''));
+      if (spansNum.length && Number(spansNum[0].textContent.trim()) === 0) {
+        spansNum[0].textContent = String(lista.length);
+      } else if (!spansNum.length && /\b0\b/.test(btnPag.textContent || '')) {
+        btnPag.textContent = (btnPag.textContent || '').replace(/\b0\b/, String(lista.length));
+      }
+    }
 
-    const linhasReais = Array.from(tbodyCtrl.querySelectorAll('tr')).filter((r) => {
+    const tbodyArq = area.querySelector('table tbody');
+    if (!tbodyArq) return;
+
+    // Se a tabela mostrar "Nenhum registo encontrado na pasta Pagamentos & Faturas", preenche com os pagamentos guardados
+    const linhasVaziasPag = Array.from(tbodyArq.querySelectorAll('tr')).filter((r) => {
       const t = normStr(r.innerText || '');
-      return t && !t.startsWith('nenhum ') && !t.startsWith('sem ');
+      return t.includes('nenhum registo encontrado na pasta pagamentos') || t.includes('sem registos nesta pasta');
     });
 
-    // Se o Controlo Total estiver vazio ou tiver menos linhas do que os pagamentos registados, reidrata
-    if (linhasReais.length < lista.length) {
-      tbodyCtrl.innerHTML = '';
+    if (linhasVaziasPag.length) {
+      linhasVaziasPag.forEach((r) => r.remove());
       lista.forEach((p, idx) => {
         const tr = document.createElement('tr');
-        tr.dataset.kosmoRef = p.ref || ('FAT-' + (idx + 1));
         tr.dataset.kosmoMembro = p.membro;
         tr.dataset.kosmoValor = p.valor;
         tr.dataset.kosmoData = p.data;
         tr.dataset.kosmoMetodo = p.metodo;
         tr.innerHTML =
-          '<td style="padding:8px 10px;font-weight:700;">' + esc(p.ref || ('FAT-' + (idx + 1))) + '</td>' +
-          '<td style="padding:8px 10px;font-weight:700;">' + esc(p.membro) + '</td>' +
-          '<td style="padding:8px 10px;">' + esc(formatarCVE(p.valor)) + '</td>' +
-          '<td style="padding:8px 10px;color:#15803d;font-weight:700;">' + esc(p.estado || 'Pago') + '</td>' +
+          '<td style="padding:8px 10px;">' + esc(p.data) + '</td>' +
+          '<td style="padding:8px 10px;font-weight:800;">' + esc(p.membro) + ' (' + esc(p.ref || ('FAT-' + (idx + 1))) + ')</td>' +
+          '<td style="padding:8px 10px;">Fatura / Mensalidade (' + esc(p.metodo) + ')</td>' +
+          '<td style="padding:8px 10px;font-weight:700;">' + esc(formatarCVE(p.valor)) + '</td>' +
+          '<td style="padding:8px 10px;white-space:nowrap;"></td>' +
           '<td style="padding:8px 10px;white-space:nowrap;"></td>';
-        tbodyCtrl.appendChild(tr);
+        tbodyArq.appendChild(tr);
       });
     }
+  }
+
+  function cicloSeguro() {
+    deduplicarHistoricoVisivel();
+    sincronizarCentralArquivos();
   }
 
   document.addEventListener('click', (ev) => {
@@ -13916,7 +13966,7 @@ document.addEventListener('DOMContentLoaded', function() {
         cap.ref = 'FAT-' + (lista.length + 1);
         lista.push(cap);
         gravarLista(lista);
-        setTimeout(sincronizarControloTotal, 150);
+        setTimeout(cicloSeguro, 150);
       }
     }
   }, true);
@@ -13925,7 +13975,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (rafSync) return;
     rafSync = requestAnimationFrame(() => {
       rafSync = null;
-      sincronizarControloTotal();
+      cicloSeguro();
     });
   }
 
@@ -13933,11 +13983,11 @@ document.addEventListener('DOMContentLoaded', function() {
   if (document.body) {
     obs.observe(document.body, { childList: true, subtree: true });
   }
-  setInterval(sincronizarControloTotal, 1200);
+  setInterval(cicloSeguro, 1400);
   if (document.readyState !== 'loading') {
-    setTimeout(sincronizarControloTotal, 250);
+    setTimeout(cicloSeguro, 250);
   } else {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(sincronizarControloTotal, 250));
+    document.addEventListener('DOMContentLoaded', () => setTimeout(cicloSeguro, 250));
   }
 })();
 </script>
