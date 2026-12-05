@@ -13732,5 +13732,179 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 })();
 </script>
+
+<script id="kosmo-controlo-total-nome-v1">
+(function() {
+  let rafNome = null;
+
+  function normStr(v) {
+    return String(v || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  function ehPlaceholderNome(v) {
+    const n = normStr(v);
+    if (!n) return true;
+    if (n === 'membro / cliente' || n === 'membro/cliente' || n === 'cliente' || n === 'membro') return true;
+    if (/^--\s*selecione/.test(n) || /selecione\s+o\s+membro/.test(n)) return true;
+    if (/^registo\s*#?\d*$/i.test(n)) return true;
+    return false;
+  }
+
+  function obterDadosKosmo() {
+    let membersArr = [];
+    let paymentsArr = [];
+
+    if (Array.isArray(window.members)) membersArr.push(...window.members);
+    try { if (typeof members !== 'undefined' && Array.isArray(members)) membersArr.push(...members); } catch (_) {}
+
+    if (Array.isArray(window.payments)) paymentsArr.push(...window.payments);
+    try { if (typeof payments !== 'undefined' && Array.isArray(payments)) paymentsArr.push(...payments); } catch (_) {}
+
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
+        if (raiz && Array.isArray(raiz.members)) membersArr.push(...raiz.members);
+        if (raiz && Array.isArray(raiz.payments)) paymentsArr.push(...raiz.payments);
+      }
+    } catch (_) {}
+
+    return {
+      members: membersArr.filter((m) => m && typeof m === 'object'),
+      payments: paymentsArr.filter((p) => p && typeof p === 'object')
+    };
+  }
+
+  function resolverNomeParaLinha(refFatura, valorLinha, idxLinha) {
+    const { members: mList, payments: pList } = obterDadosKosmo();
+    const numRefMatch = String(refFatura || '').match(/(\d+)/);
+    const idxRef = numRefMatch ? (parseInt(numRefMatch[1], 10) - 1) : idxLinha;
+
+    // 1. Tenta obter da tabela Histórico de Pagamentos & Faturas na mesma página
+    const linhasHist = Array.from(document.querySelectorAll('table tbody tr')).filter((r) => {
+      const t = Array.from(r.querySelectorAll('td')).map((c) => {
+        const cl = c.cloneNode(true);
+        cl.querySelectorAll('button, a, .kosmo-emissor-badge, .kosmo-olho-ver-btn, .kosmo-share-group').forEach((b) => b.remove());
+        return (cl.innerText || '').trim();
+      });
+      return t.length >= 2 && /\d{2}\/\d{2}\/\d{4}/.test(t[0]);
+    });
+
+    const nomesHist = linhasHist.map((r) => {
+      const cl = r.querySelectorAll('td')[1].cloneNode(true);
+      cl.querySelectorAll('button, a, .kosmo-emissor-badge, .kosmo-olho-ver-btn, .kosmo-share-group').forEach((b) => b.remove());
+      return (cl.innerText || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+    }).filter((n) => !ehPlaceholderNome(n));
+
+    if (idxRef >= 0 && nomesHist[idxRef]) return nomesHist[idxRef];
+
+    // 2. Tenta dos pagamentos / membros em kosmo_data
+    if (pList.length) {
+      const pag = pList.find((p) => String(p.id || p.invoiceId || p.ref || '').toUpperCase() === String(refFatura || '').toUpperCase())
+        || (idxRef >= 0 && pList[idxRef] ? pList[idxRef] : null)
+        || pList.find((p) => {
+          const pv = String(p.amount || p.valor || '').replace(/[^\d]/g, '');
+          const lv = String(valorLinha || '').replace(/[^\d]/g, '');
+          return pv && lv && pv === lv;
+        });
+      if (pag) {
+        const cand = String(pag.memberName || pag.clientName || pag.name || pag.nome || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+        if (!ehPlaceholderNome(cand)) return cand;
+        if (pag.memberId || pag.memberCode || pag.codigo) {
+          const cod = String(pag.memberId || pag.memberCode || pag.codigo).trim();
+          const m = mList.find((x) => String(x.id || x.code || x.codigo || '').trim() === cod);
+          if (m) return String(m.name || m.nome || m.fullName || '').trim();
+        }
+      }
+    }
+
+    // 3. Tenta do select visível em Registo de Pagamento
+    const sel = document.querySelector('select[id*="member" i], select[id*="membro" i]');
+    if (sel && sel.selectedOptions && sel.selectedOptions[0]) {
+      const opt = sel.selectedOptions[0].textContent.replace(/\s*\([^)]*\)\s*$/, '').trim();
+      if (!ehPlaceholderNome(opt)) return opt;
+    }
+
+    return nomesHist[0] || '';
+  }
+
+  function preencherNomesNoControloTotal() {
+    const area = document.querySelector('main, .main-content, #app') || document.body;
+    if (!area) return;
+
+    const cabControlo = Array.from(area.querySelectorAll('h2, h3, h4, div')).find((el) =>
+      /controlo\s+total\s+de\s+pagamentos\s*&\s*faturas/i.test((el.textContent || '').trim())
+    );
+    if (!cabControlo) return;
+
+    const container = cabControlo.closest('section, .card, .box') || cabControlo.parentElement;
+    if (!container) return;
+
+    const linhas = Array.from(container.querySelectorAll('table tbody tr'));
+    linhas.forEach((tr, idx) => {
+      const tds = Array.from(tr.querySelectorAll('td'));
+      if (tds.length < 2) return;
+
+      const refTxt = (tds[0].innerText || '').trim();
+      const valTxt = tds[2] ? (tds[2].innerText || '').trim() : '';
+      const tdNome = tds[1];
+
+      const clone = tdNome.cloneNode(true);
+      clone.querySelectorAll('button, a, .kosmo-emissor-badge, .kosmo-olho-ver-btn, .kosmo-share-group').forEach((b) => b.remove());
+      const textoAtual = (clone.innerText || '').replace(/\s+/g, ' ').trim();
+
+      if (!ehPlaceholderNome(textoAtual)) return;
+
+      const nomeReal = resolverNomeParaLinha(refTxt, valTxt, idx);
+      if (!nomeReal) return;
+
+      const badge = tdNome.querySelector('.kosmo-emissor-badge');
+      const spanNome = tdNome.querySelector('.kosmo-nome-controlo-resolvido') || document.createElement('span');
+      spanNome.className = 'kosmo-nome-controlo-resolvido';
+      spanNome.style.cssText = 'font-weight:700;color:#0f172a;';
+      spanNome.textContent = nomeReal;
+
+      // Substitui o texto placeholder mantendo o badge do emitente se existir
+      Array.from(tdNome.childNodes).forEach((no) => {
+        if (no === badge || no === spanNome) return;
+        if (no.nodeType === Node.TEXT_NODE) {
+          no.textContent = '';
+        } else if (no.nodeType === Node.ELEMENT_NODE && !no.classList.contains('kosmo-emissor-badge')) {
+          const txtNo = normStr(no.textContent || '');
+          if (ehPlaceholderNome(txtNo)) no.textContent = '';
+        }
+      });
+
+      if (!spanNome.parentElement) {
+        tdNome.insertBefore(spanNome, badge || tdNome.firstChild);
+      }
+    });
+  }
+
+  function agendarControloNome() {
+    if (rafNome) return;
+    rafNome = requestAnimationFrame(() => {
+      rafNome = null;
+      preencherNomesNoControloTotal();
+    });
+  }
+
+  const obs = new MutationObserver(() => agendarControloNome());
+  if (document.body) {
+    obs.observe(document.body, { childList: true, subtree: true });
+  }
+  setInterval(preencherNomesNoControloTotal, 1200);
+  if (document.readyState !== 'loading') {
+    setTimeout(preencherNomesNoControloTotal, 250);
+  } else {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(preencherNomesNoControloTotal, 250));
+  }
+})();
+</script>
 </body>
 </html>
