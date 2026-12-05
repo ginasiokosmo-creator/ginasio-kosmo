@@ -9464,7 +9464,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const turno = s.shift || '---';
     const contacto = s.phone || '---';
     const codigo = s.barcode || s.codigoStaff || s.code || ('STF-' + String(s.id || '').slice(-4));
-    const foto = s.photo || s.foto || '';
+    const foto = (typeof window.kosmoExtrairFoto === 'function') ? window.kosmoExtrairFoto(s) : (s.photo || s.foto || '');
     const inicial = String(nome).trim().charAt(0).toUpperCase() || 'S';
 
     const avatar = foto
@@ -9675,6 +9675,111 @@ document.addEventListener('DOMContentLoaded', function() {
 
   const mo = new MutationObserver(ligarEnterNosCamposDeAcesso);
   mo.observe(document.documentElement, { childList: true, subtree: true });
+})();
+</script>
+
+<script id="kosmo-staff-photo-fix-v1">
+(function() {
+  window.kosmoExtrairFoto = function(obj) {
+    if (!obj || typeof obj !== 'object') return '';
+    const campos = [obj.photo, obj.foto, obj.avatar, obj.picture, obj.image, obj.imagem, obj.fotoUrl, obj.photoUrl];
+    for (const c of campos) {
+      if (typeof c === 'string' && c.trim().length > 25) return c.trim();
+    }
+    return '';
+  };
+
+  function comprimirFotoStaff(dataUrl, maxDim, qualidade) {
+    return new Promise((resolve) => {
+      if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+        resolve(dataUrl || '');
+        return;
+      }
+      const img = new Image();
+      img.onload = function() {
+        try {
+          const lim = maxDim || 320;
+          let w = img.width || lim;
+          let h = img.height || lim;
+          if (w > lim || h > lim) {
+            if (w >= h) { h = Math.max(1, Math.round((h * lim) / w)); w = lim; }
+            else { w = Math.max(1, Math.round((w * lim) / h)); h = lim; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) { resolve(dataUrl); return; }
+          ctx.drawImage(img, 0, 0, w, h);
+          const out = canvas.toDataURL('image/jpeg', qualidade || 0.84);
+          resolve(out && out.length > 30 ? out : dataUrl);
+        } catch (_) {
+          resolve(dataUrl);
+        }
+      };
+      img.onerror = function() { resolve(dataUrl); };
+      img.src = dataUrl;
+    });
+  }
+
+  let ultimaFotoSelecionadaStaff = '';
+
+  document.addEventListener('change', function(e) {
+    const inp = e.target;
+    if (!inp || inp.tagName !== 'INPUT' || inp.type !== 'file') return;
+    const dentroStaff = inp.closest('#staff-modal, #modal-staff, #view-staff, [id*="staff" i], [class*="staff" i]');
+    if (!dentroStaff) return;
+    const file = inp.files && inp.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async function() {
+      const bruto = typeof reader.result === 'string' ? reader.result : '';
+      if (!bruto) return;
+      const otimizada = await comprimirFotoStaff(bruto, 320, 0.84);
+      ultimaFotoSelecionadaStaff = otimizada || bruto;
+
+      const modal = inp.closest('.modal, [role="dialog"], form') || dentroStaff;
+      const prev = modal.querySelector('img[id*="prev" i], img[id*="foto" i], img[id*="photo" i], img');
+      if (prev) {
+        prev.src = ultimaFotoSelecionadaStaff;
+        prev.style.display = 'inline-block';
+      }
+    };
+    reader.readAsDataURL(file);
+  }, true);
+
+  document.addEventListener('click', function(e) {
+    const btn = e.target && e.target.closest('button');
+    if (!btn) return;
+    const txt = (btn.textContent || '').toLowerCase();
+    if (!/guardar|salvar|atualizar|confirmar/.test(txt)) return;
+    const modal = btn.closest('.modal, [role="dialog"], form, [id*="staff" i]');
+    if (!modal || !ultimaFotoSelecionadaStaff) return;
+
+    const nomeInp = modal.querySelector('input[id*="name" i], input[id*="nome" i], input[type="text"]');
+    const nomeVal = nomeInp ? String(nomeInp.value || '').trim().toLowerCase() : '';
+    const fotoParaGuardar = ultimaFotoSelecionadaStaff;
+
+    setTimeout(function() {
+      const lista = Array.isArray(window.staffs) ? window.staffs : (typeof staffs !== 'undefined' ? staffs : []);
+      if (!Array.isArray(lista) || !lista.length) return;
+      let alvo = nomeVal ? lista.find((s) => String(s.name || s.nome || '').trim().toLowerCase() === nomeVal) : null;
+      if (!alvo && lista.length) alvo = lista[lista.length - 1];
+      if (alvo) {
+        alvo.photo = fotoParaGuardar;
+        alvo.foto = fotoParaGuardar;
+        ultimaFotoSelecionadaStaff = '';
+        try {
+          if (typeof saveAll === 'function') saveAll();
+          else if (typeof window.saveData === 'function') window.saveData();
+        } catch (_) {}
+        try {
+          if (typeof window.renderStaffCardsAdmin === 'function') window.renderStaffCardsAdmin();
+        } catch (_) {}
+      }
+    }, 120);
+  }, true);
 })();
 </script>
 </body>
