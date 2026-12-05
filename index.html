@@ -1873,23 +1873,112 @@
     }
 
     function printPendingContract(id) {
-      const p = pendingRegistrations.find(x => x.id === id);
+      const lista = (typeof pendingRegistrations !== 'undefined' && Array.isArray(pendingRegistrations))
+        ? pendingRegistrations
+        : (Array.isArray(window.pendingRegistrations) ? window.pendingRegistrations : []);
+      const p = lista.find(x => String(x.id) === String(id));
       if (!p) return;
-      const w = window.open('', 'ContratoKOSMO', 'width=900,height=950');
+      const w = window.open('', 'ContratoKOSMO', 'width=960,height=1000,scrollbars=yes');
       if (!w) return;
-      w.document.write(`
-        <!DOCTYPE html><html lang="pt"><head><title>Ficha e Contrato - Ginásio KOSMO</title>
-        <style>body{font-family:'Times New Roman',serif;padding:40px;color:#111;line-height:1.6;}.header{text-align:center;border-bottom:2px solid #000;padding-bottom:12px;margin-bottom:25px;}.fill{font-weight:bold;text-decoration:underline;}</style>
-        </head><body>
-          <div class="header"><h1>GINÁSIO KOSMO</h1><p>Praia, Terra Branca | NIF: 283023805</p></div>
-          <p>Nome: <span class="fill">${p.name}</span> | Contacto: <span class="fill">${p.phone}</span> | Plano: <span class="fill">${p.plan}</span></p>
-          <p>Ocupação: <span class="fill">${p.occup || 'Trabalhador(a)'}</span> | Residência: <span class="fill">${p.address || '---'}</span></p>
-        </body></html>
-      `);
-      try {
-        w.document.close();
-        setTimeout(() => { try { w.print(); } catch (err) {} }, 500);
-      } catch (e) {}
+
+      const esc = (v) => String(v === undefined || v === null || v === '' ? '---' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+      const renderAnexo = (titulo, src) => {
+        if (typeof src === 'string' && src.trim().length > 20) {
+          const limpo = src.trim();
+          if (limpo.startsWith('data:application/pdf')) {
+            return '<div class="doc-card"><div class="doc-title">' + esc(titulo) + '</div>' +
+              '<embed src="' + limpo + '" type="application/pdf" class="doc-pdf" />' +
+              '<div class="doc-note">Documento PDF anexado</div></div>';
+          }
+          return '<div class="doc-card"><div class="doc-title">' + esc(titulo) + '</div>' +
+            '<img src="' + limpo + '" alt="' + esc(titulo) + '" class="doc-img" /></div>';
+        }
+        return '<div class="doc-card"><div class="doc-title">' + esc(titulo) + '</div>' +
+          '<div class="doc-empty">Nenhum ficheiro/imagem anexado</div></div>';
+      };
+
+      const renderAssinatura = (sig) => {
+        if (typeof sig === 'string' && sig.trim().length > 20) {
+          return '<img src="' + sig.trim() + '" alt="Assinatura Digital" class="sig-img" />';
+        }
+        return '<div class="doc-empty">Sem assinatura digital registada</div>';
+      };
+
+      const htmlFicha =
+        '<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><title>Ficha Completa e Contrato - Ginásio KOSMO</title>' +
+        '<style>' +
+        'body{font-family:Arial,Helvetica,sans-serif;padding:28px 36px;color:#111827;line-height:1.5;background:#f8fafc;}' +
+        '.sheet{max-width:860px;margin:0 auto;background:#fff;padding:28px 32px;border:1px solid #cbd5e1;border-radius:10px;}' +
+        '.header{text-align:center;border-bottom:2px solid #b91c1c;padding-bottom:12px;margin-bottom:20px;}' +
+        '.header h1{margin:0;font-size:22px;color:#b91c1c;letter-spacing:0.5px;}' +
+        '.header p{margin:4px 0 0;font-size:13px;color:#475569;}' +
+        '.sec-title{background:#f1f5f9;border-left:4px solid #b91c1c;padding:7px 12px;font-size:14px;font-weight:700;color:#0f172a;margin:18px 0 10px;}' +
+        '.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;font-size:13px;}' +
+        '.field{padding:6px 8px;border-bottom:1px solid #e2e8f0;}' +
+        '.field strong{color:#334155;}' +
+        '.docs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:10px;}' +
+        '.doc-card{border:1px solid #cbd5e1;border-radius:8px;padding:10px;background:#f8fafc;text-align:center;}' +
+        '.doc-title{font-weight:700;font-size:13px;color:#0f172a;margin-bottom:8px;}' +
+        '.doc-img{max-width:100%;max-height:320px;width:auto;height:auto;object-fit:contain;border-radius:6px;border:1px solid #e2e8f0;background:#fff;}' +
+        '.doc-pdf{width:100%;height:260px;border:1px solid #e2e8f0;border-radius:6px;background:#fff;}' +
+        '.doc-empty,.doc-note{font-size:12px;color:#64748b;padding:12px 6px;}' +
+        '.termo{font-size:12px;background:#fef2f2;border:1px solid #fecaca;padding:10px 12px;border-radius:8px;color:#334155;}' +
+        '.sig-box{margin-top:12px;padding:12px;border:1px dashed #94a3b8;border-radius:8px;background:#fff;text-align:center;}' +
+        '.sig-img{max-width:340px;max-height:130px;width:auto;height:auto;object-fit:contain;}' +
+        '.actions{display:flex;gap:10px;justify-content:flex-end;margin-bottom:16px;}' +
+        '.btn-print{background:#b91c1c;color:#fff;border:none;padding:8px 16px;border-radius:6px;font-weight:700;cursor:pointer;}' +
+        '.btn-close{background:#475569;color:#fff;border:none;padding:8px 16px;border-radius:6px;font-weight:700;cursor:pointer;}' +
+        '@media print{.actions{display:none!important;}body{background:#fff;padding:0;}.sheet{border:none;padding:10px;max-width:100%;}.doc-img{max-height:420px;}}' +
+        '</style></head><body><div class="sheet">' +
+        '<div class="actions">' +
+          '<button type="button" class="btn-print" onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>' +
+          '<button type="button" class="btn-close" onclick="window.close()">Fechar</button>' +
+        '</div>' +
+        '<div class="header"><h1>FICHA COMPLETA DE INSCRIÇÃO &amp; CONTRATO — GINÁSIO KOSMO</h1>' +
+        '<p>Praia, Terra Branca · Frente Escola Amor De Deus · NIF: 283023805 · Data do Pedido: ' + esc(p.subDate) + '</p></div>' +
+        '<div class="sec-title">1. Dados Pessoais &amp; Filiação</div>' +
+        '<div class="grid">' +
+          '<div class="field"><strong>Nome Completo:</strong> ' + esc(p.name) + '</div>' +
+          '<div class="field"><strong>Contacto Móvel:</strong> ' + esc(p.phone) + '</div>' +
+          '<div class="field"><strong>Filho(a) de (Pai):</strong> ' + esc(p.father) + '</div>' +
+          '<div class="field"><strong>E de (Mãe):</strong> ' + esc(p.mother) + '</div>' +
+          '<div class="field"><strong>Data de Nascimento:</strong> ' + esc(p.birth) + '</div>' +
+          '<div class="field"><strong>Idade:</strong> ' + esc(p.age) + '</div>' +
+          '<div class="field"><strong>Residência:</strong> ' + esc(p.address) + '</div>' +
+          '<div class="field"><strong>NIF:</strong> ' + esc(p.nif) + '</div>' +
+          '<div class="field"><strong>Ocupação:</strong> ' + esc(p.occup || 'Trabalhador(a)') + '</div>' +
+          '<div class="field"><strong>Plano Pretendido:</strong> ' + esc(p.plan) + '</div>' +
+        '</div>' +
+        '<div class="sec-title">2. Saúde &amp; Histórico</div>' +
+        '<div class="grid">' +
+          '<div class="field"><strong>Peso Atual (kg):</strong> ' + esc(p.weight) + '</div>' +
+          '<div class="field"><strong>Possui Patologia ou Lesão?:</strong> ' + esc(p.hasDisease || 'Não') + '</div>' +
+          '<div class="field" style="grid-column:1/-1;"><strong>Descrição do Estado / Patologia:</strong> ' + esc(p.diseaseDesc) + '</div>' +
+          '<div class="field"><strong>Objetivo:</strong> ' + esc(p.goal) + '</div>' +
+          '<div class="field"><strong>Experiência Anterior:</strong> ' + esc(p.experience) + '</div>' +
+        '</div>' +
+        '<div class="sec-title">3. Fotografias &amp; Documentos Anexados</div>' +
+        '<div class="docs-grid">' +
+          renderAnexo('Foto de Perfil', p.photo) +
+          renderAnexo('Documento de Identificação (BI / CNI / Passaporte)', p.docId) +
+          renderAnexo('Comprovativo (Plano Estudante / Casal)', p.studentDoc) +
+        '</div>' +
+        '<div class="sec-title">4. Termo de Compromisso &amp; Assinatura Digital</div>' +
+        '<div class="termo">Compromete-se a zelar por cada utensílio/material afeto a este ginásio, arrumar tudo nos seus devidos lugares e aceitar indemnizar danos causados por uso incorreto.</div>' +
+        '<div class="sig-box">' +
+          '<div class="doc-title">Assinatura Digital do Inscrito</div>' +
+          renderAssinatura(p.signature) +
+        '</div>' +
+        '</div></body></html>';
+
+      w.document.open();
+      w.document.write(htmlFicha);
+      w.document.close();
     }
 
     function getRegistrationUrl() {
