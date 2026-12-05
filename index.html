@@ -10487,5 +10487,538 @@ document.addEventListener('DOMContentLoaded', function() {
   setInterval(sincronizarPicaPontoNaVista, 1500);
 })();
 </script>
+
+<script id="kosmo-staff-fecho-conta-v1">
+(function() {
+  const PRAZO_EDICAO_STAFF_MS = 24 * 60 * 60 * 1000;
+  const STORAGE_FECHOS_KEY = 'kosmo_shift_closings_v1';
+
+  function escHtml(v) {
+    return String(v || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function fmtMoeda(n) {
+    const val = Number(n || 0);
+    return (Number.isFinite(val) ? val : 0).toLocaleString('pt-PT', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    }) + ' CVE';
+  }
+
+  function normRole(v) {
+    return String(v || '').trim().toUpperCase();
+  }
+
+  function obterSessaoAtual() {
+    const cand = [
+      window.currentUser,
+      window.loggedUser,
+      window.activeUser,
+      window.sessionUser
+    ];
+    for (const c of cand) {
+      if (c && typeof c === 'object' && (c.name || c.nome || c.username || c.user || c.role || c.cargo)) {
+        return c;
+      }
+    }
+    try {
+      for (const k of ['kosmo_current_user', 'kosmo_session', 'currentUser', 'loggedUser']) {
+        const raw = localStorage.getItem(k) || sessionStorage.getItem(k);
+        if (!raw) continue;
+        const p = JSON.parse(raw);
+        if (p && typeof p === 'object') {
+          const obj = p.user || p.usuario || p.staff || p;
+          if (obj && (obj.name || obj.nome || obj.username || obj.role || obj.cargo)) return obj;
+        }
+      }
+    } catch (_) {}
+
+    const bodyTxt = (document.body && document.body.innerText) || '';
+    const isAdminText = /\bADMIN\b/i.test(bodyTxt);
+    return {
+      id: isAdminText ? 'admin' : 'staff-atual',
+      name: isAdminText ? 'Silvio Cabral' : 'Colaborador Staff',
+      username: isAdminText ? 'admin' : 'staff',
+      role: isAdminText ? 'ADMIN' : 'STAFF'
+    };
+  }
+
+  function ehAdmin() {
+    const s = obterSessaoAtual();
+    const r = normRole(s.role || s.cargo || s.perfil || '');
+    const u = String(s.username || s.user || s.login || '').trim().toLowerCase();
+    return r === 'ADMIN' || r.includes('ADMIN') || u === 'admin';
+  }
+
+  function lerFechos() {
+    try {
+      const raw = localStorage.getItem(STORAGE_FECHOS_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return arr;
+      }
+    } catch (_) {}
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        if (kd && Array.isArray(kd.shiftClosings)) return kd.shiftClosings;
+        if (kd && kd.payload && Array.isArray(kd.payload.shiftClosings)) return kd.payload.shiftClosings;
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  function gravarFechos(lista) {
+    const lim = Array.isArray(lista) ? lista.slice(0, 1000) : [];
+    try { window.shiftClosings = lim; } catch (_) {}
+    try { localStorage.setItem(STORAGE_FECHOS_KEY, JSON.stringify(lim)); } catch (_) {}
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        if (kd && typeof kd === 'object') {
+          if (kd.payload && typeof kd.payload === 'object') {
+            kd.payload.shiftClosings = lim;
+          } else {
+            kd.shiftClosings = lim;
+          }
+          localStorage.setItem('kosmo_data', JSON.stringify(kd));
+        }
+      }
+    } catch (_) {}
+    try {
+      if (typeof saveAll === 'function') saveAll();
+      else if (typeof window.saveData === 'function') window.saveData();
+    } catch (_) {}
+  }
+
+  function podeEditarFecho(fecho) {
+    if (!fecho) return false;
+    if (ehAdmin()) return true;
+    const sessao = obterSessaoAtual();
+    const meuId = String(sessao.id || '').trim().toLowerCase();
+    const meuNome = String(sessao.name || sessao.nome || '').trim().toLowerCase();
+    const meuUser = String(sessao.username || sessao.user || '').trim().toLowerCase();
+
+    const autorId = String(fecho.staffId || '').trim().toLowerCase();
+    const autorNome = String(fecho.staffName || '').trim().toLowerCase();
+    const autorUser = String(fecho.staffUsername || '').trim().toLowerCase();
+
+    const ehAutor = (meuId && autorId && meuId === autorId) ||
+                    (meuNome && autorNome && meuNome === autorNome) ||
+                    (meuUser && autorUser && meuUser === autorUser);
+    if (!ehAutor) return false;
+
+    const criadoMs = Date.parse(fecho.createdAt || '') || 0;
+    if (!criadoMs) return false;
+    return (Date.now() - criadoMs) <= PRAZO_EDICAO_STAFF_MS;
+  }
+
+  function podeExcluirFecho() {
+    return ehAdmin();
+  }
+
+  function calcularTotaisFormulario() {
+    const gMens = Number(document.getElementById('fc-ganho-mensalidades')?.value || 0) || 0;
+    const gInsc = Number(document.getElementById('fc-ganho-inscricoes')?.value || 0) || 0;
+    const gPass = Number(document.getElementById('fc-ganho-passes')?.value || 0) || 0;
+    const gLoja = Number(document.getElementById('fc-ganho-loja')?.value || 0) || 0;
+    const gOutros = Number(document.getElementById('fc-ganho-outros')?.value || 0) || 0;
+
+    const dCompras = Number(document.getElementById('fc-desp-compras')?.value || 0) || 0;
+    const dLimpeza = Number(document.getElementById('fc-desp-limpeza')?.value || 0) || 0;
+    const dManut = Number(document.getElementById('fc-desp-manutencao')?.value || 0) || 0;
+    const dOutros = Number(document.getElementById('fc-desp-outros')?.value || 0) || 0;
+
+    const totalGanhos = gMens + gInsc + gPass + gLoja + gOutros;
+    const totalDespesas = dCompras + dLimpeza + dManut + dOutros;
+    const saldoLiquido = totalGanhos - totalDespesas;
+
+    const elG = document.getElementById('fc-resumo-ganhos');
+    const elD = document.getElementById('fc-resumo-despesas');
+    const elS = document.getElementById('fc-resumo-saldo');
+    if (elG) elG.textContent = fmtMoeda(totalGanhos);
+    if (elD) elD.textContent = fmtMoeda(totalDespesas);
+    if (elS) {
+      elS.textContent = fmtMoeda(saldoLiquido);
+      elS.style.color = saldoLiquido >= 0 ? '#86efac' : '#fca5a5';
+    }
+
+    return {
+      ganhos: {
+        mensalidades: gMens,
+        inscricoes: gInsc,
+        passes: gPass,
+        loja: gLoja,
+        outros: gOutros
+      },
+      despesas: {
+        compras: dCompras,
+        limpeza: dLimpeza,
+        manutencao: dManut,
+        outros: dOutros
+      },
+      totalGanhos,
+      totalDespesas,
+      saldoLiquido
+    };
+  }
+
+  function formatarResumoTexto(f) {
+    const linhas = [
+      'GINÁSIO KOSMO · FECHO DE CONTA DE TURNO',
+      'NIF: 283023805 · Terra Branca, Praia',
+      '----------------------------------------',
+      'Colaborador: ' + f.staffName + ' (' + (f.staffRole || 'STAFF') + ')',
+      'Turno: ' + (f.turno || 'Geral'),
+      'Data/Hora: ' + (f.dataPt || '') + ' às ' + (f.horaPt || ''),
+      '----------------------------------------',
+      'GANHOS DO TURNO:',
+      '• Mensalidades: ' + fmtMoeda(f.ganhos.mensalidades),
+      '• Inscrições: ' + fmtMoeda(f.ganhos.inscricoes),
+      '• Passes / Diárias: ' + fmtMoeda(f.ganhos.passes),
+      '• Loja / Bebidas: ' + fmtMoeda(f.ganhos.loja),
+      '• Outros Ganhos: ' + fmtMoeda(f.ganhos.outros),
+      'TOTAL GANHOS: ' + fmtMoeda(f.totalGanhos),
+      '----------------------------------------',
+      'DESPESAS DO DIA / TURNO:',
+      '• Compras: ' + fmtMoeda(f.despesas.compras),
+      '• Limpeza / Higiene: ' + fmtMoeda(f.despesas.limpeza),
+      '• Manutenção / Reparações: ' + fmtMoeda(f.despesas.manutencao),
+      '• Outras Despesas: ' + fmtMoeda(f.despesas.outros),
+      'TOTAL DESPESAS: ' + fmtMoeda(f.totalDespesas),
+      '========================================',
+      'SALDO LÍQUIDO DO TURNO: ' + fmtMoeda(f.saldoLiquido)
+    ];
+    if (f.descDespesas) {
+      linhas.push('Detalhe Despesas: ' + f.descDespesas);
+    }
+    if (f.observacoes) {
+      linhas.push('Observações: ' + f.observacoes);
+    }
+    return linhas.join('\n');
+  }
+
+  window.kosmoImprimirFecho = function(id) {
+    const fecho = lerFechos().find((x) => x.id === id);
+    if (!fecho) return;
+    const win = window.open('', '_blank', 'width=820,height=720');
+    if (!win) return;
+    const htmlDoc =
+      '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Fecho de Conta - ' + escHtml(fecho.staffName) + '</title>' +
+      '<style>body{font-family:Arial,sans-serif;padding:28px;color:#111827;background:#fff;max-width:720px;margin:0 auto;}' +
+      '.hdr{border-bottom:3px solid #6b1d2f;padding-bottom:12px;margin-bottom:18px;}' +
+      '.hdr h1{margin:0;color:#6b1d2f;font-size:20px;}.meta{font-size:13px;color:#374151;margin-top:6px;}' +
+      'table{width:100%;border-collapse:collapse;margin:14px 0;}th,td{border:1px solid #d1d5db;padding:8px 10px;text-align:left;font-size:13px;}' +
+      'th{background:#f9fafb;}.tot{font-weight:bold;background:#fef3c7;}.resumo{margin-top:16px;padding:14px;border:2px solid #6b1d2f;border-radius:8px;background:#fffbeb;}</style></head><body>' +
+      '<div class="hdr"><h1>GINÁSIO KOSMO — FECHO DE CONTA DE TURNO</h1>' +
+      '<div class="meta"><strong>Colaborador:</strong> ' + escHtml(fecho.staffName) + ' (' + escHtml(fecho.staffRole || 'STAFF') + ') | ' +
+      '<strong>Turno:</strong> ' + escHtml(fecho.turno || 'Geral') + ' | ' +
+      '<strong>Data/Hora:</strong> ' + escHtml(fecho.dataPt) + ' ' + escHtml(fecho.horaPt) + '</div></div>' +
+      '<h3>Ganhos do Turno</h3><table><tr><th>Categoria</th><th>Valor</th></tr>' +
+      '<tr><td>Mensalidades</td><td>' + fmtMoeda(fecho.ganhos.mensalidades) + '</td></tr>' +
+      '<tr><td>Inscrições</td><td>' + fmtMoeda(fecho.ganhos.inscricoes) + '</td></tr>' +
+      '<tr><td>Passes / Diárias</td><td>' + fmtMoeda(fecho.ganhos.passes) + '</td></tr>' +
+      '<tr><td>Loja / Bebidas</td><td>' + fmtMoeda(fecho.ganhos.loja) + '</td></tr>' +
+      '<tr><td>Outros Ganhos</td><td>' + fmtMoeda(fecho.ganhos.outros) + '</td></tr>' +
+      '<tr class="tot"><td>Total de Ganhos</td><td>' + fmtMoeda(fecho.totalGanhos) + '</td></tr></table>' +
+      '<h3>Despesas Efetuadas</h3><table><tr><th>Categoria</th><th>Valor</th></tr>' +
+      '<tr><td>Compras</td><td>' + fmtMoeda(fecho.despesas.compras) + '</td></tr>' +
+      '<tr><td>Limpeza / Higiene</td><td>' + fmtMoeda(fecho.despesas.limpeza) + '</td></tr>' +
+      '<tr><td>Manutenção / Reparações</td><td>' + fmtMoeda(fecho.despesas.manutencao) + '</td></tr>' +
+      '<tr><td>Outras Despesas</td><td>' + fmtMoeda(fecho.despesas.outros) + '</td></tr>' +
+      '<tr class="tot"><td>Total de Despesas</td><td>' + fmtMoeda(fecho.totalDespesas) + '</td></tr></table>' +
+      '<div class="resumo"><strong>Saldo Líquido do Turno:</strong> ' + fmtMoeda(fecho.saldoLiquido) +
+      (fecho.descDespesas ? '<br><br><strong>Detalhe das Despesas:</strong> ' + escHtml(fecho.descDespesas) : '') +
+      (fecho.observacoes ? '<br><br><strong>Observações:</strong> ' + escHtml(fecho.observacoes) : '') +
+      '</div><script>window.onload=function(){window.print();};</script></body></html>';
+    win.document.write(htmlDoc);
+    win.document.close();
+  };
+
+  window.kosmoEnviarWhatsappFecho = function(id) {
+    const fecho = lerFechos().find((x) => x.id === id);
+    if (!fecho) return;
+    const texto = encodeURIComponent(formatarResumoTexto(fecho));
+    window.open('https://wa.me/?text=' + texto, '_blank', 'noopener,noreferrer');
+  };
+
+  window.kosmoEnviarEmailFecho = function(id) {
+    const fecho = lerFechos().find((x) => x.id === id);
+    if (!fecho) return;
+    const assunto = encodeURIComponent('Fecho de Conta - ' + fecho.staffName + ' (' + fecho.dataPt + ')');
+    const corpo = encodeURIComponent(formatarResumoTexto(fecho));
+    window.location.href = 'mailto:?subject=' + assunto + '&body=' + corpo;
+  };
+
+  window.kosmoEditarFecho = function(id) {
+    const fecho = lerFechos().find((x) => x.id === id);
+    if (!fecho) return;
+    if (!podeEditarFecho(fecho)) {
+      alert('Este fecho não pode ser alterado: o staff só pode editar o próprio fecho até 24 horas após a criação. Apenas o ADMIN tem permissão total.');
+      return;
+    }
+
+    document.getElementById('fc-edit-id').value = fecho.id;
+    document.getElementById('fc-turno').value = fecho.turno || 'Manhã';
+    document.getElementById('fc-ganho-mensalidades').value = fecho.ganhos.mensalidades || 0;
+    document.getElementById('fc-ganho-inscricoes').value = fecho.ganhos.inscricoes || 0;
+    document.getElementById('fc-ganho-passes').value = fecho.ganhos.passes || 0;
+    document.getElementById('fc-ganho-loja').value = fecho.ganhos.loja || 0;
+    document.getElementById('fc-ganho-outros').value = fecho.ganhos.outros || 0;
+    document.getElementById('fc-desp-compras').value = fecho.despesas.compras || 0;
+    document.getElementById('fc-desp-limpeza').value = fecho.despesas.limpeza || 0;
+    document.getElementById('fc-desp-manutencao').value = fecho.despesas.manutencao || 0;
+    document.getElementById('fc-desp-outros').value = fecho.despesas.outros || 0;
+    document.getElementById('fc-desc-despesas').value = fecho.descDespesas || '';
+    document.getElementById('fc-observacoes').value = fecho.observacoes || '';
+
+    const btnSub = document.getElementById('fc-btn-guardar');
+    if (btnSub) btnSub.textContent = 'Guardar Alterações do Fecho';
+    calcularTotaisFormulario();
+    document.getElementById('kosmo-fecho-conta-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  window.kosmoExcluirFecho = function(id) {
+    if (!podeExcluirFecho()) {
+      alert('Apenas o ADMIN pode excluir fechos de conta.');
+      return;
+    }
+    const lista = lerFechos();
+    const alvo = lista.find((x) => x.id === id);
+    if (!alvo) return;
+    if (!confirm('Tem a certeza de que pretende excluir o fecho de ' + alvo.staffName + ' (' + alvo.dataPt + ')?')) return;
+
+    const nova = lista.filter((x) => x.id !== id);
+    gravarFechos(nova);
+    renderizarListaFechos();
+  };
+
+  function limparFormularioFecho() {
+    document.getElementById('fc-edit-id').value = '';
+    ['fc-ganho-mensalidades', 'fc-ganho-inscricoes', 'fc-ganho-passes', 'fc-ganho-loja', 'fc-ganho-outros',
+     'fc-desp-compras', 'fc-desp-limpeza', 'fc-desp-manutencao', 'fc-desp-outros'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    document.getElementById('fc-desc-despesas').value = '';
+    document.getElementById('fc-observacoes').value = '';
+    const btnSub = document.getElementById('fc-btn-guardar');
+    if (btnSub) btnSub.textContent = 'Guardar Fecho do Turno';
+    calcularTotaisFormulario();
+  }
+
+  function renderizarListaFechos() {
+    const tbody = document.getElementById('fc-lista-tbody');
+    if (!tbody) return;
+
+    const lista = lerFechos();
+    const admin = ehAdmin();
+    const sessao = obterSessaoAtual();
+    const meuNome = String(sessao.name || sessao.nome || '').trim().toLowerCase();
+
+    const visiveis = admin ? lista : lista.filter((f) => {
+      if (!meuNome) return true;
+      return String(f.staffName || '').trim().toLowerCase() === meuNome;
+    });
+
+    if (!visiveis.length) {
+      tbody.innerHTML = '<tr><td colspan="7" style="padding:14px;text-align:center;color:#94a3b8;">Nenhum fecho de conta registado até ao momento.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = visiveis.map((f) => {
+      const editavel = podeEditarFecho(f);
+      const excluivel = podeExcluirFecho();
+      const criadoMs = Date.parse(f.createdAt || '') || 0;
+      const horasRestantes = criadoMs ? Math.max(0, Math.ceil((PRAZO_EDICAO_STAFF_MS - (Date.now() - criadoMs)) / 3600000)) : 0;
+
+      const badgePrazo = admin
+        ? '<span style="font-size:0.75rem;color:#fbbf24;">Acesso Total ADMIN</span>'
+        : (editavel
+            ? '<span style="font-size:0.75rem;color:#86efac;">Editável (' + horasRestantes + 'h restantes)</span>'
+            : '<span style="font-size:0.75rem;color:#94a3b8;">Prazo 24h encerrado</span>');
+
+      return (
+        '<tr style="border-bottom:1px solid rgba(255,255,255,0.08);">' +
+          '<td style="padding:10px 8px;"><strong>' + escHtml(f.dataPt) + '</strong><br><span style="font-size:0.78rem;color:#cbd5e1;">' + escHtml(f.horaPt) + ' · ' + escHtml(f.turno || 'Geral') + '</span></td>' +
+          '<td style="padding:10px 8px;"><strong>' + escHtml(f.staffName) + '</strong><br><span style="font-size:0.78rem;color:#f3c669;">' + escHtml(f.staffRole || 'STAFF') + '</span></td>' +
+          '<td style="padding:10px 8px;color:#86efac;font-weight:700;">' + fmtMoeda(f.totalGanhos) + '</td>' +
+          '<td style="padding:10px 8px;color:#fca5a5;font-weight:700;">' + fmtMoeda(f.totalDespesas) + '</td>' +
+          '<td style="padding:10px 8px;font-weight:800;">' + fmtMoeda(f.saldoLiquido) + '</td>' +
+          '<td style="padding:10px 8px;">' + badgePrazo + '</td>' +
+          '<td style="padding:10px 8px;white-space:nowrap;">' +
+            (editavel ? '<button type="button" onclick="kosmoEditarFecho(\'' + escHtml(f.id) + '\')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#d97706;color:#fff;font-weight:700;cursor:pointer;">Editar</button>' : '') +
+            (excluivel ? '<button type="button" onclick="kosmoExcluirFecho(\'' + escHtml(f.id) + '\')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#dc2626;color:#fff;font-weight:700;cursor:pointer;">Excluir</button>' : '') +
+            '<button type="button" onclick="kosmoImprimirFecho(\'' + escHtml(f.id) + '\')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#374151;color:#fff;font-weight:700;cursor:pointer;">Imprimir</button>' +
+            '<button type="button" onclick="kosmoEnviarWhatsappFecho(\'' + escHtml(f.id) + '\')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#16a34a;color:#fff;font-weight:700;cursor:pointer;">WhatsApp</button>' +
+            '<button type="button" onclick="kosmoEnviarEmailFecho(\'' + escHtml(f.id) + '\')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#2563eb;color:#fff;font-weight:700;cursor:pointer;">Email</button>' +
+          '</td>' +
+        '</tr>'
+      );
+    }).join('');
+  }
+
+  function salvarFechoFormulario(ev) {
+    if (ev) ev.preventDefault();
+    const totais = calcularTotaisFormulario();
+    const sessao = obterSessaoAtual();
+    const editId = String(document.getElementById('fc-edit-id')?.value || '').trim();
+    const turno = String(document.getElementById('fc-turno')?.value || 'Manhã').trim();
+    const descDespesas = String(document.getElementById('fc-desc-despesas')?.value || '').trim();
+    const observacoes = String(document.getElementById('fc-observacoes')?.value || '').trim();
+
+    const agora = new Date();
+    const dataPt = agora.toLocaleDateString('pt-PT');
+    const horaPt = agora.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+
+    const lista = lerFechos();
+
+    if (editId) {
+      const idx = lista.findIndex((x) => x.id === editId);
+      if (idx === -1) return;
+      if (!podeEditarFecho(lista[idx])) {
+        alert('Prazo de edição de 24h excedido para este fecho.');
+        return;
+      }
+      lista[idx] = {
+        ...lista[idx],
+        turno,
+        ganhos: totais.ganhos,
+        despesas: totais.despesas,
+        totalGanhos: totais.totalGanhos,
+        totalDespesas: totais.totalDespesas,
+        saldoLiquido: totais.saldoLiquido,
+        descDespesas,
+        observacoes,
+        updatedAt: agora.toISOString(),
+        updatedBy: sessao.name || sessao.nome || 'Utilizador'
+      };
+      gravarFechos(lista);
+      limparFormularioFecho();
+      renderizarListaFechos();
+      alert('Fecho de conta atualizado com sucesso.');
+      return;
+    }
+
+    const novoFecho = {
+      id: 'fecho-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+      staffId: sessao.id || 'staff',
+      staffName: sessao.name || sessao.nome || 'Colaborador Staff',
+      staffUsername: sessao.username || sessao.user || '',
+      staffRole: normRole(sessao.role || sessao.cargo || 'STAFF') || 'STAFF',
+      turno,
+      dataPt,
+      horaPt,
+      createdAt: agora.toISOString(),
+      ganhos: totais.ganhos,
+      despesas: totais.despesas,
+      totalGanhos: totais.totalGanhos,
+      totalDespesas: totais.totalDespesas,
+      saldoLiquido: totais.saldoLiquido,
+      descDespesas,
+      observacoes
+    };
+
+    lista.unshift(novoFecho);
+    gravarFechos(lista);
+    limparFormularioFecho();
+    renderizarListaFechos();
+    alert('Fecho de conta do turno guardado com sucesso.');
+  }
+
+  function montarSecaoFechoConta() {
+    if (document.getElementById('kosmo-fecho-conta-card')) {
+      renderizarListaFechos();
+      return;
+    }
+
+    const alvoSecao =
+      document.querySelector('[id*="turno" i], [id*="caixa" i], [id*="finance" i], main, .main-content, #app') ||
+      document.body;
+
+    const card = document.createElement('section');
+    card.id = 'kosmo-fecho-conta-card';
+    card.style.margin = '24px 0';
+    card.style.padding = '22px';
+    card.style.borderRadius = '14px';
+    card.style.background = 'linear-gradient(145deg, #1b1318 0%, #121622 100%)';
+    card.style.border = '1px solid rgba(212, 175, 55, 0.35)';
+    card.style.color = '#f8fafc';
+    card.style.boxShadow = '0 10px 30px rgba(0,0,0,0.35)';
+
+    card.innerHTML =
+      '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid rgba(255,255,255,0.12);padding-bottom:12px;margin-bottom:16px;">' +
+        '<div>' +
+          '<h3 style="margin:0;font-size:1.2rem;color:#f3c669;">Fecho de Conta por Turno (Ganhos &amp; Despesas do Dia)</h3>' +
+          '<div style="font-size:0.84rem;color:#cbd5e1;margin-top:4px;">Staff edita o próprio fecho até 24h · ADMIN tem liberdade total para editar, excluir, imprimir, guardar e enviar</div>' +
+        '</div>' +
+      '</div>' +
+      '<form id="kosmo-fecho-form">' +
+        '<input type="hidden" id="fc-edit-id" value="">' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px;">' +
+          '<label style="display:flex;flex-direction:column;gap:4px;font-size:0.85rem;">Turno<select id="fc-turno" style="padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;"><option value="Manhã">Manhã</option><option value="Tarde">Tarde</option><option value="Noite">Noite</option><option value="Geral">Geral</option></select></label>' +
+          '<label style="display:flex;flex-direction:column;gap:4px;font-size:0.85rem;">Mensalidades (CVE)<input id="fc-ganho-mensalidades" type="number" step="0.01" min="0" placeholder="0.00" class="fc-calc-input" style="padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;"></label>' +
+          '<label style="display:flex;flex-direction:column;gap:4px;font-size:0.85rem;">Inscrições (CVE)<input id="fc-ganho-inscricoes" type="number" step="0.01" min="0" placeholder="0.00" class="fc-calc-input" style="padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;"></label>' +
+          '<label style="display:flex;flex-direction:column;gap:4px;font-size:0.85rem;">Passes / Diárias (CVE)<input id="fc-ganho-passes" type="number" step="0.01" min="0" placeholder="0.00" class="fc-calc-input" style="padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;"></label>' +
+          '<label style="display:flex;flex-direction:column;gap:4px;font-size:0.85rem;">Loja / Bebidas (CVE)<input id="fc-ganho-loja" type="number" step="0.01" min="0" placeholder="0.00" class="fc-calc-input" style="padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;"></label>' +
+          '<label style="display:flex;flex-direction:column;gap:4px;font-size:0.85rem;">Outros Ganhos (CVE)<input id="fc-ganho-outros" type="number" step="0.01" min="0" placeholder="0.00" class="fc-calc-input" style="padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;"></label>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px;">' +
+          '<label style="display:flex;flex-direction:column;gap:4px;font-size:0.85rem;">Despesa · Compras (CVE)<input id="fc-desp-compras" type="number" step="0.01" min="0" placeholder="0.00" class="fc-calc-input" style="padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;"></label>' +
+          '<label style="display:flex;flex-direction:column;gap:4px;font-size:0.85rem;">Despesa · Limpeza (CVE)<input id="fc-desp-limpeza" type="number" step="0.01" min="0" placeholder="0.00" class="fc-calc-input" style="padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;"></label>' +
+          '<label style="display:flex;flex-direction:column;gap:4px;font-size:0.85rem;">Despesa · Manutenção (CVE)<input id="fc-desp-manutencao" type="number" step="0.01" min="0" placeholder="0.00" class="fc-calc-input" style="padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;"></label>' +
+          '<label style="display:flex;flex-direction:column;gap:4px;font-size:0.85rem;">Outras Despesas do Dia (CVE)<input id="fc-desp-outros" type="number" step="0.01" min="0" placeholder="0.00" class="fc-calc-input" style="padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;"></label>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:16px;">' +
+          '<label style="display:flex;flex-direction:column;gap:4px;font-size:0.85rem;">Descrição das Despesas do Dia<input id="fc-desc-despesas" type="text" placeholder="Ex.: águas, material limpeza, reparação..." style="padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;"></label>' +
+          '<label style="display:flex;flex-direction:column;gap:4px;font-size:0.85rem;">Observações do Turno<input id="fc-observacoes" type="text" placeholder="Notas do turno ou conferência de caixa..." style="padding:8px 10px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155;"></label>' +
+        '</div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:space-between;background:rgba(15,23,42,0.85);padding:14px 16px;border-radius:10px;margin-bottom:16px;border:1px solid rgba(255,255,255,0.1);">' +
+          '<div>Total Ganhos: <strong id="fc-resumo-ganhos" style="color:#86efac;">0,00 CVE</strong></div>' +
+          '<div>Total Despesas: <strong id="fc-resumo-despesas" style="color:#fca5a5;">0,00 CVE</strong></div>' +
+          '<div>Saldo Líquido: <strong id="fc-resumo-saldo" style="color:#86efac;">0,00 CVE</strong></div>' +
+        '</div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:10px;">' +
+          '<button id="fc-btn-guardar" type="submit" style="padding:10px 18px;border-radius:8px;border:0;background:#8b1e34;color:#fff;font-weight:700;cursor:pointer;">Guardar Fecho do Turno</button>' +
+          '<button type="button" id="fc-btn-limpar" style="padding:10px 14px;border-radius:8px;border:1px solid #475569;background:transparent;color:#e2e8f0;font-weight:600;cursor:pointer;">Limpar Campos</button>' +
+        '</div>' +
+      '</form>' +
+      '<div style="margin-top:22px;overflow-x:auto;">' +
+        '<h4 style="margin:0 0 10px 0;font-size:1rem;color:#f3c669;">Fechos de Conta Guardados</h4>' +
+        '<table style="width:100%;border-collapse:collapse;font-size:0.85rem;">' +
+          '<thead><tr style="border-bottom:1px solid rgba(255,255,255,0.18);text-align:left;color:#cbd5e1;">' +
+            '<th style="padding:8px;">Data / Turno</th><th style="padding:8px;">Colaborador</th><th style="padding:8px;">Ganhos</th>' +
+            '<th style="padding:8px;">Despesas</th><th style="padding:8px;">Saldo</th><th style="padding:8px;">Permissões</th><th style="padding:8px;">Ações</th>' +
+          '</tr></thead>' +
+          '<tbody id="fc-lista-tbody"></tbody>' +
+        '</table>' +
+      '</div>';
+
+    alvoSecao.appendChild(card);
+
+    card.querySelectorAll('.fc-calc-input').forEach((inp) => {
+      inp.addEventListener('input', calcularTotaisFormulario);
+    });
+    document.getElementById('kosmo-fecho-form')?.addEventListener('submit', salvarFechoFormulario);
+    document.getElementById('fc-btn-limpar')?.addEventListener('click', limparFormularioFecho);
+
+    calcularTotaisFormulario();
+    renderizarListaFechos();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(montarSecaoFechoConta, 300));
+  } else {
+    setTimeout(montarSecaoFechoConta, 300);
+  }
+  setInterval(renderizarListaFechos, 3000);
+})();
+</script>
 </body>
 </html>
