@@ -13590,11 +13590,11 @@ document.addEventListener('DOMContentLoaded', function() {
 })();
 </script>
 
+
 <script id="kosmo-persistencia-pagamentos-arquivos-v1">
 (function() {
   const CHAVE_ESPELHO = 'kosmo_pagamentos_persistidos_v1';
-  let rafPersist = null;
-  let jaReidratou = false;
+  let rafLock = null;
 
   function esc(v) {
     return String(v || '')
@@ -13628,18 +13628,54 @@ document.addEventListener('DOMContentLoaded', function() {
     return num.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' CVE';
   }
 
-  function lerPagamentosEspelho() {
+  function lerPagamentosPersistidos() {
+    let lista = [];
     try {
       const raw = localStorage.getItem(CHAVE_ESPELHO);
-      if (!raw) return [];
-      const arr = JSON.parse(raw);
-      return Array.isArray(arr) ? arr.filter((x) => x && typeof x === 'object') : [];
-    } catch (_) {
-      return [];
-    }
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) lista = arr.filter((x) => x && typeof x === 'object');
+      }
+    } catch (_) {}
+
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
+        if (raiz && Array.isArray(raiz.payments)) {
+          raiz.payments.forEach((p, i) => {
+            if (!p || typeof p !== 'object') return;
+            const nome = String(p.memberName || p.clientName || p.name || p.nome || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+            const val = String(p.amount || p.valor || '').trim();
+            const data = String(p.date || p.data || new Date().toLocaleDateString('pt-PT')).trim();
+            if (!nome || /^--\s*selecione/i.test(normStr(nome))) return;
+            const jaTem = lista.some((x) =>
+              normStr(x.membro) === normStr(nome) &&
+              String(x.valor).replace(/[^\d]/g, '') === val.replace(/[^\d]/g, '') &&
+              x.data === data
+            );
+            if (!jaTem) {
+              lista.push({
+                ref: String(p.id || p.invoiceId || ('FAT-' + (lista.length + i + 1))),
+                data: data,
+                mes: String(p.month || p.mes || ''),
+                membro: nome,
+                valor: val || '0',
+                metodo: String(p.method || p.metodo || 'Numerário'),
+                estado: 'Pago',
+                emitidoPor: String(p.emitidoPor || 'Silvio Cabral (ADMIN)')
+              });
+            }
+          });
+        }
+      }
+    } catch (_) {}
+
+    return lista;
   }
 
-  function gravarPagamentosEspelho(lista) {
+  function gravarPagamentosPersistidos(lista) {
     try {
       localStorage.setItem(CHAVE_ESPELHO, JSON.stringify(lista));
     } catch (_) {}
@@ -13650,8 +13686,8 @@ document.addEventListener('DOMContentLoaded', function() {
         const kd = JSON.parse(kdRaw);
         const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
         if (raiz && typeof raiz === 'object') {
-          raiz.payments = lista.map((p) => ({
-            id: p.ref,
+          raiz.payments = lista.map((p, idx) => ({
+            id: p.ref || ('FAT-' + (idx + 1)),
             memberName: p.membro,
             clientName: p.membro,
             amount: p.valor,
@@ -13659,7 +13695,7 @@ document.addEventListener('DOMContentLoaded', function() {
             date: p.data,
             month: p.mes,
             status: 'Pago',
-            emitidoPor: p.emitidoPor || ''
+            emitidoPor: p.emitidoPor || 'Silvio Cabral (ADMIN)'
           }));
           localStorage.setItem('kosmo_data', JSON.stringify(kd));
         }
@@ -13668,12 +13704,6 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   function obterEmitenteAtual() {
-    try {
-      const cur = window.currentUser || window.loggedUser || window.activeUser;
-      if (cur && (cur.name || cur.nome || cur.username)) {
-        return String(cur.name || cur.nome || cur.username).trim();
-      }
-    } catch (_) {}
     const txt = document.body ? document.body.innerText : '';
     if (/Silvio\s+Cabral/i.test(txt) && /\bADMIN\b/i.test(txt)) return 'Silvio Cabral (ADMIN)';
     return 'Receção / ADMIN';
@@ -13717,18 +13747,12 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     if (!membro && !valor) return null;
-
-    const atual = lerPagamentosEspelho();
-    const proxNum = atual.length + 1;
     const agora = new Date();
-    const dataStr = agora.toLocaleDateString('pt-PT');
     const mesExt = agora.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
-    const mesStr = mesExt.charAt(0).toUpperCase() + mesExt.slice(1);
-
     return {
-      ref: 'FAT-' + proxNum,
-      data: dataStr,
-      mes: mesStr,
+      ref: 'FAT-' + (lerPagamentosPersistidos().length + 1),
+      data: agora.toLocaleDateString('pt-PT'),
+      mes: mesExt.charAt(0).toUpperCase() + mesExt.slice(1),
       membro: membro || 'Membro KOSMO',
       valor: valor || '0',
       metodo: metodo,
@@ -13738,23 +13762,8 @@ document.addEventListener('DOMContentLoaded', function() {
     };
   }
 
-  function registrarPagamentoPersistido(reg) {
-    if (!reg) return;
-    const lista = lerPagamentosEspelho();
-    const duplicado = lista.some((item) =>
-      normStr(item.membro) === normStr(reg.membro) &&
-      String(item.valor).replace(/[^\d]/g, '') === String(reg.valor).replace(/[^\d]/g, '') &&
-      item.data === reg.data &&
-      (Date.now() - (item.timestamp || 0)) < 4000
-    );
-    if (duplicado) return;
-    reg.ref = 'FAT-' + (lista.length + 1);
-    lista.push(reg);
-    gravarPagamentosEspelho(lista);
-  }
-
-  function sincronizarDadosDeTabelasExistentes() {
-    const listaAtual = lerPagamentosEspelho();
+  function absorverLinhasDoHistoricoVisivel() {
+    const lista = lerPagamentosPersistidos();
     let mudou = false;
 
     document.querySelectorAll('table tbody tr').forEach((tr) => {
@@ -13766,20 +13775,19 @@ document.addEventListener('DOMContentLoaded', function() {
         return (c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim();
       });
 
-      // Linha do Histórico de Pagamentos (Data | Membro | Valor | Método)
       if (tds.length >= 3 && /\d{2}\/\d{2}\/\d{4}/.test(tds[0]) && tds[1] && !/^--\s*selecione/i.test(normStr(tds[1]))) {
         const nomeLimpo = tds[1].replace(/\s*\([^)]*\)\s*$/, '').trim();
         const valLimpo = tds[2];
-        const existe = listaAtual.some((item) =>
-          normStr(item.membro) === normStr(nomeLimpo) &&
-          item.data === tds[0] &&
-          String(item.valor).replace(/[^\d]/g, '') === String(valLimpo).replace(/[^\d]/g, '')
+        const existe = lista.some((x) =>
+          normStr(x.membro) === normStr(nomeLimpo) &&
+          x.data === tds[0] &&
+          String(x.valor).replace(/[^\d]/g, '') === String(valLimpo).replace(/[^\d]/g, '')
         );
-        if (!existe && nomeLimpo) {
+        if (!existe && nomeLimpo && !/fat-\d+/i.test(nomeLimpo)) {
           const agora = new Date();
           const mesExt = agora.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
-          listaAtual.push({
-            ref: 'FAT-' + (listaAtual.length + 1),
+          lista.push({
+            ref: 'FAT-' + (lista.length + 1),
             data: tds[0],
             mes: mesExt.charAt(0).toUpperCase() + mesExt.slice(1),
             membro: nomeLimpo,
@@ -13794,32 +13802,66 @@ document.addEventListener('DOMContentLoaded', function() {
       }
     });
 
-    if (mudou) {
-      gravarPagamentosEspelho(listaAtual);
-    }
+    if (mudou) gravarPagamentosPersistidos(lista);
+    return lista;
   }
 
-  function reidratarTabelasEArquivos() {
-    sincronizarDadosDeTabelasExistentes();
-    const lista = lerPagamentosEspelho();
-    if (!lista.length) return;
+  function menuLateralEstaNaCentralDeArquivos() {
+    const ativos = Array.from(document.querySelectorAll('aside a, aside button, nav a, nav button')).filter((el) => {
+      const cls = normStr(el.className || '');
+      const bg = (el.style && el.style.background) || '';
+      return cls.includes('active') || cls.includes('selected') || cls.includes('bg-red') || /#991b1b|#7f1d1d|#b91c1c|rgb\(153|rgb\(185|rgb\(127/i.test(bg);
+    });
+    if (ativos.some((el) => normStr(el.textContent || '').includes('central de arquivos'))) return true;
 
+    const viewAdmin = document.getElementById('kosmo-central-admin-view');
+    if (viewAdmin && viewAdmin.offsetParent !== null) {
+      const outrasVisiveis = Array.from(document.querySelectorAll('main > div, main > section')).filter((el) =>
+        el.id !== 'kosmo-central-admin-view' && el.offsetParent !== null && normStr(el.innerText || '').includes('registar despesa')
+      );
+      if (!outrasVisiveis.length) return true;
+    }
+    return false;
+  }
+
+  function ocultarCentralEmOutrasAbas() {
+    const naAbaCentral = menuLateralEstaNaCentralDeArquivos();
+    const area = document.querySelector('main, .main-content, #app') || document.body;
+    if (!area) return naAbaCentral;
+
+    // Procura qualquer secção/cartão embutido de "Central de Arquivos do Administrador" dentro de Despesas, Pagamentos, Salários, etc.
+    Array.from(area.querySelectorAll('section, .card, .box, div')).forEach((bloco) => {
+      if (bloco.id === 'kosmo-central-admin-view') return;
+      const h = bloco.querySelector(':scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > div > h2, :scope > div > h3');
+      if (!h) return;
+      const tit = normStr(h.textContent || '');
+      if (tit.includes('central de arquivos do administrador')) {
+        bloco.style.display = naAbaCentral ? '' : 'none';
+      }
+    });
+
+    return naAbaCentral;
+  }
+
+  function sincronizarTudo() {
+    const naAbaCentral = ocultarCentralEmOutrasAbas();
+    const lista = absorverLinhasDoHistoricoVisivel();
     const area = document.querySelector('main, .main-content, #app') || document.body;
     if (!area) return;
 
-    // 1. Garante preenchimento no Histórico de Pagamentos se estiver vazio após recarregar
+    // 1. Reidrata Histórico de Pagamentos & Faturas se estiver vazio após reentrar
     const cabHist = Array.from(area.querySelectorAll('h2, h3, h4, div')).find((el) =>
       /hist[óo]rico\s+de\s+pagamentos\s*&\s*faturas/i.test((el.textContent || '').trim())
     );
-    if (cabHist) {
+    if (cabHist && lista.length) {
       const boxHist = cabHist.closest('section, .card, .box') || cabHist.parentElement;
       const tbodyHist = boxHist ? boxHist.querySelector('table tbody') : null;
       if (tbodyHist) {
-        const reais = Array.from(tbodyHist.querySelectorAll('tr')).filter((r) => {
+        const linhasValidas = Array.from(tbodyHist.querySelectorAll('tr')).filter((r) => {
           const t = normStr(r.innerText || '');
           return t && !t.startsWith('nenhum ') && !t.startsWith('sem ');
         });
-        if (!reais.length) {
+        if (!linhasValidas.length) {
           tbodyHist.innerHTML = '';
           lista.forEach((p) => {
             const tr = document.createElement('tr');
@@ -13838,19 +13880,19 @@ document.addEventListener('DOMContentLoaded', function() {
       }
     }
 
-    // 2. Garante preenchimento no Controlo Total de Pagamentos & Faturas
-    const cabControlo = Array.from(area.querySelectorAll('h2, h3, h4, div')).find((el) =>
+    // 2. Reidrata Controlo Total de Pagamentos & Faturas
+    const cabCtrl = Array.from(area.querySelectorAll('h2, h3, h4, div')).find((el) =>
       /controlo\s+total\s+de\s+pagamentos\s*&\s*faturas/i.test((el.textContent || '').trim())
     );
-    if (cabControlo) {
-      const boxCtrl = cabControlo.closest('section, .card, .box') || cabControlo.parentElement;
+    if (cabCtrl && lista.length) {
+      const boxCtrl = cabCtrl.closest('section, .card, .box') || cabCtrl.parentElement;
       const tbodyCtrl = boxCtrl ? boxCtrl.querySelector('table tbody') : null;
       if (tbodyCtrl) {
-        const reaisCtrl = Array.from(tbodyCtrl.querySelectorAll('tr')).filter((r) => {
+        const linhasCtrl = Array.from(tbodyCtrl.querySelectorAll('tr')).filter((r) => {
           const t = normStr(r.innerText || '');
           return t && !t.startsWith('nenhum ') && !t.startsWith('sem ');
         });
-        if (!reaisCtrl.length) {
+        if (!linhasCtrl.length) {
           tbodyCtrl.innerHTML = '';
           lista.forEach((p, idx) => {
             const tr = document.createElement('tr');
@@ -13871,22 +13913,35 @@ document.addEventListener('DOMContentLoaded', function() {
       }
     }
 
-    // 3. Garante que os pagamentos guardados aparecem na Central de Arquivos (pasta Pagamentos & Faturas)
-    const viewAdmin = document.getElementById('kosmo-central-admin-view');
-    const naCentral = (viewAdmin && viewAdmin.offsetParent !== null)
-      || normStr(area.innerText || '').includes('central de arquivos');
-    if (naCentral) {
-      const tbodyArq = area.querySelector('table tbody');
-      if (tbodyArq) {
-        const linhasVazias = Array.from(tbodyArq.querySelectorAll('tr')).filter((r) => {
-          const t = normStr(r.innerText || '');
-          return t.startsWith('nenhum ') || t.startsWith('sem ');
-        });
-        const existentesNomes = normStr(tbodyArq.innerText || '');
-        const faltantes = lista.filter((p) => !existentesNomes.includes(normStr(p.membro)));
-        if (faltantes.length) {
-          linhasVazias.forEach((r) => r.remove());
-          faltantes.forEach((p, idx) => {
+    // 3. Na aba Central de Arquivos, atualiza o contador da pasta Pagamentos & Faturas e mostra os registos reais
+    if (naAbaCentral && lista.length) {
+      const btnPastaPag = Array.from(area.querySelectorAll('button, a, [role="tab"]')).find((el) =>
+        /^pagamentos\s*&\s*faturas/i.test(normStr(el.textContent || ''))
+      );
+      if (btnPastaPag) {
+        const txtBtn = btnPastaPag.textContent || '';
+        if (/\b0\b/.test(txtBtn)) {
+          btnPastaPag.textContent = txtBtn.replace(/\b0\b/, String(lista.length));
+        }
+      }
+
+      const pastaAtivaEhPag = btnPastaPag && (
+        btnPastaPag.getAttribute('aria-selected') === 'true' ||
+        /active|selected|bg-red|bg-maroon/i.test(normStr(btnPastaPag.className || '')) ||
+        /#991b1b|#7f1d1d|#b91c1c|rgb\(153|rgb\(185|rgb\(127/i.test((btnPastaPag.style && btnPastaPag.style.background) || '')
+      );
+
+      if (pastaAtivaEhPag) {
+        const tbodyArq = area.querySelector('table tbody');
+        if (tbodyArq) {
+          Array.from(tbodyArq.querySelectorAll('tr')).forEach((r) => {
+            const t = normStr(r.innerText || '');
+            if (t.includes('nenhum registo') || t.includes('sem registos')) r.remove();
+          });
+
+          const jaVisiveis = normStr(tbodyArq.innerText || '');
+          lista.forEach((p, idx) => {
+            if (jaVisiveis.includes(normStr(p.membro)) && jaVisiveis.includes(normStr(p.data))) return;
             const tr = document.createElement('tr');
             tr.dataset.kosmoMembro = p.membro;
             tr.dataset.kosmoValor = p.valor;
@@ -13894,9 +13949,10 @@ document.addEventListener('DOMContentLoaded', function() {
             tr.dataset.kosmoMetodo = p.metodo;
             tr.innerHTML =
               '<td style="padding:8px 10px;">' + esc(p.data) + '</td>' +
-              '<td style="padding:8px 10px;font-weight:700;">' + esc(p.membro) + ' (' + esc(p.ref || ('FAT-' + (idx + 1))) + ')</td>' +
-              '<td style="padding:8px 10px;">Fatura / Mensalidade</td>' +
+              '<td style="padding:8px 10px;font-weight:800;">' + esc(p.membro) + ' (' + esc(p.ref || ('FAT-' + (idx + 1))) + ')</td>' +
+              '<td style="padding:8px 10px;">Fatura / Mensalidade (' + esc(p.metodo) + ')</td>' +
               '<td style="padding:8px 10px;font-weight:700;">' + esc(formatarCVE(p.valor)) + '</td>' +
+              '<td style="padding:8px 10px;white-space:nowrap;"></td>' +
               '<td style="padding:8px 10px;white-space:nowrap;"></td>';
             tbodyArq.appendChild(tr);
           });
@@ -13908,36 +13964,36 @@ document.addEventListener('DOMContentLoaded', function() {
   document.addEventListener('click', (ev) => {
     const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
     if (!btn) return;
-    const rotulo = normStr(btn.innerText || btn.textContent || '');
-    if (/emitir\s+recibo|registar\s+pagamento|guardar\s+pagamento|confirmar\s+pagamento/.test(rotulo)) {
+    const rot = normStr(btn.innerText || btn.textContent || '');
+    if (/emitir\s+recibo|registar\s+pagamento|guardar\s+pagamento|confirmar\s+pagamento/.test(rot)) {
       const cap = capturarPagamentoDoFormulario();
       if (cap) {
-        registrarPagamentoPersistido(cap);
-        setTimeout(reidratarTabelasEArquivos, 120);
+        const lista = lerPagamentosPersistidos();
+        cap.ref = 'FAT-' + (lista.length + 1);
+        lista.push(cap);
+        gravarPagamentosPersistidos(lista);
+        setTimeout(sincronizarTudo, 150);
       }
     }
   }, true);
 
-  function agendarReidratacao() {
-    if (rafPersist) return;
-    rafPersist = requestAnimationFrame(() => {
-      rafPersist = null;
-      reidratarTabelasEArquivos();
+  function agendar() {
+    if (rafLock) return;
+    rafLock = requestAnimationFrame(() => {
+      rafLock = null;
+      sincronizarTudo();
     });
   }
 
-  const obs = new MutationObserver(() => {
-    if (!jaReidratou) jaReidratou = true;
-    agendarReidratacao();
-  });
+  const obs = new MutationObserver(() => agendar());
   if (document.body) {
     obs.observe(document.body, { childList: true, subtree: true });
   }
-  setInterval(reidratarTabelasEArquivos, 1500);
+  setInterval(sincronizarTudo, 1200);
   if (document.readyState !== 'loading') {
-    setTimeout(reidratarTabelasEArquivos, 300);
+    setTimeout(sincronizarTudo, 250);
   } else {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(reidratarTabelasEArquivos, 300));
+    document.addEventListener('DOMContentLoaded', () => setTimeout(sincronizarTudo, 250));
   }
 })();
 </script>
