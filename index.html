@@ -13997,5 +13997,94 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 })();
 </script>
+
+<script id="kosmo-ocultar-faixa-arquivos-fora-aba-v1">
+(function() {
+  let rafOcultar = null;
+
+  function normStr(v) {
+    return String(v || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  function abaCentralEstaAtiva() {
+    const itensMenu = Array.from(document.querySelectorAll('aside a, aside button, nav a, nav button'));
+    for (const el of itensMenu) {
+      const txt = normStr(el.textContent || '');
+      if (!txt.includes('central de arquivos')) continue;
+      const cls = normStr(el.className || '');
+      const styleBg = (el.style && (el.style.background || el.style.backgroundColor)) || '';
+      const compBg = window.getComputedStyle ? window.getComputedStyle(el).backgroundColor : '';
+      const ehAtivo =
+        el.getAttribute('aria-current') === 'page' ||
+        el.getAttribute('aria-selected') === 'true' ||
+        cls.includes('active') ||
+        cls.includes('selected') ||
+        cls.includes('bg-red') ||
+        cls.includes('bg-maroon') ||
+        /#991b1b|#7f1d1d|#b91c1c|rgb\(153,\s*27,\s*27\)|rgb\(185,\s*28,\s*28\)|rgb\(127,\s*29,\s*29\)/i.test(styleBg + ' ' + compBg);
+      if (ehAtivo) return true;
+    }
+    return false;
+  }
+
+  function atualizarVisibilidadeFaixaArquivos() {
+    const naCentral = abaCentralEstaAtiva();
+    const area = document.querySelector('main, .main-content, #app') || document.body;
+    if (!area) return;
+
+    // Identifica o contentor que contém os botões de pastas da Central de Arquivos (ex: "Relatórios de Turno", "Mensagens Enviadas", "Vendas Loja")
+    const candidatos = Array.from(area.querySelectorAll('section, .card, .box, div')).filter((el) => {
+      if (el.id === 'kosmo-central-admin-view') return false;
+      if (el === area) return false;
+      const t = normStr(el.textContent || '');
+      const temPastas = t.includes('relatorios de turno') && (t.includes('mensagens enviadas') || t.includes('vendas loja') || t.includes('folha de salarios'));
+      if (!temPastas) return false;
+      // Garante que não é um ancestral que engloba "Registo de Despesas" ou "Registo de Pagamento"
+      if (t.includes('registar despesa') || t.includes('registo de pagamento') || t.includes('historico de pagamentos')) return false;
+      return true;
+    });
+
+    // Escolhe os contentores mais específicos (não ancestrais de outros candidatos)
+    const alvos = candidatos.filter((el) => !candidatos.some((outro) => outro !== el && el.contains(outro)));
+
+    alvos.forEach((box) => {
+      if (naCentral) {
+        if (box.dataset.kosmoOcultoForaAba === '1') {
+          box.style.display = '';
+          delete box.dataset.kosmoOcultoForaAba;
+        }
+      } else {
+        if (box.style.display !== 'none') {
+          box.style.display = 'none';
+          box.dataset.kosmoOcultoForaAba = '1';
+        }
+      }
+    });
+  }
+
+  function agendarOcultar() {
+    if (rafOcultar) return;
+    rafOcultar = requestAnimationFrame(() => {
+      rafOcultar = null;
+      atualizarVisibilidadeFaixaArquivos();
+    });
+  }
+
+  const obs = new MutationObserver(() => agendarOcultar());
+  if (document.body) {
+    obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+  }
+  setInterval(atualizarVisibilidadeFaixaArquivos, 900);
+  if (document.readyState !== 'loading') {
+    setTimeout(atualizarVisibilidadeFaixaArquivos, 200);
+  } else {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(atualizarVisibilidadeFaixaArquivos, 200));
+  }
+})();
+</script>
 </body>
 </html>
