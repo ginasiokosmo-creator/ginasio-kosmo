@@ -11305,5 +11305,173 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 })();
 </script>
+
+<script id="kosmo-recibo-cliente-formatos-v1">
+(function() {
+  function esc(v) {
+    return String(v || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function formatarValorCVE(val) {
+    const num = Number(String(val || '0').replace(/[^\d.,-]/g, '').replace(',', '.'));
+    if (!Number.isFinite(num)) return esc(val || '0');
+    return num.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' CVE';
+  }
+
+  function obterLogoUrl() {
+    const imgLogo = document.querySelector('aside img[src], header img[src], .logo img[src], [class*="logo" i] img[src]');
+    return imgLogo && imgLogo.src ? imgLogo.src : '';
+  }
+
+  function extrairDadosRecibo(origemEl) {
+    const container = (origemEl && origemEl.closest && origemEl.closest('tr, .modal, .card, .row, section, div')) || document.body;
+    const texto = (container && container.innerText) || '';
+
+    const nomeInput = container.querySelector && container.querySelector('[name*="cliente" i], [id*="cliente" i], [name*="nome" i], [id*="nome" i]');
+    const mesInput = container.querySelector && container.querySelector('[name*="mes" i], [id*="mes" i], [name*="refer" i], [id*="refer" i]');
+    const valorInput = container.querySelector && container.querySelector('[name*="valor" i], [id*="valor" i], [name*="preco" i], [id*="preco" i]');
+
+    const linhas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const matchMes = texto.match(/\b(janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|\d{2}\/\d{4})\b/i);
+    const matchValor = texto.match(/\b(\d[\d\s.,]{1,12})\s*(?:cve|ecv|\$)?\b/i);
+
+    const clienteNome =
+      (nomeInput && nomeInput.value ? nomeInput.value.trim() : '') ||
+      (container.dataset && (container.dataset.cliente || container.dataset.memberName || container.dataset.nome)) ||
+      linhas.find((l) => !/fatura|recibo|pagamento|nif|praia|terra branca|ginasio kosmo|imprimir|a4|a5/i.test(l) && l.length >= 3) ||
+      'Cliente KOSMO';
+
+    const mesReferencia =
+      (mesInput && mesInput.value ? mesInput.value.trim() : '') ||
+      (container.dataset && (container.dataset.mes || container.dataset.month || container.dataset.referencia)) ||
+      (matchMes ? matchMes[0] : new Date().toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' }));
+
+    const valorPago =
+      (valorInput && valorInput.value ? valorInput.value.trim() : '') ||
+      (container.dataset && (container.dataset.valor || container.dataset.amount || container.dataset.total)) ||
+      (matchValor ? matchValor[1] : '0');
+
+    const dataEmissao = new Date().toLocaleDateString('pt-PT');
+
+    return {
+      clienteNome,
+      mesReferencia,
+      valorPago,
+      dataEmissao
+    };
+  }
+
+  window.kosmoImprimirReciboCliente = function(formato, origemEl) {
+    const fmt = String(formato || 'A4').toUpperCase();
+    const dados = extrairDadosRecibo(origemEl);
+    const logoUrl = obterLogoUrl();
+
+    const cssFormato =
+      fmt === 'A5'
+        ? '@page { size: A5 portrait; margin: 10mm; } body { max-width: 128mm; font-size: 12px; }'
+        : (fmt === '80MM' || fmt === 'TERMICO' || fmt === 'TÉRMICO')
+          ? '@page { size: 80mm auto; margin: 4mm; } body { max-width: 72mm; font-size: 11px; }'
+          : '@page { size: A4 portrait; margin: 14mm; } body { max-width: 180mm; font-size: 13px; }';
+
+    const carimboHtml = logoUrl
+      ? '<div class="carimbo"><img src="' + esc(logoUrl) + '" alt="Carimbo Ginásio KOSMO"><span>PAGO · KOSMO</span></div>'
+      : '<div class="carimbo"><span>GINÁSIO KOSMO</span><span>PAGO</span></div>';
+
+    const janela = window.open('', '_blank', 'width=820,height=720');
+    if (!janela) return;
+
+    janela.document.write(
+      '<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><title>Recibo de Pagamento - ' + esc(dados.clienteNome) + '</title>' +
+      '<style>' +
+        cssFormato +
+        ' * { box-sizing: border-box; }' +
+        ' body { font-family: Arial, Helvetica, sans-serif; color: #111827; margin: 0 auto; padding: 16px; background: #fff; }' +
+        ' .topo { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #7f1d1d; padding-bottom: 10px; margin-bottom: 16px; }' +
+        ' .empresa h1 { margin: 0; font-size: 1.25em; color: #7f1d1d; }' +
+        ' .empresa p { margin: 2px 0; font-size: 0.85em; color: #374151; }' +
+        ' .recibo-box { border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px; position: relative; overflow: hidden; }' +
+        ' .linha { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #e2e8f0; gap: 12px; }' +
+        ' .linha:last-child { border-bottom: 0; }' +
+        ' .rotulo { font-weight: 700; color: #334151; }' +
+        ' .valor-destaque { font-size: 1.2em; font-weight: 900; color: #7f1d1d; }' +
+        ' .carimbo { position: absolute; right: 16px; bottom: 14px; transform: rotate(-14deg); border: 2.5px solid rgba(127, 29, 29, 0.72); color: rgba(127, 29, 29, 0.82); border-radius: 10px; padding: 6px 10px; text-align: center; pointer-events: none; background: rgba(255,255,255,0.65); }' +
+        ' .carimbo img { width: 42px; height: 42px; object-fit: contain; display: block; margin: 0 auto 2px; opacity: 0.85; }' +
+        ' .carimbo span { display: block; font-size: 0.72em; font-weight: 900; letter-spacing: 0.08em; }' +
+        ' .rodape { margin-top: 16px; font-size: 0.78em; color: #64748b; text-align: center; }' +
+      '</style></head><body>' +
+        '<div class="topo">' +
+          '<div class="empresa">' +
+            '<h1>RECIBO DE PAGAMENTO · GINÁSIO KOSMO</h1>' +
+            '<p>Praia, Terra Branca, 7600 · Frente Escola Amor De Deus</p>' +
+            '<p>NIF: 283023805</p>' +
+          '</div>' +
+          '<div><strong>Formato:</strong> ' + esc(fmt) + '<br><strong>Data:</strong> ' + esc(dados.dataEmissao) + '</div>' +
+        '</div>' +
+        '<div class="recibo-box">' +
+          '<div class="linha"><span class="rotulo">Nome Completo do Cliente:</span><span><strong>' + esc(dados.clienteNome) + '</strong></span></div>' +
+          '<div class="linha"><span class="rotulo">Mês Referente ao Pagamento:</span><span><strong>' + esc(dados.mesReferencia) + '</strong></span></div>' +
+          '<div class="linha"><span class="rotulo">Data do Pagamento:</span><span>' + esc(dados.dataEmissao) + '</span></div>' +
+          '<div class="linha"><span class="rotulo">Valor Pago:</span><span class="valor-destaque">' + esc(formatarValorCVE(dados.valorPago)) + '</span></div>' +
+          carimboHtml +
+        '</div>' +
+        '<div class="rodape">Documento emitido pelo sistema de gestão Ginásio KOSMO</div>' +
+        '<script>window.onload=function(){window.print();};</' + 'script>' +
+      '</body></html>'
+    );
+    janela.document.close();
+  };
+
+  function injetarBotoesFormatoRecibo() {
+    document.querySelectorAll('button, a').forEach((el) => {
+      if (el.dataset.kosmoReciboFmtDone === '1') return;
+      const txt = (el.textContent || '').trim();
+      if (!/recibo|imprimir\s+recibo|comprovativo/i.test(txt)) return;
+      if (el.closest && el.closest('#kosmo-recibo-formatos-bar')) return;
+
+      el.dataset.kosmoReciboFmtDone = '1';
+      const wrapper = document.createElement('span');
+      wrapper.id = 'kosmo-recibo-formatos-bar';
+      wrapper.style.display = 'inline-flex';
+      wrapper.style.flexWrap = 'wrap';
+      wrapper.style.gap = '6px';
+      wrapper.style.marginLeft = '8px';
+      wrapper.style.verticalAlign = 'middle';
+
+      ['A4', 'A5', '80mm'].forEach((fmt) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = 'Recibo ' + fmt;
+        btn.style.padding = '5px 9px';
+        btn.style.borderRadius = '6px';
+        btn.style.border = '1px solid #7f1d1d';
+        btn.style.background = fmt === 'A4' ? '#7f1d1d' : '#1e293b';
+        btn.style.color = '#ffffff';
+        btn.style.fontSize = '0.78rem';
+        btn.style.fontWeight = '700';
+        btn.style.cursor = 'pointer';
+        btn.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          window.kosmoImprimirReciboCliente(fmt, el);
+        });
+        wrapper.appendChild(btn);
+      });
+
+      el.insertAdjacentElement('afterend', wrapper);
+    });
+  }
+
+  setInterval(injetarBotoesFormatoRecibo, 600);
+  if (document.readyState !== 'loading') {
+    setTimeout(injetarBotoesFormatoRecibo, 250);
+  } else {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(injetarBotoesFormatoRecibo, 250));
+  }
+})();
+</script>
 </body>
 </html>
