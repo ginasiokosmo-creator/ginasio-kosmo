@@ -1298,25 +1298,13 @@
 
 
 
-<script id="kosmo-totem-staff-pica-ponto-voz-v4">
+
+<script id="kosmo-totem-staff-native-intercept-v5">
 (function() {
-  function falarMensagem(texto) {
-    const msg = String(texto || '').trim();
-    if (!msg) return;
-    try {
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const utt = new SpeechSynthesisUtterance(msg);
-        utt.lang = 'pt-PT';
-        utt.rate = 1.0;
-        utt.pitch = 1.0;
-        const vozes = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-        const ptVoice = vozes.find((v) => /^pt/i.test(v.lang || ''));
-        if (ptVoice) utt.voice = ptVoice;
-        window.speechSynthesis.speak(utt);
-      }
-    } catch (_) {}
-  }
+  const DURACAO_ECRA_MS = 4500;
+  let bufferScan = '';
+  let ultimoTeclaTs = 0;
+  let timerLimparEcra = null;
 
   function normStr(v) {
     return String(v || '').trim().toLowerCase();
@@ -1330,6 +1318,24 @@
     return d.length >= 8 ? d.slice(-8) : d.padStart(8, '0');
   }
 
+  function falar(texto) {
+    const msg = String(texto || '').trim();
+    if (!msg) return;
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(msg);
+        u.lang = 'pt-PT';
+        u.rate = 1.0;
+        u.pitch = 1.0;
+        const vozes = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+        const pt = vozes.find((v) => /^pt/i.test(v.lang || ''));
+        if (pt) u.voice = pt;
+        window.speechSynthesis.speak(u);
+      }
+    } catch (_) {}
+  }
+
   function obterStaffs() {
     const lista = [];
     if (Array.isArray(window.staffs)) lista.push(...window.staffs);
@@ -1338,16 +1344,16 @@
       try {
         const raw = localStorage.getItem(chave);
         if (!raw) continue;
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) lista.push(...parsed);
-        else if (parsed && Array.isArray(parsed.staffs)) lista.push(...parsed.staffs);
-        else if (parsed && parsed.payload && Array.isArray(parsed.payload.staffs)) lista.push(...parsed.payload.staffs);
+        const p = JSON.parse(raw);
+        if (Array.isArray(p)) lista.push(...p);
+        else if (p && Array.isArray(p.staffs)) lista.push(...p.staffs);
+        else if (p && p.payload && Array.isArray(p.payload.staffs)) lista.push(...p.payload.staffs);
       } catch (_) {}
     }
     return lista.filter((s) => s && typeof s === 'object');
   }
 
-  function localizarStaff(codigoLido) {
+  function acharStaff(codigoLido) {
     const raw = normStr(codigoLido);
     const dig = normDig(codigoLido);
     const d8 = norm8(codigoLido);
@@ -1357,6 +1363,7 @@
       const campos = [
         s.barcode, s.codigoStaff, s.code, s.codigo, s.qrCode, s.qrcode, s.staffCode, s.legacyCode, s.id
       ].filter((v) => v !== undefined && v !== null && String(v).trim() !== '');
+
       return campos.some((c) => {
         const nc = normStr(c);
         const nd = normDig(c);
@@ -1366,14 +1373,14 @@
     }) || null;
   }
 
-  function obterPunchesExistentes() {
+  function obterPunches() {
     if (Array.isArray(window.punches)) return window.punches;
     try { if (typeof punches !== 'undefined' && Array.isArray(punches)) return punches; } catch (_) {}
     try {
       const raw = localStorage.getItem('kosmo_punches') || localStorage.getItem('punches') || '';
       if (raw) {
-        const p = JSON.parse(raw);
-        if (Array.isArray(p)) return p;
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return arr;
       }
       const kdRaw = localStorage.getItem('kosmo_data');
       if (kdRaw) {
@@ -1385,93 +1392,96 @@
     return [];
   }
 
-  function salvarPunchNoEstado(novoRegisto) {
-    const lista = obterPunchesExistentes().slice();
-    lista.unshift(novoRegisto);
-    const limitada = lista.slice(0, 1000);
-
-    try { window.punches = limitada; } catch (_) {}
-    try { if (typeof punches !== 'undefined') punches = limitada; } catch (_) {}
-    try { localStorage.setItem('kosmo_punches', JSON.stringify(limitada)); } catch (_) {}
-    try { localStorage.setItem('punches', JSON.stringify(limitada)); } catch (_) {}
-
+  function gravarPunch(reg) {
+    const atual = obterPunches().slice();
+    atual.unshift(reg);
+    const lim = atual.slice(0, 1000);
+    try { window.punches = lim; } catch (_) {}
+    try { if (typeof punches !== 'undefined') punches = lim; } catch (_) {}
+    try { localStorage.setItem('kosmo_punches', JSON.stringify(lim)); } catch (_) {}
+    try { localStorage.setItem('punches', JSON.stringify(lim)); } catch (_) {}
     try {
-      const histStaff = JSON.parse(localStorage.getItem('kosmo_staff_checkins') || '[]');
-      if (Array.isArray(histStaff)) {
-        histStaff.unshift(novoRegisto);
-        localStorage.setItem('kosmo_staff_checkins', JSON.stringify(histStaff.slice(0, 500)));
+      const sc = JSON.parse(localStorage.getItem('kosmo_staff_checkins') || '[]');
+      if (Array.isArray(sc)) {
+        sc.unshift(reg);
+        localStorage.setItem('kosmo_staff_checkins', JSON.stringify(sc.slice(0, 500)));
       }
     } catch (_) {}
-
     try {
       const kdRaw = localStorage.getItem('kosmo_data');
       if (kdRaw) {
         const kd = JSON.parse(kdRaw);
         if (kd && typeof kd === 'object') {
-          if (kd.payload && typeof kd.payload === 'object') {
-            kd.payload.punches = limitada;
-          } else {
-            kd.punches = limitada;
-          }
+          if (kd.payload && typeof kd.payload === 'object') kd.payload.punches = lim;
+          else kd.punches = lim;
           localStorage.setItem('kosmo_data', JSON.stringify(kd));
         }
       }
     } catch (_) {}
-
     try {
       if (typeof saveAll === 'function') saveAll();
       else if (typeof window.saveData === 'function') window.saveData();
     } catch (_) {}
   }
 
-  function determinarTipoMovimento(staffObj, cod) {
-    const todas = obterPunchesExistentes();
-    const idStaff = String(staffObj.id || '').trim();
-    const nomeStaff = normStr(staffObj.name || staffObj.nome || '');
-    const codNorm = normStr(cod);
-
-    const ultimos = todas.filter((p) => {
+  function proximoTipo(staffObj, cod) {
+    const todas = obterPunches();
+    const sid = String(staffObj.id || '').trim();
+    const snome = normStr(staffObj.name || staffObj.nome || '');
+    const scod = normStr(cod);
+    const ult = todas.find((p) => {
       if (!p || typeof p !== 'object') return false;
-      const pid = String(p.staffId || p.userId || p.idColaborador || '').trim();
-      const pnome = normStr(p.staffName || p.name || p.nome || p.colaborador || '');
+      const pid = String(p.staffId || p.userId || '').trim();
+      const pnome = normStr(p.staffName || p.name || p.nome || '');
       const pcod = normStr(p.code || p.codigo || p.barcode || '');
-      return (idStaff && pid === idStaff) || (nomeStaff && pnome === nomeStaff) || (codNorm && pcod === codNorm);
+      return (sid && pid === sid) || (snome && pnome === snome) || (scod && pcod === scod);
     });
-
-    if (!ultimos.length) return 'entrada';
-    const ultimo = ultimos[0];
-    const tipoAnterior = normStr(ultimo.type || ultimo.tipo || ultimo.action || ultimo.movimento || ultimo.status || '');
-    if (tipoAnterior.includes('entrada') || tipoAnterior.includes('check-in') || tipoAnterior.includes('checkin') || tipoAnterior === 'in') {
-      return 'saida';
-    }
+    if (!ult) return 'entrada';
+    const t = normStr(ult.type || ult.tipo || ult.movement || '');
+    if (t.includes('entrada') || t.includes('check-in') || t.includes('checkin') || t === 'in') return 'saida';
     return 'entrada';
   }
 
-  function registarStaffPicaPonto(staffObj, codigoLido) {
+  function limparInputsTotem() {
+    document.querySelectorAll('input').forEach((inp) => {
+      const tipo = String(inp.type || '').toLowerCase();
+      if (tipo === 'text' || tipo === 'search' || tipo === 'number' || tipo === 'tel' || !tipo) {
+        inp.value = '';
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+  }
+
+  function esconderMensagensErroMembro() {
+    Array.from(document.querySelectorAll('div, p, span, h2, h3, h4')).forEach((el) => {
+      if (el.closest && el.closest('#kosmo-totem-staff-screen')) return;
+      const t = (el.textContent || '').trim();
+      if (/mensalidade\s+inativa|n[ãa]o\s+pode\s+trein|c[óo]digo\s+inv[áa]lido|membro\s+n[ãa]o\s+encontrado/i.test(t) && el.children.length <= 4) {
+        el.style.display = 'none';
+      }
+    });
+  }
+
+  function mostrarEcraStaffNoTotem(staffObj, codigoLido) {
     const agora = new Date();
     const dataIso = agora.toISOString().slice(0, 10);
     const dataPt = agora.toLocaleDateString('pt-PT');
-    const hora = agora.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     const diaSemana = agora.toLocaleDateString('pt-PT', { weekday: 'long' });
+    const hora = agora.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
     const nome = String(staffObj.name || staffObj.nome || 'Colaborador').trim();
     const cargo = String(staffObj.role || staffObj.cargo || staffObj.funcao || 'STAFF').trim().toUpperCase();
     const cod = String(staffObj.barcode || staffObj.codigoStaff || staffObj.code || codigoLido || '').trim();
-    const chaveDedupe = [cod, dataIso, hora.slice(0, 5)].join('|');
+    const foto = String(staffObj.photo || staffObj.foto || staffObj.avatar || '').trim();
+    const inicial = nome.charAt(0).toUpperCase() || 'S';
 
-    if (window.__kosmoUltimoRegistoStaffKey === chaveDedupe && (Date.now() - (window.__kosmoUltimoRegistoStaffTs || 0)) < 3500) {
-      return;
-    }
-    window.__kosmoUltimoRegistoStaffKey = chaveDedupe;
-    window.__kosmoUltimoRegistoStaffTs = Date.now();
-
-    const tipo = determinarTipoMovimento(staffObj, cod);
-    const rotuloTipo = tipo === 'saida' ? 'Saída' : 'Entrada';
-    const fraseVoz = tipo === 'saida'
+    const tipo = proximoTipo(staffObj, cod);
+    const rotulo = tipo === 'saida' ? 'SAÍDA' : 'ENTRADA';
+    const frase = tipo === 'saida'
       ? ('Tchau, ' + nome + '. Bom Descanso')
       : ('Olá, ' + nome + '. Bom Serviço');
 
-    const registo = {
+    gravarPunch({
       id: 'ponto-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
       staffId: staffObj.id || cod,
       staffName: nome,
@@ -1480,8 +1490,8 @@
       code: cod,
       barcode: cod,
       type: tipo,
-      tipo: rotuloTipo,
-      movement: rotuloTipo,
+      tipo: tipo === 'saida' ? 'Saída' : 'Entrada',
+      movement: tipo === 'saida' ? 'Saída' : 'Entrada',
       date: dataIso,
       data: dataPt,
       dayOfWeek: diaSemana,
@@ -1489,73 +1499,130 @@
       hora: hora,
       timestamp: agora.toISOString(),
       source: 'totem'
-    };
-
-    salvarPunchNoEstado(registo);
-    falarMensagem(fraseVoz);
-
-    let banner = document.getElementById('kosmo-totem-staff-ok-banner');
-    if (!banner) {
-      banner = document.createElement('div');
-      banner.id = 'kosmo-totem-staff-ok-banner';
-      banner.style.position = 'fixed';
-      banner.style.top = '24px';
-      banner.style.left = '50%';
-      banner.style.transform = 'translateX(-50%)';
-      banner.style.zIndex = '99999';
-      banner.style.minWidth = '340px';
-      banner.style.maxWidth = '92vw';
-      document.body.appendChild(banner);
-    }
-
-    const corFundo = tipo === 'saida'
-      ? 'linear-gradient(135deg,#1e3a5f 0%,#0f2942 100%)'
-      : 'linear-gradient(135deg,#0f5132 0%,#198754 100%)';
-
-    banner.innerHTML =
-      '<div style="background:' + corFundo + ';color:#ffffff;border:2px solid #d4af37;border-radius:14px;padding:18px 24px;text-align:center;box-shadow:0 12px 30px rgba(0,0,0,0.45);">' +
-        '<div style="font-size:1.15rem;font-weight:900;letter-spacing:0.04em;">✓ PICA PONTO · ' + rotuloTipo.toUpperCase() + '</div>' +
-        '<div style="font-size:1.1rem;font-weight:800;margin-top:4px;">' + nome + ' (' + cargo + ')</div>' +
-        '<div style="font-size:0.95rem;font-weight:700;color:#ffe599;margin-top:4px;">' + fraseVoz + '</div>' +
-        '<div style="font-size:0.84rem;opacity:0.92;margin-top:4px;">' + dataPt + ' (' + diaSemana + ') · ' + hora + ' · Cód: ' + cod + '</div>' +
-      '</div>';
-    banner.style.display = 'block';
-
-    const msgErro = Array.from(document.querySelectorAll('div, p, span')).find((el) => {
-      if (banner.contains(el)) return false;
-      const t = el.textContent || '';
-      return /Membro\s+n[ãa]o\s+encontrado|N[ãa]o\s+encontrado|inv[áa]lid/i.test(t) && el.children.length <= 5;
     });
-    if (msgErro) {
-      msgErro.textContent = '✓ ' + rotuloTipo.toUpperCase() + ' REGISTADA: ' + nome + ' · ' + hora;
-      msgErro.style.color = '#198754';
-      msgErro.style.fontWeight = '800';
+
+    limparInputsTotem();
+    esconderMensagensErroMembro();
+    falar(frase);
+
+    let tela = document.getElementById('kosmo-totem-staff-screen');
+    if (!tela) {
+      tela = document.createElement('div');
+      tela.id = 'kosmo-totem-staff-screen';
+      tela.style.position = 'fixed';
+      tela.style.inset = '0';
+      tela.style.zIndex = '99998';
+      tela.style.display = 'flex';
+      tela.style.alignItems = 'center';
+      tela.style.justifyContent = 'center';
+      tela.style.padding = '24px';
+      tela.style.background = 'rgba(10, 14, 23, 0.88)';
+      tela.style.backdropFilter = 'blur(6px)';
+      document.body.appendChild(tela);
     }
 
-    clearTimeout(window.__kosmoStaffOkTimer);
-    window.__kosmoStaffOkTimer = setTimeout(() => {
-      if (banner) banner.style.display = 'none';
-    }, 5000);
+    const gradCard = tipo === 'saida'
+      ? 'linear-gradient(135deg, #1b365d 0%, #0d1b2a 100%)'
+      : 'linear-gradient(135deg, #14532d 0%, #052e16 100%)';
+
+    const avatarHtml = foto
+      ? '<img src="' + foto + '" alt="' + nome + '" style="width:110px;height:110px;border-radius:50%;object-fit:cover;object-position:center 20%;border:3px solid #f3c669;flex-shrink:0;">'
+      : '<div style="width:110px;height:110px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:2.8rem;font-weight:900;background:rgba(243,198,105,0.18);border:3px solid #f3c669;color:#f3c669;flex-shrink:0;">' + inicial + '</div>';
+
+    tela.innerHTML =
+      '<div style="width:100%;max-width:540px;background:' + gradCard + ';color:#ffffff;border:2px solid #f3c669;border-radius:20px;padding:28px;box-shadow:0 20px 50px rgba(0,0,0,0.6);text-align:center;">' +
+        '<div style="font-size:0.9rem;font-weight:800;letter-spacing:0.12em;color:#f3c669;">PICA PONTO · ' + rotulo + ' REGISTADA</div>' +
+        '<div style="display:flex;align-items:center;justify-content:center;gap:20px;margin:20px 0;text-align:left;flex-wrap:wrap;">' +
+          avatarHtml +
+          '<div>' +
+            '<div style="font-size:1.75rem;font-weight:900;line-height:1.15;">' + nome + '</div>' +
+            '<div style="font-size:1rem;font-weight:700;color:#f3c669;margin-top:4px;">' + cargo + '</div>' +
+            '<div style="font-size:0.92rem;color:#e2e8f0;margin-top:6px;">Código: <strong>' + cod + '</strong></div>' +
+            '<div style="font-size:0.9rem;color:#cbd5e1;margin-top:2px;">' + dataPt + ' (' + diaSemana + ') · ' + hora + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div style="background:rgba(255,255,255,0.12);border-radius:12px;padding:12px 16px;font-size:1.2rem;font-weight:800;color:#fffbeb;">' +
+          frase +
+        '</div>' +
+      '</div>';
+
+    tela.style.display = 'flex';
+    clearTimeout(timerLimparEcra);
+    timerLimparEcra = setTimeout(() => {
+      if (tela) tela.style.display = 'none';
+      esconderMensagensErroMembro();
+      limparInputsTotem();
+    }, DURACAO_ECRA_MS);
   }
 
-  function extrairCodigo(texto) {
-    const m = /c[óo]digo[^a-z0-9]{0,10}\[?([A-Za-z0-9_-]{1,24})\]?/i.exec(texto) || /\b([0-9]{1,20}|K[0-9]{3,12}|STF[0-9]{3,12})\b/i.exec(texto);
-    return m && m[1] ? m[1].trim() : '';
+  function processarCodigoSeStaff(codigoCandidato, evento) {
+    const cod = String(codigoCandidato || '').trim();
+    if (!cod || cod.length < 1) return false;
+    const staffObj = acharStaff(cod);
+    if (!staffObj) return false;
+
+    if (evento) {
+      try {
+        evento.preventDefault();
+        evento.stopPropagation();
+        if (typeof evento.stopImmediatePropagation === 'function') evento.stopImmediatePropagation();
+      } catch (_) {}
+    }
+
+    mostrarEcraStaffNoTotem(staffObj, cod);
+    return true;
   }
 
-  function observarTotem() {
+  // Interceta teclas do leitor HID (códigos terminados em Enter)
+  window.addEventListener('keydown', function(ev) {
+    const agora = Date.now();
+    if (agora - ultimoTeclaTs > 400) {
+      bufferScan = '';
+    }
+    ultimoTeclaTs = agora;
+
+    if (ev.key === 'Enter') {
+      const inpAtivo = document.activeElement && document.activeElement.tagName === 'INPUT'
+        ? String(document.activeElement.value || '').trim()
+        : '';
+      const candidato = inpAtivo || bufferScan.trim();
+      bufferScan = '';
+      if (candidato && processarCodigoSeStaff(candidato, ev)) {
+        if (document.activeElement && document.activeElement.tagName === 'INPUT') {
+          document.activeElement.value = '';
+        }
+      }
+      return;
+    }
+
+    if (ev.key && ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      bufferScan += ev.key;
+    }
+  }, true);
+
+  // Interceta submissão de formulários de leitura
+  document.addEventListener('submit', function(ev) {
+    const form = ev.target;
+    if (!form || !form.querySelectorAll) return;
+    const inp = form.querySelector('input');
+    const val = inp ? String(inp.value || '').trim() : '';
+    if (val && processarCodigoSeStaff(val, ev)) {
+      if (inp) inp.value = '';
+    }
+  }, true);
+
+  // Caso o fluxo nativo já tenha exibido mensagem de erro de membro para um código de staff, substitui imediatamente
+  setInterval(function() {
     if (!document.body) return;
     const txt = document.body.innerText || '';
-    if (!/Membro\s+n[ãa]o\s+encontrado|N[ãa]o\s+encontrado|inv[áa]lid/i.test(txt)) return;
-    const cod = extrairCodigo(txt);
-    if (!cod) return;
-    const st = localizarStaff(cod);
-    if (st) registarStaffPicaPonto(st, cod);
-  }
-
-  const obs = new MutationObserver(() => requestAnimationFrame(observarTotem));
-  if (document.body) obs.observe(document.body, { childList: true, subtree: true, characterData: true });
-  setInterval(observarTotem, 350);
+    if (!/mensalidade\s+inativa|membro\s+n[ãa]o\s+encontrado|c[óo]digo\s+inv[áa]lido/i.test(txt)) return;
+    const m = /c[óo]digo[^a-z0-9]{0,10}\[?([A-Za-z0-9_-]{1,24})\]?/i.exec(txt) || /\b([0-9]{1,20}|K[0-9]{3,12}|STF[0-9]{3,12})\b/i.exec(txt);
+    if (!m || !m[1]) return;
+    const st = acharStaff(m[1].trim());
+    if (st) {
+      mostrarEcraStaffNoTotem(st, m[1].trim());
+    }
+  }, 250);
 })();
 </script>
 </body>
