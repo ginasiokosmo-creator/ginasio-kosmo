@@ -10297,9 +10297,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
 
 
-<script id="kosmo-staff-barcode-clean-v3">
+
+<script id="kosmo-staff-all-cards-barcode-v4">
 (function() {
-  function draw1D(canvas, codigo) {
+  function draw1DAll(canvas, codigo) {
     if (!canvas || !canvas.getContext) return;
     const txt = String(codigo || '').trim();
     if (!txt) return;
@@ -10351,62 +10352,90 @@ document.addEventListener('DOMContentLoaded', function() {
     ctx.fillText(txt, Math.round(w / 2), h - 2);
   }
 
-  function atualizarBarrasNosCartoesOficiais() {
-    // Remove qualquer grelha extra injetada que tenha ficado estática ou duplicada
+  function converterTodosCartoesStaff() {
     document.querySelectorAll('#kosmo-staff-cards-grid-v2').forEach((el) => el.remove());
 
-    const cards = Array.from(document.querySelectorAll('.card, [class*="card" i], .modal, [role="dialog"]')).filter((el) => {
+    const candidatos = Array.from(document.querySelectorAll('div, section, article')).filter((el) => {
       const t = el.textContent || '';
-      return /C[ÓO]D:\s*[A-Za-z0-9_-]+/i.test(t) && /CART[ÃA]O\s+STAFF/i.test(t);
+      const hasCod = /C[ÓO]D:\s*[A-Za-z0-9_-]+/i.test(t);
+      const hasStaffTitle = /CART[ÃA]O\s+STAFF/i.test(t);
+      const hasActionBtn = /Ver Cart[ãa]o|Imprimir Cart[ãa]o/i.test(t);
+      return hasCod && (hasStaffTitle || hasActionBtn) && el.querySelectorAll('div, section, article').length <= 35;
     });
 
-    cards.forEach((card) => {
+    const folhas = candidatos.filter((el) => {
+      return !Array.from(el.children).some((ch) => candidatos.includes(ch));
+    });
+
+    folhas.forEach((card) => {
       const m = /C[ÓO]D:\s*([A-Za-z0-9_-]+)/i.exec(card.textContent || '');
       if (!m) return;
       const cod = m[1].trim();
       if (!cod) return;
 
-      // Garante que o cartão não fica preso com position:fixed fora do fluxo normal
       const st = window.getComputedStyle(card);
       if (st && st.position === 'fixed') {
         card.style.position = 'static';
       }
 
-      const qrArea = Array.from(card.querySelectorAll('div')).find((d) => /QR\s*CHECK-IN/i.test(d.textContent || ''));
-      const alvo = card.querySelector('canvas[data-kosmo-bar1d="1"], canvas, svg');
-
-      let cnv = card.querySelector('canvas[data-kosmo-bar1d="1"]');
-      if (!cnv) {
-        cnv = document.createElement('canvas');
-        cnv.width = 210;
-        cnv.height = 58;
-        cnv.dataset.kosmoBar1d = '1';
-        cnv.style.width = '165px';
-        cnv.style.height = '46px';
-        cnv.style.background = '#ffffff';
-        cnv.style.borderRadius = '6px';
-        cnv.style.padding = '3px 6px';
-        cnv.style.display = 'block';
-        cnv.style.margin = '0 auto';
-
-        if (alvo) {
-          alvo.replaceWith(cnv);
-        } else if (qrArea) {
-          qrArea.insertBefore(cnv, qrArea.firstChild);
+      const targets = Array.from(card.querySelectorAll('canvas, svg'));
+      if (targets.length > 0) {
+        targets.forEach((orig) => {
+          if (orig.dataset && orig.dataset.kosmoBar1dAll === '1') {
+            if (orig.dataset.kosmoBarCod !== cod) {
+              orig.dataset.kosmoBarCod = cod;
+              draw1DAll(orig, cod);
+            }
+            return;
+          }
+          const cnv = document.createElement('canvas');
+          cnv.width = 210;
+          cnv.height = 58;
+          cnv.dataset.kosmoBar1dAll = '1';
+          cnv.dataset.kosmoBarCod = cod;
+          cnv.style.width = '165px';
+          cnv.style.height = '46px';
+          cnv.style.background = '#ffffff';
+          cnv.style.borderRadius = '6px';
+          cnv.style.padding = '3px 6px';
+          cnv.style.display = 'block';
+          cnv.style.margin = '0 auto';
+          orig.replaceWith(cnv);
+          draw1DAll(cnv, cod);
+        });
+      } else {
+        const qrLbl = Array.from(card.querySelectorAll('div, span')).find((el) => /QR\s*CHECK-IN/i.test(el.textContent || ''));
+        const pai = qrLbl ? qrLbl.parentElement : null;
+        if (pai && !pai.querySelector('canvas[data-kosmo-bar1d-all="1"]')) {
+          const cnv = document.createElement('canvas');
+          cnv.width = 210;
+          cnv.height = 58;
+          cnv.dataset.kosmoBar1dAll = '1';
+          cnv.dataset.kosmoBarCod = cod;
+          cnv.style.width = '165px';
+          cnv.style.height = '46px';
+          cnv.style.background = '#ffffff';
+          cnv.style.borderRadius = '6px';
+          cnv.style.padding = '3px 6px';
+          cnv.style.display = 'block';
+          cnv.style.margin = '0 auto 4px auto';
+          pai.insertBefore(cnv, qrLbl);
+          draw1DAll(cnv, cod);
         }
       }
 
-      if (cnv.dataset.kosmoBarCod !== cod) {
-        cnv.dataset.kosmoBarCod = cod;
-        draw1D(cnv, cod);
-      }
+      Array.from(card.querySelectorAll('div, span')).forEach((el) => {
+        if (el.children.length === 0 && /QR\s*CHECK-IN/i.test(el.textContent || '')) {
+          el.textContent = 'CÓDIGO DE BARRAS · ENTRADA';
+        }
+      });
     });
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(atualizarBarrasNosCartoesOficiais, 250));
+    document.addEventListener('DOMContentLoaded', () => setTimeout(converterTodosCartoesStaff, 250));
   } else {
-    setTimeout(atualizarBarrasNosCartoesOficiais, 250);
+    setTimeout(converterTodosCartoesStaff, 250);
   }
 
   let pendente = false;
@@ -10415,13 +10444,13 @@ document.addEventListener('DOMContentLoaded', function() {
     pendente = true;
     requestAnimationFrame(() => {
       pendente = false;
-      atualizarBarrasNosCartoesOficiais();
+      converterTodosCartoesStaff();
     });
   });
   if (document.body) {
     obs.observe(document.body, { childList: true, subtree: true });
   }
-  setInterval(atualizarBarrasNosCartoesOficiais, 2000);
+  setInterval(converterTodosCartoesStaff, 2000);
 })();
 </script>
 </body>
