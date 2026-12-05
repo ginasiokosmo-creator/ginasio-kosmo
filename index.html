@@ -12704,8 +12704,11 @@ document.addEventListener('DOMContentLoaded', function() {
 })();
 </script>
 
+
 <script id="kosmo-olho-ver-documentos-v1">
 (function() {
+  let agendamentoFrame = null;
+
   function esc(v) {
     return String(v || '')
       .replace(/&/g, '&amp;')
@@ -12758,7 +12761,6 @@ document.addEventListener('DOMContentLoaded', function() {
       }
     });
 
-    // Procura imagens ou anexos na linha (foto, comprovativo, recibo)
     const imagens = Array.from(tr.querySelectorAll('img[src]'))
       .map((img) => img.src)
       .filter((src) => src && !src.includes('logo'));
@@ -12882,38 +12884,56 @@ document.addEventListener('DOMContentLoaded', function() {
 
   function injetarOlhoVerEmTodasAsTabelas() {
     document.querySelectorAll('table tbody tr').forEach((tr) => {
-      if (tr.dataset.kosmoOlhoVerDone === '1') return;
       const tds = Array.from(tr.querySelectorAll('td'));
       if (tds.length < 2) return;
 
-      // Ignora linhas vazias de mensagem ("Nenhum registo...", "Sem registos...")
       const txtLinha = normStr(tr.innerText || '');
       if (txtLinha.startsWith('nenhum ') || txtLinha.startsWith('sem ') || txtLinha.startsWith('neste momento nao')) return;
 
-      tr.dataset.kosmoOlhoVerDone = '1';
-
-      // Coloca o botão na última célula de ações ou cria uma célula compacta se necessário
       const ultimaTd = tds[tds.length - 1];
-      if (ultimaTd.querySelector('.kosmo-olho-ver-btn')) return;
+      if (!ultimaTd) return;
 
-      const btnVer = document.createElement('button');
-      btnVer.type = 'button';
-      btnVer.className = 'kosmo-olho-ver-btn';
-      btnVer.title = 'Ver detalhes completos do documento / registo';
-      btnVer.innerHTML = '👁️ Ver';
-      btnVer.style.cssText = 'margin:2px 4px 2px 0;padding:5px 9px;border-radius:6px;border:1px solid #0f766e;background:#0f766e;color:#ffffff;font-size:0.78rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px;vertical-align:middle;';
-
-      btnVer.addEventListener('click', (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        window.kosmoAbrirVisualizacaoLinha(tr);
-      });
-
-      ultimaTd.insertBefore(btnVer, ultimaTd.firstChild);
+      // Garante que o botão fica visível e estável mesmo após re-renders da linha
+      let btnVer = ultimaTd.querySelector('.kosmo-olho-ver-btn');
+      if (!btnVer) {
+        btnVer = document.createElement('button');
+        btnVer.type = 'button';
+        btnVer.className = 'kosmo-olho-ver-btn';
+        btnVer.title = 'Ver detalhes completos do documento / registo';
+        btnVer.innerHTML = '👁️ Ver';
+        btnVer.style.cssText = 'margin:2px 6px 2px 0;padding:5px 10px;border-radius:6px;border:1px solid #0f766e;background:#0f766e;color:#ffffff;font-size:0.78rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;flex-shrink:0;vertical-align:middle;';
+        btnVer.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          window.kosmoAbrirVisualizacaoLinha(tr);
+        });
+        ultimaTd.insertBefore(btnVer, ultimaTd.firstChild);
+      } else {
+        btnVer.style.display = 'inline-flex';
+        btnVer.style.visibility = 'visible';
+        btnVer.style.opacity = '1';
+      }
+      ultimaTd.style.whiteSpace = 'nowrap';
     });
   }
 
-  setInterval(injetarOlhoVerEmTodasAsTabelas, 450);
+  function agendarInjecao() {
+    if (agendamentoFrame) return;
+    agendamentoFrame = requestAnimationFrame(() => {
+      agendamentoFrame = null;
+      injetarOlhoVerEmTodasAsTabelas();
+    });
+  }
+
+  const obs = new MutationObserver(() => {
+    agendarInjecao();
+  });
+
+  if (document.body) {
+    obs.observe(document.body, { childList: true, subtree: true });
+  }
+  setInterval(injetarOlhoVerEmTodasAsTabelas, 1500);
+
   if (document.readyState !== 'loading') {
     setTimeout(injetarOlhoVerEmTodasAsTabelas, 200);
   } else {
