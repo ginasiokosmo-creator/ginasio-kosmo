@@ -1268,7 +1268,7 @@
         <div id="kosmo-staff-card-view-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:9999;align-items:center;justify-content:center;padding:16px;">
           <div style="background:#fff;border-radius:14px;max-width:490px;width:100%;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,0.4);">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-              <strong style="font-size:1rem;color:#370814;">Pré-visualização do Cartão Staff (Cor Divino)</strong>
+              <strong style="font-size:1rem;color:#370814;">Pré-visualização do Cartão Staff</strong>
               <button type="button" class="btn-sm" style="background:#64748b;" onclick="fecharModalCartaoStaffAdmin()">Fechar</button>
             </div>
             <div id="kosmo-staff-card-modal-body"></div>
@@ -3661,7 +3661,7 @@ function renderDigitalCard(membroParam) {
       preview.innerHTML = `
         <div class="kosmo-card-shell">
           <div class="kosmo-card-header-stack">
-            ${logoSrc ? `<div class="kosmo-card-logo-oval"><img src="${logoSrc}" alt="Ginásio KOSMO" style="width:176px;height:82px;object-fit:cover;object-position:center;border-radius:50%;" onerror="this.parentElement.style.display='none'"></div>` : ''}
+            ${logoSrc ? `<div class="kosmo-card-logo-oval" style="background:transparent!important;border:none!important;box-shadow:none!important;padding:0;margin:0 auto 4px;"><img src="${logoSrc}" alt="Ginásio KOSMO" style="width:136px;height:62px;object-fit:contain;background:transparent!important;border:none!important;box-shadow:none!important;display:block;" onerror="this.parentElement.style.display='none'"></div>` : ''}
             <div class="kosmo-card-official-title">CARTÃO DE MEMBRO OFICIAL</div>
           </div>
           <div class="kosmo-card-main-row">
@@ -9474,7 +9474,7 @@ document.addEventListener('DOMContentLoaded', function() {
     return (
       '<div style="border-radius:16px;padding:16px;background:linear-gradient(135deg,#561022 0%,#370814 55%,#1f040b 100%);color:#fff8eb;border:2px solid #d4af37;box-shadow:0 10px 24px rgba(31,4,11,0.28);-webkit-print-color-adjust:exact;print-color-adjust:exact;">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(243,198,105,0.35);padding-bottom:8px;margin-bottom:12px;">' +
-          '<span style="font-size:10px;letter-spacing:1.1px;text-transform:uppercase;color:#f3c669;font-weight:800;">CARTÃO STAFF · COR DIVINO</span>' +
+          '<span style="font-size:10px;letter-spacing:1.1px;text-transform:uppercase;color:#f3c669;font-weight:800;">CARTÃO STAFF · ENTRADA / SAÍDA</span>' +
           '<span style="font-size:10px;color:#f5deb3;font-weight:700;">GINÁSIO KOSMO</span>' +
         '</div>' +
         '<div style="display:flex;gap:12px;align-items:center;">' +
@@ -9537,7 +9537,11 @@ document.addEventListener('DOMContentLoaded', function() {
       '<style>*{box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}' +
       'body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#1e1317;font-family:Arial,Helvetica,sans-serif;padding:16px;}' +
       '.wrap{width:430px;max-width:100%;}@media print{body{background:#fff;padding:0;min-height:auto;}}</style>' +
-      stClose + '</head>' + bdOpen + '<div class="wrap">' + buildStaffCardHtml(s) + '</div>' + bdClose + htmlClose
+      stClose + '
+<style id="kosmo-logo-oval-clean-v1">
+.kosmo-card-logo-oval,.kosmo-card-logo-oval img,.kosmo-staff-oval-logo,.kosmo-staff-oval-logo img{background:transparent!important;background-color:transparent!important;border:none!important;outline:none!important;box-shadow:none!important;}
+</style>
+</head>' + bdOpen + '<div class="wrap">' + buildStaffCardHtml(s) + '</div>' + bdClose + htmlClose
     );
     win.document.close();
     win.focus();
