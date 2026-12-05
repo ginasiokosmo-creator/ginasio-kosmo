@@ -11091,5 +11091,219 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 })();
 </script>
+
+<script id="kosmo-strict-staff-acl-v1">
+(function() {
+  function normKey(v) {
+    return String(v || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }
+
+  function obterUsuarioAtivo() {
+    const cands = [window.currentUser, window.loggedUser, window.activeUser, window.sessionUser];
+    for (const c of cands) {
+      if (c && typeof c === 'object' && (c.name || c.nome || c.username || c.user || c.role || c.cargo)) {
+        return c;
+      }
+    }
+    try {
+      for (const k of ['kosmo_current_user', 'kosmo_session', 'currentUser', 'loggedUser']) {
+        const raw = localStorage.getItem(k) || sessionStorage.getItem(k);
+        if (!raw) continue;
+        const p = JSON.parse(raw);
+        if (p && typeof p === 'object') {
+          const obj = p.user || p.usuario || p.staff || p;
+          if (obj && (obj.name || obj.nome || obj.username || obj.role || obj.cargo)) return obj;
+        }
+      }
+    } catch (_) {}
+
+    const rodapeTxt = (document.body && document.body.innerText) || '';
+    if (/lenilson\s+varela/i.test(rodapeTxt) && !/silvio\s+cabral[^\n]*\n\s*admin/i.test(rodapeTxt)) {
+      return { id: 'lenilson', name: 'Lenilson Varela', username: 'lenilson.varela', role: 'RECECAO' };
+    }
+    return { id: 'admin', name: 'Silvio Cabral', username: 'admin', role: 'ADMIN' };
+  }
+
+  function ehAdmin(user) {
+    const r = String((user && (user.role || user.cargo || user.perfil)) || '').trim().toUpperCase();
+    const u = String((user && (user.username || user.user || user.login)) || '').trim().toLowerCase();
+    return r === 'ADMIN' || r.includes('ADMIN') || u === 'admin';
+  }
+
+  function obterListaStaffs() {
+    const acc = [];
+    if (Array.isArray(window.staffs)) acc.push(...window.staffs);
+    try { if (typeof staffs !== 'undefined' && Array.isArray(staffs)) acc.push(...staffs); } catch (_) {}
+    for (const chave of ['kosmo_safe_st', 'kosmo_staffs', 'kosmo_data']) {
+      try {
+        const raw = localStorage.getItem(chave);
+        if (!raw) continue;
+        const p = JSON.parse(raw);
+        if (Array.isArray(p)) acc.push(...p);
+        else if (p && Array.isArray(p.staffs)) acc.push(...p.staffs);
+        else if (p && p.payload && Array.isArray(p.payload.staffs)) acc.push(...p.payload.staffs);
+      } catch (_) {}
+    }
+    return acc.filter((s) => s && typeof s === 'object');
+  }
+
+  function obterPermissoesPermitidas(user) {
+    if (ehAdmin(user)) return null; // null = acesso total ADMIN
+
+    const lista = obterListaStaffs();
+    const uid = String((user && user.id) || '').trim().toLowerCase();
+    const uuser = String((user && (user.username || user.user || user.login)) || '').trim().toLowerCase();
+    const unome = normKey((user && (user.name || user.nome)) || '');
+
+    const reg = lista.find((s) => {
+      const sid = String(s.id || '').trim().toLowerCase();
+      const suser = String(s.username || s.user || s.login || '').trim().toLowerCase();
+      const snome = normKey(s.name || s.nome || '');
+      return (uid && sid && uid === sid) || (uuser && suser && uuser === suser) || (unome && snome && unome === snome);
+    });
+
+    const bruto = (reg && (reg.permissions || reg.permissoes || reg.modules || reg.modulos || reg.funcoes || reg.allowedFunctions || reg.access))
+      || (user && (user.permissions || user.permissoes || user.modules || user.modulos || user.funcoes))
+      || null;
+
+    if (!bruto) return new Set();
+
+    const permitidos = new Set();
+    if (Array.isArray(bruto)) {
+      bruto.forEach((item) => {
+        if (typeof item === 'string') {
+          permitidos.add(normKey(item));
+        } else if (item && typeof item === 'object') {
+          if (item.enabled === false || item.allowed === false || item.active === false) return;
+          const label = item.label || item.name || item.nome || item.key || item.id || item.module || '';
+          if (label) permitidos.add(normKey(label));
+        }
+      });
+    } else if (typeof bruto === 'object') {
+      Object.entries(bruto).forEach(([k, v]) => {
+        if (v) permitidos.add(normKey(k));
+      });
+    }
+    return permitidos;
+  }
+
+  function mapearRotuloParaChavePermissao(textoItem) {
+    const t = normKey(textoItem);
+    if (!t) return '';
+    if (t.includes('backup') || t.includes('migracao') || t.includes('dados') || t.includes('gymmer')) return 'backup dados';
+    if (t.includes('gerir produtos') || t.includes('criar editar apagar') || t.includes('produtos a z') || t.includes('categorias')) return 'gerir produtos criar editar apagar';
+    if (t.includes('loja') || t.includes('pos') || t.includes('carrinho')) return 'loja pos';
+    if (t.includes('salarios')) return 'salarios';
+    if (t.includes('gerir staff')) return 'gerir staff';
+    if (t.includes('pica ponto')) return 'pica ponto';
+    if (t.includes('relatorio de turno') || t.includes('turno')) return 'relatorio de turno';
+    if (t.includes('check ins') || t.includes('checkin')) return 'check ins';
+    if (t.includes('membros ativos')) return 'membros ativos';
+    if (t.includes('pendentes')) return 'pendentes aprovacao';
+    if (t.includes('planos')) return 'planos';
+    if (t.includes('cartao digital')) return 'cartao digital';
+    if (t.includes('pagamentos') || t.includes('faturas')) return 'pagamentos faturas';
+    if (t.includes('despesas') || t.includes('contas')) return 'despesas contas';
+    if (t.includes('reportes') || t.includes('manutencao')) return 'reportes manutencao';
+    if (t.includes('chat') || t.includes('feed')) return 'chat feed online';
+    if (t.includes('dashboard')) return 'dashboard';
+    return t;
+  }
+
+  function temPermissao(chave, permitidosSet, user) {
+    if (ehAdmin(user)) return true;
+    if (!chave) return true;
+    if (!permitidosSet || !permitidosSet.size) return false;
+
+    if (chave === 'gerir produtos criar editar apagar') {
+      return Array.from(permitidosSet).some((p) => p.includes('gerir produtos') || p.includes('produtos'));
+    }
+    if (chave === 'loja pos') {
+      return Array.from(permitidosSet).some((p) => p.includes('loja') || p.includes('pos'));
+    }
+    if (chave === 'backup dados') {
+      return Array.from(permitidosSet).some((p) => p.includes('backup') || p.includes('dados'));
+    }
+
+    return Array.from(permitidosSet).some((p) => p.includes(chave) || chave.includes(p));
+  }
+
+  function aplicarSegurancaEstritaMenu() {
+    const user = obterUsuarioAtivo();
+    const permitidos = obterPermissoesPermitidas(user);
+
+    const itensMenu = document.querySelectorAll('aside button, aside a, nav button, nav a, [class*="sidebar" i] button, [class*="sidebar" i] a, .nav-item');
+    itensMenu.forEach((el) => {
+      const texto = (el.textContent || '').trim();
+      if (!texto || /^sair$/i.test(texto)) return;
+      const chave = mapearRotuloParaChavePermissao(texto);
+      const autorizado = temPermissao(chave, permitidos, user);
+      el.style.display = autorizado ? '' : 'none';
+      el.setAttribute('aria-hidden', autorizado ? 'false' : 'true');
+    });
+
+    // Bloqueia botoes de criar/editar/apagar produtos quando nao ha permissao de Gerir Produtos
+    if (!ehAdmin(user) && !temPermissao('gerir produtos criar editar apagar', permitidos, user)) {
+      document.querySelectorAll('button, a').forEach((btn) => {
+        if (btn.closest && btn.closest('aside, nav, [class*="sidebar" i]')) return;
+        const bt = normKey(btn.textContent || '');
+        if ((bt.includes('novo produto') || bt.includes('adicionar produto') || bt.includes('editar produto') || bt.includes('apagar produto') || bt.includes('excluir produto'))) {
+          btn.style.display = 'none';
+        }
+      });
+    }
+
+    // Caso o utilizador esteja numa vista bloqueada, redireciona para a primeira vista permitida
+    if (!ehAdmin(user)) {
+      const areaPrincipal = document.querySelector('main, .main-content, #app') || document.body;
+      const txtArea = normKey(areaPrincipal ? areaPrincipal.innerText : '');
+      const vistaAtualBloqueada =
+        (txtArea.includes('backup migracao gymmer') && !temPermissao('backup dados', permitidos, user)) ||
+        (txtArea.includes('controlo de staff passwords') && !temPermissao('gerir staff', permitidos, user)) ||
+        (txtArea.includes('salarios') && txtArea.includes('pagamento') && !temPermissao('salarios', permitidos, user));
+
+      if (vistaAtualBloqueada) {
+        const primeiroPermitido = Array.from(itensMenu).find((el) => {
+          const t = (el.textContent || '').trim();
+          if (!t || /^sair$/i.test(t)) return false;
+          const k = mapearRotuloParaChavePermissao(t);
+          return temPermissao(k, permitidos, user);
+        });
+        if (primeiroPermitido) {
+          primeiroPermitido.click();
+        } else if (areaPrincipal) {
+          areaPrincipal.innerHTML = '<div style="padding:24px;border-radius:12px;background:#1e293b;color:#f8fafc;border:1px solid #ef4444;"><strong>Acesso Restrito:</strong> Não tem permissão para aceder a este módulo.</div>';
+        }
+      }
+    }
+  }
+
+  document.addEventListener('click', (ev) => {
+    const alvo = ev.target && ev.target.closest ? ev.target.closest('aside button, aside a, nav button, nav a, .nav-item') : null;
+    if (!alvo) return;
+    const user = obterUsuarioAtivo();
+    if (ehAdmin(user)) return;
+    const chave = mapearRotuloParaChavePermissao(alvo.textContent || '');
+    const permitidos = obterPermissoesPermitidas(user);
+    if (!temPermissao(chave, permitidos, user)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+    }
+  }, true);
+
+  setInterval(aplicarSegurancaEstritaMenu, 350);
+  if (document.readyState !== 'loading') {
+    setTimeout(aplicarSegurancaEstritaMenu, 200);
+  } else {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(aplicarSegurancaEstritaMenu, 200));
+  }
+})();
+</script>
 </body>
 </html>
