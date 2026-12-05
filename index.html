@@ -9782,5 +9782,246 @@ document.addEventListener('DOMContentLoaded', function() {
   }, true);
 })();
 </script>
+
+<script id="kosmo-staff-photo-stable-preview-v2">
+(function() {
+  const CACHE_KEY = 'kosmo_staff_photo_cache_v2';
+  let memoriaFotos = {};
+  try { memoriaFotos = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}') || {}; } catch (_) {}
+
+  function salvarCache() {
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify(memoriaFotos)); } catch (_) {}
+  }
+
+  function chaveStaff(obj) {
+    if (!obj || typeof obj !== 'object') return '';
+    const raw = obj.id || obj.barcode || obj.codigo || obj.code || obj.email || obj.name || obj.nome || '';
+    return String(raw).trim().toLowerCase();
+  }
+
+  function extrairFotoBruta(obj) {
+    if (!obj || typeof obj !== 'object') return '';
+    const campos = [obj.photo, obj.foto, obj.avatar, obj.picture, obj.image, obj.imagem, obj.fotoUrl, obj.photoUrl];
+    for (const c of campos) {
+      if (typeof c === 'string' && c.trim().length > 25) return c.trim();
+    }
+    return '';
+  }
+
+  window.kosmoExtrairFoto = function(obj) {
+    const direta = extrairFotoBruta(obj);
+    const k = chaveStaff(obj);
+    if (direta && direta.startsWith('data:image/')) {
+      if (k) { memoriaFotos[k] = direta; salvarCache(); }
+      return direta;
+    }
+    if (direta) return direta;
+    if (k && memoriaFotos[k]) return memoriaFotos[k];
+    const nomeK = obj && (obj.name || obj.nome) ? String(obj.name || obj.nome).trim().toLowerCase() : '';
+    if (nomeK && memoriaFotos[nomeK]) return memoriaFotos[nomeK];
+    return '';
+  };
+
+  function comprimirFoto(dataUrl, maxDim, qualidade) {
+    return new Promise((resolve) => {
+      if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+        resolve(dataUrl || '');
+        return;
+      }
+      const img = new Image();
+      img.onload = function() {
+        try {
+          const lim = maxDim || 320;
+          let w = img.width || lim;
+          let h = img.height || lim;
+          if (w > lim || h > lim) {
+            if (w >= h) { h = Math.max(1, Math.round((h * lim) / w)); w = lim; }
+            else { w = Math.max(1, Math.round((w * lim) / h)); h = lim; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) { resolve(dataUrl); return; }
+          ctx.drawImage(img, 0, 0, w, h);
+          const out = canvas.toDataURL('image/jpeg', qualidade || 0.84);
+          resolve(out && out.length > 30 ? out : dataUrl);
+        } catch (_) {
+          resolve(dataUrl);
+        }
+      };
+      img.onerror = function() { resolve(dataUrl); };
+      img.src = dataUrl;
+    });
+  }
+
+  function aplicarFotosNosCartoesVisiveis() {
+    const lista = Array.isArray(window.staffs) ? window.staffs : (typeof staffs !== 'undefined' ? staffs : []);
+    if (!Array.isArray(lista)) return;
+
+    lista.forEach((s) => {
+      const f = window.kosmoExtrairFoto(s);
+      if (f) {
+        s.photo = f;
+        s.foto = f;
+        const k = chaveStaff(s);
+        const nk = String(s.name || s.nome || '').trim().toLowerCase();
+        if (k) memoriaFotos[k] = f;
+        if (nk) memoriaFotos[nk] = f;
+      }
+    });
+    salvarCache();
+
+    const containers = document.querySelectorAll(
+      '#kosmo-staff-cards-grid .card, #kosmo-staff-cards-grid > div, [id*="staff-card" i], [class*="staff-card" i], .modal, [role="dialog"]'
+    );
+
+    containers.forEach((box) => {
+      const txt = (box.textContent || '').toLowerCase();
+      const matchStaff = lista.find((s) => {
+        const nm = String(s.name || s.nome || '').trim().toLowerCase();
+        const cd = String(s.barcode || s.codigo || s.id || '').trim().toLowerCase();
+        return (nm && txt.includes(nm)) || (cd && txt.includes(cd));
+      });
+      if (!matchStaff) return;
+      const fotoVal = window.kosmoExtrairFoto(matchStaff);
+      if (!fotoVal) return;
+
+      const imgs = Array.from(box.querySelectorAll('img')).filter((im) => {
+        const alt = (im.alt || '').toLowerCase();
+        const src = im.getAttribute('src') || '';
+        return !alt.includes('kosmo') && !src.includes('kosmo') && !src.includes('oval');
+      });
+
+      if (imgs.length > 0) {
+        imgs.forEach((im) => {
+          if (im.getAttribute('src') !== fotoVal) {
+            im.setAttribute('src', fotoVal);
+          }
+          im.style.display = 'block';
+          im.style.objectFit = 'cover';
+          im.style.objectPosition = 'center 20%';
+          im.style.borderRadius = '50%';
+        });
+      } else {
+        const fallback = Array.from(box.querySelectorAll('div, span')).find((el) => {
+          if (el.children.length > 0) return false;
+          const t = (el.textContent || '').trim();
+          const r = el.getBoundingClientRect();
+          return t.length <= 2 && r.width >= 36 && r.width <= 130 && Math.abs(r.width - r.height) <= 12;
+        });
+        if (fallback) {
+          const r = fallback.getBoundingClientRect();
+          const sz = Math.max(48, Math.min(96, Math.round(r.width || 64)));
+          const novaImg = document.createElement('img');
+          novaImg.src = fotoVal;
+          novaImg.alt = matchStaff.name || matchStaff.nome || 'Staff';
+          novaImg.style.width = sz + 'px';
+          novaImg.style.height = sz + 'px';
+          novaImg.style.borderRadius = '50%';
+          novaImg.style.objectFit = 'cover';
+          novaImg.style.objectPosition = 'center 20%';
+          novaImg.style.border = '2.5px solid #e5b95c';
+          novaImg.style.flexShrink = '0';
+          novaImg.style.display = 'block';
+          fallback.replaceWith(novaImg);
+        }
+      }
+    });
+  }
+
+  let fotoEmEdicao = '';
+  let alvoEdicaoChave = '';
+
+  document.addEventListener('change', function(e) {
+    const inp = e.target;
+    if (!inp || inp.tagName !== 'INPUT' || inp.type !== 'file') return;
+    const dentroStaff = inp.closest('#staff-modal, #modal-staff, #view-staff, [id*="staff" i], [class*="staff" i], .modal, [role="dialog"]');
+    if (!dentroStaff) return;
+    const file = inp.files && inp.files[0];
+    if (!file) return;
+
+    const modal = inp.closest('.modal, [role="dialog"], form') || dentroStaff;
+    const nomeInp = modal.querySelector('input[id*="name" i], input[id*="nome" i], input[type="text"]');
+    if (nomeInp && nomeInp.value) {
+      alvoEdicaoChave = String(nomeInp.value).trim().toLowerCase();
+    }
+
+    const reader = new FileReader();
+    reader.onload = async function() {
+      const bruto = typeof reader.result === 'string' ? reader.result : '';
+      if (!bruto) return;
+      fotoEmEdicao = await comprimirFoto(bruto, 320, 0.84);
+      if (alvoEdicaoChave && fotoEmEdicao) {
+        memoriaFotos[alvoEdicaoChave] = fotoEmEdicao;
+        salvarCache();
+      }
+      aplicarFotosNosCartoesVisiveis();
+    };
+    reader.readAsDataURL(file);
+  }, true);
+
+  document.addEventListener('click', function(e) {
+    const btn = e.target && e.target.closest('button');
+    if (!btn) return;
+    const txt = (btn.textContent || '').toLowerCase();
+    if (!/guardar|salvar|atualizar|confirmar/.test(txt)) return;
+
+    const modal = btn.closest('.modal, [role="dialog"], form, [id*="staff" i]');
+    const nomeInp = modal ? modal.querySelector('input[id*="name" i], input[id*="nome" i], input[type="text"]') : null;
+    const nomeVal = nomeInp && nomeInp.value ? String(nomeInp.value).trim().toLowerCase() : alvoEdicaoChave;
+    const fotoSalvar = fotoEmEdicao || (nomeVal ? memoriaFotos[nomeVal] : '');
+
+    if (fotoSalvar && nomeVal) {
+      memoriaFotos[nomeVal] = fotoSalvar;
+      salvarCache();
+    }
+
+    setTimeout(function() {
+      const lista = Array.isArray(window.staffs) ? window.staffs : (typeof staffs !== 'undefined' ? staffs : []);
+      if (Array.isArray(lista) && fotoSalvar) {
+        const alvo = nomeVal
+          ? lista.find((s) => String(s.name || s.nome || '').trim().toLowerCase() === nomeVal)
+          : lista[lista.length - 1];
+        if (alvo) {
+          alvo.photo = fotoSalvar;
+          alvo.foto = fotoSalvar;
+          const k = chaveStaff(alvo);
+          if (k) memoriaFotos[k] = fotoSalvar;
+          if (nomeVal) memoriaFotos[nomeVal] = fotoSalvar;
+          salvarCache();
+        }
+        try {
+          if (typeof saveAll === 'function') saveAll();
+          else if (typeof window.saveData === 'function') window.saveData();
+        } catch (_) {}
+      }
+      fotoEmEdicao = '';
+      alvoEdicaoChave = '';
+      aplicarFotosNosCartoesVisiveis();
+    }, 150);
+  }, true);
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(aplicarFotosNosCartoesVisiveis, 200));
+  } else {
+    setTimeout(aplicarFotosNosCartoesVisiveis, 200);
+  }
+
+  let agendado = false;
+  const obs = new MutationObserver(() => {
+    if (agendado) return;
+    agendado = true;
+    requestAnimationFrame(() => {
+      agendado = false;
+      aplicarFotosNosCartoesVisiveis();
+    });
+  });
+  if (document.body) {
+    obs.observe(document.body, { childList: true, subtree: true });
+  }
+  setInterval(aplicarFotosNosCartoesVisiveis, 2500);
+})();
+</script>
 </body>
 </html>
