@@ -10938,9 +10938,24 @@ document.addEventListener('DOMContentLoaded', function() {
       return;
     }
 
-    const alvoSecao =
-      document.querySelector('[id*="turno" i], [id*="caixa" i], [id*="finance" i], main, .main-content, #app') ||
-      document.body;
+    function escolherAreaPrincipal() {
+      const candidatos = Array.from(document.querySelectorAll('main, .main-content, [class*="content" i], [id*="view-turnos" i], [id*="turnos" i]'));
+      const valido = candidatos.find((el) => {
+        if (!el || el.closest('aside, nav, [class*="sidebar" i]')) return false;
+        const rect = el.getBoundingClientRect();
+        return rect.width >= 420;
+      });
+      if (valido) return valido;
+
+      const todasSecoes = Array.from(document.querySelectorAll('section, div')).filter((el) => {
+        if (el.closest('aside, nav, [class*="sidebar" i]')) return false;
+        const r = el.getBoundingClientRect();
+        return r.width >= 500 && r.height >= 120;
+      });
+      return todasSecoes[0] || document.body;
+    }
+
+    const alvoSecao = escolherAreaPrincipal();
 
     const card = document.createElement('section');
     card.id = 'kosmo-fecho-conta-card';
@@ -11000,7 +11015,15 @@ document.addEventListener('DOMContentLoaded', function() {
         '</table>' +
       '</div>';
 
-    alvoSecao.appendChild(card);
+    if (alvoSecao.closest && alvoSecao.closest('aside, nav, [class*="sidebar" i]')) {
+      const mainFallback = document.querySelector('main') || document.body;
+      mainFallback.appendChild(card);
+    } else {
+      alvoSecao.appendChild(card);
+    }
+    card.style.width = '100%';
+    card.style.maxWidth = '100%';
+    card.style.boxSizing = 'border-box';
 
     card.querySelectorAll('.fc-calc-input').forEach((inp) => {
       inp.addEventListener('input', calcularTotaisFormulario);
