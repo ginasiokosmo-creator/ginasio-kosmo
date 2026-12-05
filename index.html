@@ -12455,5 +12455,38 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 })();
 </script>
+
+<script id="kosmo-suprime-alerta-codigo-v1">
+(function() {
+  let ultimaInteracaoUsuario = 0;
+  ['pointerdown', 'keydown', 'submit'].forEach((evNome) => {
+    document.addEventListener(evNome, () => {
+      ultimaInteracaoUsuario = Date.now();
+    }, true);
+  });
+
+  const origAlert = window.alert ? window.alert.bind(window) : null;
+  if (!origAlert) return;
+
+  window.alert = function(msg) {
+    const texto = String(msg || '').trim();
+    if (/c[óo]digo\s+n[ãa]o\s+encontrado/i.test(texto)) {
+      const decorreuTempo = (Date.now() - ultimaInteracaoUsuario) > 1200;
+      const ativo = document.activeElement;
+      const ehCampoBuscaCodigo = !!(
+        ativo &&
+        ativo.matches &&
+        ativo.matches('input[id*="codigo" i], input[id*="code" i], input[placeholder*="código" i], input[placeholder*="codigo" i]')
+      );
+
+      // Suprime alertas disparados automaticamente, em timers ou fora de um campo de código ativo
+      if (decorreuTempo || !ehCampoBuscaCodigo) {
+        return;
+      }
+    }
+    return origAlert(msg);
+  };
+})();
+</script>
 </body>
 </html>
