@@ -10299,71 +10299,52 @@ document.addEventListener('DOMContentLoaded', function() {
 
 
 
-<script id="kosmo-staff-8digit-barcode-v5">
+
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script id="kosmo-staff-real-code128-v6">
 (function() {
-  function para8DigitosLeitor(codigo) {
-    const raw = String(codigo || '').trim();
-    const digitos = raw.replace(/\D+/g, '');
-    if (digitos.length === 8) return digitos;
-    if (digitos.length > 8) return digitos.slice(-8);
-
-    let h = 2166136261;
-    for (let i = 0; i < raw.length; i++) {
-      h ^= raw.charCodeAt(i);
-      h = Math.imul(h, 16777619);
+  function normalizarCodigo8Digitos(raw, idxFallback) {
+    const s = String(raw || '').trim();
+    const digits = s.replace(/\D+/g, '');
+    if (digits.length === 8) return digits;
+    if (digits.length > 8) return digits.slice(-8);
+    if (digits.length > 0 && Number(digits) > 0) {
+      return digits.padStart(8, '0');
     }
-    const base = (digitos + String(Math.abs(h >>> 0))).replace(/\D+/g, '');
-    return (base + '24681357').slice(0, 8);
+    return String(90000001 + (idxFallback || 0)).slice(0, 8);
   }
 
-  function desenharBarras8Digitos(canvas, codigoOriginal) {
-    if (!canvas || !canvas.getContext) return;
-    const codLeitor = para8DigitosLeitor(codigoOriginal);
-    const w = canvas.width || 240;
-    const h = canvas.height || 68;
-    const ctx = canvas.getContext('2d');
+  function sincronizarCodigosStaff8Digitos() {
+    const lista = Array.isArray(window.staffs) ? window.staffs : (typeof staffs !== 'undefined' && Array.isArray(staffs) ? staffs : null);
+    if (!Array.isArray(lista) || !lista.length) return;
 
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, w, h);
-
-    const quiet = 18;
-    const top = 7;
-    const barH = Math.max(24, h - 23);
-
-    // Padrão modular de 8 dígitos com barras largas (2x / 4x) para leitura fiável
-    const mods = [3, 1, 2, 1];
-    for (let i = 0; i < codLeitor.length; i++) {
-      const d = Number(codLeitor[i]) || 0;
-      const w1 = (d % 2 === 0) ? 4 : 2;
-      const s1 = ((d + i) % 2 === 0) ? 2 : 3;
-      const w2 = (d >= 5) ? 4 : 2;
-      const s2 = 2;
-      mods.push(w1, s1, w2, s2);
-    }
-    mods.push(2, 1, 3);
-
-    const totalMod = mods.reduce((a, b) => a + b, 0) || 1;
-    const usableW = Math.max(60, w - quiet * 2);
-    const modW = usableW / totalMod;
-    let x = quiet;
-
-    ctx.fillStyle = '#000000';
-    for (let i = 0; i < mods.length; i++) {
-      const bw = mods[i] * modW;
-      if (i % 2 === 0) {
-        ctx.fillRect(Math.round(x), top, Math.max(2, Math.round(bw)), barH);
+    let mudou = false;
+    lista.forEach((s, idx) => {
+      if (!s || typeof s !== 'object') return;
+      const atual = String(s.barcode || s.code || s.codigo || '').trim();
+      const norm8 = normalizarCodigo8Digitos(atual, idx + 1);
+      if (atual !== norm8 || s.barcode !== norm8 || s.code !== norm8 || s.codigo !== norm8) {
+        if (atual && atual !== norm8 && !s.legacyCode) {
+          s.legacyCode = atual;
+        }
+        s.code = norm8;
+        s.codigo = norm8;
+        s.barcode = norm8;
+        s.qrCode = norm8;
+        mudou = true;
       }
-      x += bw;
-    }
+    });
 
-    ctx.fillStyle = '#000000';
-    ctx.font = 'bold 12px monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(codLeitor, Math.round(w / 2), h - 2);
+    if (mudou) {
+      try {
+        if (typeof saveAll === 'function') saveAll();
+        else if (typeof window.saveData === 'function') window.saveData();
+      } catch (_) {}
+    }
   }
 
-  function atualizarBarrasStaff() {
+  function renderCode128RealNosCartoesStaff() {
+    sincronizarCodigosStaff8Digitos();
     document.querySelectorAll('#kosmo-staff-cards-grid-v2').forEach((el) => el.remove());
 
     const cards = Array.from(document.querySelectorAll('div, section, article')).filter((el) => {
@@ -10371,31 +10352,55 @@ document.addEventListener('DOMContentLoaded', function() {
       return /C[ÓO]D:\s*[A-Za-z0-9_-]+/i.test(t) && /CART[ÃA]O\s+STAFF/i.test(t) && el.querySelectorAll('div, section, article').length <= 35;
     }).filter((el) => !Array.from(el.children).some((ch) => /C[ÓO]D:\s*[A-Za-z0-9_-]+/i.test(ch.textContent || '') && /CART[ÃA]O\s+STAFF/i.test(ch.textContent || '')));
 
-    cards.forEach((card) => {
+    cards.forEach((card, idx) => {
       const m = /C[ÓO]D:\s*([A-Za-z0-9_-]+)/i.exec(card.textContent || '');
       if (!m) return;
-      const cod = m[1].trim();
-      if (!cod) return;
+      const codBruto = m[1].trim();
+      const cod8 = normalizarCodigo8Digitos(codBruto, idx + 1);
 
-      const alvos = Array.from(card.querySelectorAll('canvas, svg'));
-      if (alvos.length > 0) {
-        alvos.forEach((orig) => {
-          const cnv = document.createElement('canvas');
-          cnv.width = 240;
-          cnv.height = 68;
-          cnv.dataset.kosmoBar8 = cod;
-          cnv.style.width = '195px';
-          cnv.style.height = '54px';
-          cnv.style.background = '#ffffff';
-          cnv.style.borderRadius = '6px';
-          cnv.style.padding = '4px 8px';
-          cnv.style.display = 'block';
-          cnv.style.margin = '0 auto';
-          if (orig.dataset && orig.dataset.kosmoBar8 === cod) return;
-          orig.replaceWith(cnv);
-          desenharBarras8Digitos(cnv, cod);
+      // Atualiza o texto CÓD: no cartão para bater 100% com o código de barras
+      if (codBruto !== cod8) {
+        Array.from(card.querySelectorAll('div, span, strong, b')).forEach((el) => {
+          if (el.children.length === 0 && /C[ÓO]D:\s*/i.test(el.textContent || '')) {
+            el.textContent = 'CÓD: ' + cod8;
+          }
         });
       }
+
+      const alvos = Array.from(card.querySelectorAll('canvas, svg'));
+      alvos.forEach((orig) => {
+        if (orig.dataset && orig.dataset.kosmoCode128 === cod8) return;
+
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.dataset.kosmoCode128 = cod8;
+        svg.style.background = '#ffffff';
+        svg.style.borderRadius = '6px';
+        svg.style.padding = '4px 10px';
+        svg.style.display = 'block';
+        svg.style.margin = '0 auto';
+        svg.style.maxWidth = '210px';
+        svg.style.height = '58px';
+
+        orig.replaceWith(svg);
+
+        if (typeof window.JsBarcode === 'function') {
+          try {
+            window.JsBarcode(svg, cod8, {
+              format: 'CODE128',
+              lineColor: '#000000',
+              background: '#ffffff',
+              width: 2,
+              height: 36,
+              displayValue: true,
+              font: 'monospace',
+              fontOptions: 'bold',
+              fontSize: 13,
+              textMargin: 2,
+              margin: 8
+            });
+          } catch (_) {}
+        }
+      });
 
       Array.from(card.querySelectorAll('div, span')).forEach((el) => {
         if (el.children.length === 0 && /QR\s*CHECK-IN/i.test(el.textContent || '')) {
@@ -10406,9 +10411,9 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(atualizarBarrasStaff, 250));
+    document.addEventListener('DOMContentLoaded', () => setTimeout(renderCode128RealNosCartoesStaff, 300));
   } else {
-    setTimeout(atualizarBarrasStaff, 250);
+    setTimeout(renderCode128RealNosCartoesStaff, 300);
   }
 
   let fila = false;
@@ -10417,13 +10422,13 @@ document.addEventListener('DOMContentLoaded', function() {
     fila = true;
     requestAnimationFrame(() => {
       fila = false;
-      atualizarBarrasStaff();
+      renderCode128RealNosCartoesStaff();
     });
   });
   if (document.body) {
     obs.observe(document.body, { childList: true, subtree: true });
   }
-  setInterval(atualizarBarrasStaff, 2000);
+  setInterval(renderCode128RealNosCartoesStaff, 2000);
 })();
 </script>
 </body>
