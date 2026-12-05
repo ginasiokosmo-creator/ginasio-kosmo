@@ -632,6 +632,39 @@
             <label>Código de Acesso / Palavra-passe</label>
             <input type="text" id="edit-st-pass" required>
           </div>
+          <div>
+            <label>Data de Ingresso</label>
+            <input type="date" id="edit-st-admission-date">
+          </div>
+          <div>
+            <label>NIF</label>
+            <input type="text" id="edit-st-nif" placeholder="Ex: 283023805">
+          </div>
+          <div>
+            <label>Contacto Móvel</label>
+            <input type="text" id="edit-st-phone" placeholder="Ex: 9988886">
+          </div>
+          <div>
+            <label>Morada / Residência</label>
+            <input type="text" id="edit-st-address" placeholder="Ex: Terra Branca, Praia">
+          </div>
+          <div>
+            <label>Turno Habitual</label>
+            <input type="text" id="edit-st-shift" placeholder="Ex: Manhã / Tarde / Rotativo">
+          </div>
+          <div>
+            <label>Código / Cartão Staff</label>
+            <input type="text" id="edit-st-barcode" placeholder="Ex: STF-001">
+          </div>
+          <div style="grid-column: 1 / -1;">
+            <label>Foto do Staff</label>
+            <input type="file" id="edit-st-photo" accept="image/*">
+            <img id="edit-st-photo-preview" src="" alt="Pré-visualização Foto Staff" style="display:none;margin-top:8px;max-width:90px;max-height:90px;border-radius:8px;object-fit:cover;border:1px solid #cbd5e1;">
+          </div>
+          <div style="grid-column: 1 / -1;">
+            <label>Observações de Serviço</label>
+            <input type="text" id="edit-st-notes" placeholder="Ex: Limpeza vestiários, apoio receção ou aulas">
+          </div>
           <div style="grid-column: 1 / -1;">
             <label>Função / Cargo</label>
             <select id="edit-st-role">
@@ -1158,6 +1191,38 @@
             <div><label>Nome Completo</label><input type="text" id="st-name" placeholder="Ex: Nilton Silva"></div>
             <div><label>Nome de Utilizador (Login)</label><input type="text" id="st-user" placeholder="Ex: nilton"></div>
             <div><label>Código de Acesso / Palavra-passe</label><input type="password" id="st-pass" placeholder="Definir palavra-passe"></div>
+            <div>
+              <label>Data de Ingresso</label>
+              <input type="date" id="st-admission-date">
+            </div>
+            <div>
+              <label>NIF</label>
+              <input type="text" id="st-nif" placeholder="Ex: 283023805">
+            </div>
+            <div>
+              <label>Contacto Móvel</label>
+              <input type="text" id="st-phone" placeholder="Ex: 9988886">
+            </div>
+            <div>
+              <label>Morada / Residência</label>
+              <input type="text" id="st-address" placeholder="Ex: Terra Branca, Praia">
+            </div>
+            <div>
+              <label>Turno Habitual</label>
+              <input type="text" id="st-shift" placeholder="Ex: Manhã / Tarde / Rotativo">
+            </div>
+            <div>
+              <label>Código / Cartão Staff</label>
+              <input type="text" id="st-barcode" placeholder="Ex: STF-001">
+            </div>
+            <div>
+              <label>Foto do Staff</label>
+              <input type="file" id="st-photo" accept="image/*">
+            </div>
+            <div>
+              <label>Observações de Serviço</label>
+              <input type="text" id="st-notes" placeholder="Ex: Limpeza, manutenção, instrutor ou apoio">
+            </div>
             <div>
               <label>Função / Cargo</label>
               <select id="st-role">
@@ -2391,6 +2456,17 @@
       `).join('');
     }
 
+    function lerFicheiroImagemStaff(fileInput) {
+      return new Promise((resolve) => {
+        const file = fileInput && fileInput.files && fileInput.files[0];
+        if (!file) { resolve(null); return; }
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+      });
+    }
+
     function openEditStaff(id) {
       const st = staffs.find(s => String(s.id) === String(id));
       if (!st) return;
@@ -2399,6 +2475,27 @@
       document.getElementById('edit-st-user').value = st.user || st.username || '';
       document.getElementById('edit-st-pass').value = st.pass || st.code || '';
       document.getElementById('edit-st-role').value = st.role || 'rececao';
+      const admEl = document.getElementById('edit-st-admission-date');
+      const nifEl = document.getElementById('edit-st-nif');
+      const phEl = document.getElementById('edit-st-phone');
+      const addrEl = document.getElementById('edit-st-address');
+      const shEl = document.getElementById('edit-st-shift');
+      const bcEl = document.getElementById('edit-st-barcode');
+      const ntEl = document.getElementById('edit-st-notes');
+      const fInp = document.getElementById('edit-st-photo');
+      const prev = document.getElementById('edit-st-photo-preview');
+      if (admEl) admEl.value = st.admissionDate || st.dataIngresso || '';
+      if (nifEl) nifEl.value = st.nif || '';
+      if (phEl) phEl.value = st.phone || '';
+      if (addrEl) addrEl.value = st.address || '';
+      if (shEl) shEl.value = st.shift || '';
+      if (bcEl) bcEl.value = st.barcode || st.codigoStaff || '';
+      if (ntEl) ntEl.value = st.notes || '';
+      if (fInp) fInp.value = '';
+      if (prev) {
+        if (st.photo) { prev.src = st.photo; prev.style.display = 'inline-block'; }
+        else { prev.src = ''; prev.style.display = 'none'; }
+      }
       document.getElementById('modal-edit-staff').style.display = 'flex';
     }
 
@@ -2407,6 +2504,14 @@
       const id = document.getElementById('edit-st-id').value;
       const idx = staffs.findIndex(s => String(s.id) === String(id));
       if (idx < 0) return;
+      const novaFoto = await lerFicheiroImagemStaff(document.getElementById('edit-st-photo'));
+      const admissionDate = document.getElementById('edit-st-admission-date')?.value || staffs[idx].admissionDate || '';
+      const nif = (document.getElementById('edit-st-nif')?.value || '').trim();
+      const phone = (document.getElementById('edit-st-phone')?.value || '').trim();
+      const address = (document.getElementById('edit-st-address')?.value || '').trim();
+      const shift = (document.getElementById('edit-st-shift')?.value || '').trim();
+      const barcode = (document.getElementById('edit-st-barcode')?.value || '').trim();
+      const notes = (document.getElementById('edit-st-notes')?.value || '').trim();
       staffs[idx] = {
         ...staffs[idx],
         name: document.getElementById('edit-st-name').value.trim(),
@@ -2414,7 +2519,17 @@
         username: document.getElementById('edit-st-user').value.trim(),
         pass: document.getElementById('edit-st-pass').value.trim(),
         code: document.getElementById('edit-st-pass').value.trim(),
-        role: document.getElementById('edit-st-role').value
+        role: document.getElementById('edit-st-role').value,
+        admissionDate,
+        dataIngresso: admissionDate,
+        nif,
+        phone,
+        address,
+        shift,
+        barcode,
+        codigoStaff: barcode,
+        notes,
+        photo: novaFoto || staffs[idx].photo || ''
       };
       closeModal('modal-edit-staff');
       await saveAll();
@@ -3308,9 +3423,38 @@
       const user = (document.getElementById('st-user')?.value || '').trim();
       const pass = (document.getElementById('st-pass')?.value || '').trim();
       const role = document.getElementById('st-role')?.value || 'rececao';
+      const admissionDate = document.getElementById('st-admission-date')?.value || new Date().toISOString().slice(0, 10);
+      const nif = (document.getElementById('st-nif')?.value || '').trim();
+      const phone = (document.getElementById('st-phone')?.value || '').trim();
+      const address = (document.getElementById('st-address')?.value || '').trim();
+      const shift = (document.getElementById('st-shift')?.value || '').trim();
+      const barcode = (document.getElementById('st-barcode')?.value || '').trim();
+      const notes = (document.getElementById('st-notes')?.value || '').trim();
+      const photo = (await lerFicheiroImagemStaff(document.getElementById('st-photo'))) || '';
       if (!name || !user) { alert('Preencha o nome completo e o nome de utilizador.'); return; }
-      staffs.push({ id: Date.now(), name, user, username: user, pass, code: pass, role });
-      ['st-name', 'st-user', 'st-pass'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+      staffs.push({
+        id: Date.now(),
+        name,
+        user,
+        username: user,
+        pass,
+        code: pass,
+        role,
+        admissionDate,
+        dataIngresso: admissionDate,
+        nif,
+        phone,
+        address,
+        shift,
+        barcode,
+        codigoStaff: barcode,
+        notes,
+        photo
+      });
+      ['st-name', 'st-user', 'st-pass', 'st-admission-date', 'st-nif', 'st-phone', 'st-address', 'st-shift', 'st-barcode', 'st-notes', 'st-photo'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
       await saveAll();
       renderStaffs();
       populateSelects();
