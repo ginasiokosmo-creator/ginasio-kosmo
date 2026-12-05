@@ -12915,6 +12915,7 @@ document.addEventListener('DOMContentLoaded', function() {
 })();
 </script>
 
+
 <script id="kosmo-olho-ver-documentos-v1">
 (function() {
   let agendamentoFrame = null;
@@ -12983,7 +12984,47 @@ document.addEventListener('DOMContentLoaded', function() {
 
   function nomeEhPlaceholder(nome) {
     const n = normStr(nome);
-    return !n || n === 'membro / cliente' || n === 'membro/cliente' || n === 'cliente' || n === 'membro' || /^registo\s*#?\d*$/i.test(n);
+    if (!n) return true;
+    if (n === 'membro / cliente' || n === 'membro/cliente' || n === 'cliente' || n === 'membro') return true;
+    if (/^--\s*selecione/.test(n) || /selecione\s+o\s+membro/.test(n)) return true;
+    if (/^registo\s*#?\d*$/i.test(n)) return true;
+    return false;
+  }
+
+  function buscarNomeNaPaginaOuHistorico() {
+    // 1. Verifica input/select visível na secção de Registo de Pagamento (ex: "Danielle Landim Gomes")
+    const camposNome = Array.from(document.querySelectorAll('main input, main select, .main-content input, .main-content select'));
+    for (const el of camposNome) {
+      if (el.offsetParent === null) continue;
+      if (el.tagName === 'SELECT' && el.selectedOptions && el.selectedOptions[0]) {
+        const optTxt = el.selectedOptions[0].textContent.replace(/\s*\([^)]*\)\s*$/, '').trim();
+        if (!nomeEhPlaceholder(optTxt) && !/numerario|dinheiro|transferencia|vinti4|cartao/i.test(normStr(optTxt))) {
+          return optTxt;
+        }
+      } else if (el.tagName === 'INPUT' && el.value) {
+        const idOrPh = normStr((el.id || '') + ' ' + (el.placeholder || ''));
+        if (/membro|cliente|nome/.test(idOrPh) && !/pesquisar|buscar|filtro/.test(idOrPh)) {
+          const v = el.value.replace(/\s*\([^)]*\)\s*$/, '').trim();
+          if (!nomeEhPlaceholder(v)) return v;
+        }
+      }
+    }
+
+    // 2. Procura nome completo de membro na tabela Histórico de Pagamentos & Faturas
+    const rows = Array.from(document.querySelectorAll('table tbody tr'));
+    for (const r of rows) {
+      const tds = Array.from(r.querySelectorAll('td')).map((td) => {
+        const c = td.cloneNode(true);
+        c.querySelectorAll('button, a, .kosmo-olho-ver-btn, .kosmo-share-group').forEach((b) => b.remove());
+        return (c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim();
+      });
+      if (tds.length >= 2 && /\d{2}\/\d{2}\/\d{4}/.test(tds[0])) {
+        const cand = tds[1].replace(/\s*\([^)]*\)\s*$/, '').trim();
+        if (!nomeEhPlaceholder(cand)) return cand;
+      }
+    }
+
+    return '';
   }
 
   function resolverDadosReaisPagamento(refFatura, nomeLido, valorLido, dataLida) {
@@ -13004,6 +13045,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     let nomeFinal = !nomeEhPlaceholder(nomeLido) ? String(nomeLido).replace(/\s*\([^)]*\)\s*$/, '').trim() : '';
+
     if (!nomeFinal && pagObj) {
       const cand = String(pagObj.memberName || pagObj.clientName || pagObj.name || pagObj.nome || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
       if (!nomeEhPlaceholder(cand)) nomeFinal = cand;
@@ -13016,11 +13058,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     if (!nomeFinal) {
-      const selMembro = document.querySelector('select[id*="member" i], select[id*="membro" i]');
-      if (selMembro && selMembro.selectedOptions && selMembro.selectedOptions[0]) {
-        const optTxt = selMembro.selectedOptions[0].textContent.replace(/\s*\([^)]*\)\s*$/, '').trim();
-        if (!nomeEhPlaceholder(optTxt)) nomeFinal = optTxt;
-      }
+      nomeFinal = buscarNomeNaPaginaOuHistorico();
     }
 
     if (nomeFinal) {
@@ -13054,7 +13092,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const metodoFinal = (pagObj && (pagObj.method || pagObj.metodo || pagObj.paymentMethod))
       ? String(pagObj.method || pagObj.metodo || pagObj.paymentMethod).trim()
-      : 'Mensalidade · Pago';
+      : 'Numerário · Pago';
 
     return {
       refFatura: refFatura || (pagObj && pagObj.id ? String(pagObj.id) : 'REC-KOSMO'),
@@ -13234,7 +13272,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (ficha.ehPagamentoOuFatura && ficha.dadosRecibo) {
       const r = ficha.dadosRecibo;
       corpoHtml =
-        '<div style="display:flex;justify-content:space-between;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;">' +
+        '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;">' +
           '<span style="font-weight:700;color:#334155;">Referência / Fatura:</span>' +
           '<span style="color:#0f172a;font-weight:700;">' + esc(r.refFatura) + '</span>' +
         '</div>' +
@@ -13317,7 +13355,7 @@ document.addEventListener('DOMContentLoaded', function() {
         btnVer.className = 'kosmo-olho-ver-btn';
         btnVer.title = 'Ver detalhes completos do documento / registo';
         btnVer.innerHTML = '👁️ Ver';
-        btnVer.style.cssText = 'margin:2px 6px 2px 0;padding:5px 10px;border-radius:6px;border:1px solid #0f766e;background:#0f766e;color:#ffffff;font-size:0.78rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;flex-shrink:0;vertical-align:middle;';
+        btnVer.style.cssText = 'margin:2px 8px 2px 0;padding:5px 10px;border-radius:6px;border:1px solid #0f766e;background:#0f766e;color:#ffffff;font-size:0.78rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;flex-shrink:0;vertical-align:middle;';
         btnVer.addEventListener('click', (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
