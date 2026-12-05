@@ -10296,41 +10296,15 @@ document.addEventListener('DOMContentLoaded', function() {
 </script>
 
 
-<script id="kosmo-staff-cards-barcode-render-v2">
+
+<script id="kosmo-staff-barcode-clean-v3">
 (function() {
-  function isAdmin() {
-    const u = window.currentUser || window.loggedUser || window.usuarioAtual || null;
-    const role = u ? String(u.role || u.perfil || u.cargo || u.type || '').toLowerCase() : '';
-    const asideTxt = String((document.querySelector('aside, .sidebar') || {}).textContent || '').toLowerCase();
-    if (role.includes('admin')) return true;
-    if (!u && /\badmin\b/.test(asideTxt) && !/\brececao\b|\breceção\b/.test(asideTxt)) return true;
-    return false;
-  }
-
-  function getStaffList() {
-    if (Array.isArray(window.staffs) && window.staffs.length) return window.staffs;
-    try { if (typeof staffs !== 'undefined' && Array.isArray(staffs) && staffs.length) return staffs; } catch (_) {}
-    return [];
-  }
-
-  function getFoto(s) {
-    if (typeof window.kosmoExtrairFoto === 'function') {
-      const f = window.kosmoExtrairFoto(s);
-      if (f) return f;
-    }
-    const campos = [s.photo, s.foto, s.avatar, s.picture, s.image, s.imagem];
-    for (const c of campos) {
-      if (typeof c === 'string' && c.trim().length > 25) return c.trim();
-    }
-    return '';
-  }
-
-  function drawBarcode1D(canvas, codeText) {
+  function draw1D(canvas, codigo) {
     if (!canvas || !canvas.getContext) return;
-    const txt = String(codeText || '').trim();
+    const txt = String(codigo || '').trim();
     if (!txt) return;
     const w = canvas.width || 220;
-    const h = canvas.height || 64;
+    const h = canvas.height || 62;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w, h);
@@ -10338,7 +10312,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const quiet = 10;
     const usableW = Math.max(40, w - quiet * 2);
     const barTop = 6;
-    const barH = Math.max(22, h - 22);
+    const barH = Math.max(20, h - 20);
 
     let seed = 0x811c9dc5;
     for (let i = 0; i < txt.length; i++) {
@@ -10377,187 +10351,62 @@ document.addEventListener('DOMContentLoaded', function() {
     ctx.fillText(txt, Math.round(w / 2), h - 2);
   }
 
-  function encontrarSecaoCartoesStaff() {
-    const all = Array.from(document.querySelectorAll('div, section'));
-    return all.find((el) => {
+  function atualizarBarrasNosCartoesOficiais() {
+    // Remove qualquer grelha extra injetada que tenha ficado estática ou duplicada
+    document.querySelectorAll('#kosmo-staff-cards-grid-v2').forEach((el) => el.remove());
+
+    const cards = Array.from(document.querySelectorAll('.card, [class*="card" i], .modal, [role="dialog"]')).filter((el) => {
       const t = el.textContent || '';
-      return /Cart[õo]es dos Staffs\s*\(Exclusivo Admin\)/i.test(t) && el.querySelectorAll('div, section').length >= 2;
-    }) || null;
-  }
+      return /C[ÓO]D:\s*[A-Za-z0-9_-]+/i.test(t) && /CART[ÃA]O\s+STAFF/i.test(t);
+    });
 
-  function renderCartoesStaffCompletos() {
-    if (!isAdmin()) return;
-    const sec = encontrarSecaoCartoesStaff();
-    if (!sec) return;
+    cards.forEach((card) => {
+      const m = /C[ÓO]D:\s*([A-Za-z0-9_-]+)/i.exec(card.textContent || '');
+      if (!m) return;
+      const cod = m[1].trim();
+      if (!cod) return;
 
-    const lista = getStaffList();
-    if (!lista.length) return;
-
-    let grid = sec.querySelector('#kosmo-staff-cards-grid-v2');
-    if (!grid) {
-      grid = document.createElement('div');
-      grid.id = 'kosmo-staff-cards-grid-v2';
-      grid.style.display = 'grid';
-      grid.style.gridTemplateColumns = 'repeat(auto-fill, minmax(330px, 1fr))';
-      grid.style.gap = '14px';
-      grid.style.marginTop = '12px';
-
-      const labelsSoltos = Array.from(sec.querySelectorAll('div, span')).filter((el) => {
-        if (el.children.length > 0) return false;
-        const txt = (el.textContent || '').trim();
-        return /^C[ÓO]DIGO DE BARRAS\s*·\s*ENTRADA$/i.test(txt) || /^QR CHECK-IN$/i.test(txt);
-      });
-      labelsSoltos.forEach((l) => {
-        const pai = l.closest('div');
-        if (pai && pai !== sec && !pai.textContent.includes('Cartões dos Staffs') && !pai.textContent.includes('Cartoes dos Staffs')) {
-          pai.style.display = 'none';
-        } else {
-          l.style.display = 'none';
-        }
-      });
-
-      sec.appendChild(grid);
-    }
-
-    const assinatura = lista.map((s) => {
-      const cod = String(s.code || s.codigo || s.barcode || s.id || '').trim();
-      const ft = getFoto(s);
-      return [s.id || '', s.name || s.nome || '', s.role || s.cargo || s.funcao || '', cod, ft ? ft.slice(0, 32) : ''].join('|');
-    }).join('||');
-
-    if (grid.dataset.kosmoSig === assinatura && grid.children.length === lista.length) {
-      return;
-    }
-    grid.dataset.kosmoSig = assinatura;
-    grid.innerHTML = '';
-
-    lista.forEach((s, idx) => {
-      const nome = String(s.name || s.nome || ('Colaborador ' + (idx + 1))).trim();
-      const cargo = String(s.role || s.cargo || s.funcao || 'STAFF').trim().toUpperCase();
-      const nif = String(s.nif || 'N/D').trim();
-      const ingresso = String(s.admissionDate || s.dataIngresso || s.ingresso || 'N/D').trim();
-      const turno = String(s.shift || s.turno || '---').trim();
-      const tel = String(s.phone || s.telefone || s.contacto || '---').trim();
-      const codigo = String(s.code || s.codigo || s.barcode || s.id || ('STF' + String(100000 + idx))).trim();
-      const inicial = nome.charAt(0).toUpperCase() || 'S';
-      const foto = getFoto(s);
-
-      const card = document.createElement('div');
-      card.style.background = 'linear-gradient(135deg, #4a0e1c 0%, #2b060f 100%)';
-      card.style.color = '#fff8eb';
-      card.style.borderRadius = '14px';
-      card.style.padding = '16px';
-      card.style.border = '1.5px solid #d4af37';
-      card.style.boxShadow = '0 6px 18px rgba(0,0,0,0.16)';
-      card.style.display = 'flex';
-      card.style.flexDirection = 'column';
-      card.style.justifyContent = 'space-between';
-      card.style.gap = '12px';
-
-      const topo = document.createElement('div');
-      topo.style.display = 'flex';
-      topo.style.justifyContent = 'space-between';
-      topo.style.alignItems = 'center';
-      topo.style.fontSize = '0.72rem';
-      topo.style.letterSpacing = '0.06em';
-      topo.style.color = '#f3c669';
-      topo.style.fontWeight = '700';
-      topo.innerHTML = '<span>CARTÃO STAFF · ENTRADA / SAÍDA</span><span>GINÁSIO KOSMO</span>';
-
-      const meio = document.createElement('div');
-      meio.style.display = 'flex';
-      meio.style.alignItems = 'center';
-      meio.style.gap = '12px';
-
-      if (foto) {
-        const img = document.createElement('img');
-        img.src = foto;
-        img.alt = nome;
-        img.style.width = '64px';
-        img.style.height = '64px';
-        img.style.borderRadius = '50%';
-        img.style.objectFit = 'cover';
-        img.style.objectPosition = 'center 20%';
-        img.style.border = '2px solid #f3c669';
-        img.style.flexShrink = '0';
-        meio.appendChild(img);
-      } else {
-        const av = document.createElement('div');
-        av.textContent = inicial;
-        av.style.width = '64px';
-        av.style.height = '64px';
-        av.style.borderRadius = '50%';
-        av.style.display = 'flex';
-        av.style.alignItems = 'center';
-        av.style.justifyContent = 'center';
-        av.style.fontSize = '1.5rem';
-        av.style.fontWeight = '800';
-        av.style.background = 'rgba(243,198,105,0.16)';
-        av.style.border = '2px solid #f3c669';
-        av.style.color = '#f3c669';
-        av.style.flexShrink = '0';
-        meio.appendChild(av);
+      // Garante que o cartão não fica preso com position:fixed fora do fluxo normal
+      const st = window.getComputedStyle(card);
+      if (st && st.position === 'fixed') {
+        card.style.position = 'static';
       }
 
-      const info = document.createElement('div');
-      info.style.flex = '1';
-      info.style.minWidth = '0';
-      info.innerHTML =
-        '<div style="font-size:1.05rem;font-weight:800;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + nome + '</div>' +
-        '<div style="font-size:0.78rem;font-weight:700;color:#f3c669;margin-top:2px;">' + cargo + '</div>' +
-        '<div style="font-size:0.76rem;color:#f5ead6;margin-top:4px;line-height:1.35;">NIF: ' + nif + ' · Ingresso: ' + ingresso + '<br>Turno: ' + turno + ' · Tel: ' + tel + '</div>';
-      meio.appendChild(info);
+      const qrArea = Array.from(card.querySelectorAll('div')).find((d) => /QR\s*CHECK-IN/i.test(d.textContent || ''));
+      const alvo = card.querySelector('canvas[data-kosmo-bar1d="1"], canvas, svg');
 
-      const rodape = document.createElement('div');
-      rodape.style.display = 'flex';
-      rodape.style.justifyContent = 'space-between';
-      rodape.style.alignItems = 'center';
-      rodape.style.gap = '10px';
-      rodape.style.paddingTop = '8px';
-      rodape.style.borderTop = '1px solid rgba(243,198,105,0.35)';
+      let cnv = card.querySelector('canvas[data-kosmo-bar1d="1"]');
+      if (!cnv) {
+        cnv = document.createElement('canvas');
+        cnv.width = 210;
+        cnv.height = 58;
+        cnv.dataset.kosmoBar1d = '1';
+        cnv.style.width = '165px';
+        cnv.style.height = '46px';
+        cnv.style.background = '#ffffff';
+        cnv.style.borderRadius = '6px';
+        cnv.style.padding = '3px 6px';
+        cnv.style.display = 'block';
+        cnv.style.margin = '0 auto';
 
-      const codBox = document.createElement('div');
-      codBox.innerHTML =
-        '<div style="background:#fffdf9;color:#2b060f;font-weight:800;font-size:0.85rem;padding:5px 10px;border-radius:7px;border:1px solid #f3c669;">CÓD: ' + codigo + '</div>' +
-        '<div style="font-size:0.7rem;color:#e7cfa0;margin-top:4px;">Praia · NIF 283023805</div>';
+        if (alvo) {
+          alvo.replaceWith(cnv);
+        } else if (qrArea) {
+          qrArea.insertBefore(cnv, qrArea.firstChild);
+        }
+      }
 
-      const barBox = document.createElement('div');
-      barBox.style.textAlign = 'center';
-      const canvas = document.createElement('canvas');
-      canvas.width = 200;
-      canvas.height = 58;
-      canvas.style.width = '165px';
-      canvas.style.height = '48px';
-      canvas.style.background = '#ffffff';
-      canvas.style.borderRadius = '6px';
-      canvas.style.padding = '3px 6px';
-      canvas.style.display = 'block';
-      drawBarcode1D(canvas, codigo);
-
-      const leg = document.createElement('div');
-      leg.textContent = 'CÓDIGO DE BARRAS · ENTRADA';
-      leg.style.fontSize = '0.66rem';
-      leg.style.color = '#f3c669';
-      leg.style.marginTop = '3px';
-      leg.style.fontWeight = '700';
-
-      barBox.appendChild(canvas);
-      barBox.appendChild(leg);
-
-      rodape.appendChild(codBox);
-      rodape.appendChild(barBox);
-
-      card.appendChild(topo);
-      card.appendChild(meio);
-      card.appendChild(rodape);
-      grid.appendChild(card);
+      if (cnv.dataset.kosmoBarCod !== cod) {
+        cnv.dataset.kosmoBarCod = cod;
+        draw1D(cnv, cod);
+      }
     });
   }
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(renderCartoesStaffCompletos, 250));
+    document.addEventListener('DOMContentLoaded', () => setTimeout(atualizarBarrasNosCartoesOficiais, 250));
   } else {
-    setTimeout(renderCartoesStaffCompletos, 250);
+    setTimeout(atualizarBarrasNosCartoesOficiais, 250);
   }
 
   let pendente = false;
@@ -10566,13 +10415,13 @@ document.addEventListener('DOMContentLoaded', function() {
     pendente = true;
     requestAnimationFrame(() => {
       pendente = false;
-      renderCartoesStaffCompletos();
+      atualizarBarrasNosCartoesOficiais();
     });
   });
   if (document.body) {
     obs.observe(document.body, { childList: true, subtree: true });
   }
-  setInterval(renderCartoesStaffCompletos, 2000);
+  setInterval(atualizarBarrasNosCartoesOficiais, 2000);
 })();
 </script>
 </body>
