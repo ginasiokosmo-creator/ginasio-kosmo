@@ -1296,122 +1296,145 @@
 })();
 </script>
 
-<script id="kosmo-totem-staff-checkin-v1">
+
+<script id="kosmo-totem-staff-checkin-v3">
 (function() {
-  function normCod(v) {
+  function normStr(v) {
     return String(v || '').trim().toLowerCase();
   }
-
+  function normDig(v) {
+    return String(v || '').replace(/\D+/g, '');
+  }
   function norm8(v) {
-    const d = String(v || '').replace(/\D+/g, '');
+    const d = normDig(v);
     if (!d) return '';
     return d.length >= 8 ? d.slice(-8) : d.padStart(8, '0');
   }
 
-  function obterListaStaffs() {
-    if (Array.isArray(window.staffs) && window.staffs.length) return window.staffs;
-    try { if (typeof staffs !== 'undefined' && Array.isArray(staffs) && staffs.length) return staffs; } catch (_) {}
-    try {
-      const raw = localStorage.getItem('kosmo_data') || localStorage.getItem('kosmo_staffs') || '';
-      if (raw) {
+  function obterStaffs() {
+    const lista = [];
+    if (Array.isArray(window.staffs)) lista.push(...window.staffs);
+    try { if (typeof staffs !== 'undefined' && Array.isArray(staffs)) lista.push(...staffs); } catch (_) {}
+
+    for (const chave of ['kosmo_safe_st', 'kosmo_staffs', 'kosmo_data']) {
+      try {
+        const raw = localStorage.getItem(chave);
+        if (!raw) continue;
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
-        if (parsed && Array.isArray(parsed.staffs)) return parsed.staffs;
-        if (parsed && parsed.data && Array.isArray(parsed.data.staffs)) return parsed.data.staffs;
-      }
-    } catch (_) {}
-    return [];
+        if (Array.isArray(parsed)) {
+          lista.push(...parsed);
+        } else if (parsed && Array.isArray(parsed.staffs)) {
+          lista.push(...parsed.staffs);
+        } else if (parsed && parsed.payload && Array.isArray(parsed.payload.staffs)) {
+          lista.push(...parsed.payload.staffs);
+        }
+      } catch (_) {}
+    }
+    return lista.filter((s) => s && typeof s === 'object');
   }
 
-  function encontrarStaffPorCodigo(codigoLido) {
-    const alvo = normCod(codigoLido);
-    const alvo8 = norm8(codigoLido);
-    if (!alvo && !alvo8) return null;
+  function localizarStaff(codigoLido) {
+    const raw = normStr(codigoLido);
+    const dig = normDig(codigoLido);
+    const d8 = norm8(codigoLido);
+    if (!raw && !dig && !d8) return null;
 
-    const lista = obterListaStaffs();
-    return lista.find((s) => {
-      if (!s || typeof s !== 'object') return false;
-      const candidatos = [
-        s.code, s.codigo, s.barcode, s.qrCode, s.qrcode, s.staffCode, s.legacyCode, s.id
-      ].filter(Boolean);
-      return candidatos.some((c) => {
-        const nc = normCod(c);
-        const nc8 = norm8(c);
-        return (alvo && nc === alvo) || (alvo8 && nc8 && nc8 === alvo8);
+    return obterStaffs().find((s) => {
+      const campos = [
+        s.barcode, s.codigoStaff, s.code, s.codigo, s.qrCode, s.qrcode, s.staffCode, s.legacyCode, s.id
+      ].filter((v) => v !== undefined && v !== null && String(v).trim() !== '');
+
+      return campos.some((c) => {
+        const nc = normStr(c);
+        const nd = normDig(c);
+        const nd8 = norm8(c);
+        return (raw && nc === raw) || (d8 && nd8 && nd8 === d8) || (dig && nd && nd === dig);
       });
     }) || null;
   }
 
-  function exibirFeedbackStaffNoTotem(staffObj, codigoLido) {
+  function extrairCodigo(texto) {
+    const m = /c[óo]digo[^a-z0-9]{0,10}\[?([A-Za-z0-9_-]{1,24})\]?/i.exec(texto) || /\b([0-9]{1,20}|K[0-9]{3,12}|STF[0-9]{3,12})\b/i.exec(texto);
+    return m && m[1] ? m[1].trim() : '';
+  }
+
+  function aplicarCheckinStaff(staffObj, codigoLido) {
     const nome = String(staffObj.name || staffObj.nome || 'Colaborador').trim();
     const cargo = String(staffObj.role || staffObj.cargo || staffObj.funcao || 'STAFF').trim().toUpperCase();
-    const codMostrado = String(staffObj.barcode || staffObj.code || staffObj.codigo || codigoLido || '').trim();
+    const cod = String(staffObj.barcode || staffObj.codigoStaff || staffObj.code || codigoLido || '').trim();
     const agora = new Date();
     const hora = agora.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
     try {
-      const registro = {
+      const reg = {
         id: 'staff-chk-' + Date.now(),
-        staffId: staffObj.id || codMostrado,
+        staffId: staffObj.id || cod,
         staffName: nome,
         role: cargo,
-        code: codMostrado,
+        code: cod,
         timestamp: agora.toISOString(),
         time: hora,
         source: 'totem'
       };
-      const atuais = JSON.parse(localStorage.getItem('kosmo_staff_checkins') || '[]');
-      if (Array.isArray(atuais)) {
-        atuais.unshift(registro);
-        localStorage.setItem('kosmo_staff_checkins', JSON.stringify(atuais.slice(0, 500)));
-      }
-      if (typeof saveAll === 'function') {
-        try { saveAll(); } catch (_) {}
+      const hist = JSON.parse(localStorage.getItem('kosmo_staff_checkins') || '[]');
+      if (Array.isArray(hist)) {
+        hist.unshift(reg);
+        localStorage.setItem('kosmo_staff_checkins', JSON.stringify(hist.slice(0, 500)));
       }
     } catch (_) {}
 
-    const errBox = Array.from(document.querySelectorAll('div, section, p, span')).find((el) => {
+    let banner = document.getElementById('kosmo-totem-staff-ok-banner');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'kosmo-totem-staff-ok-banner';
+      banner.style.position = 'fixed';
+      banner.style.top = '24px';
+      banner.style.left = '50%';
+      banner.style.transform = 'translateX(-50%)';
+      banner.style.zIndex = '99999';
+      banner.style.minWidth = '320px';
+      banner.style.maxWidth = '90vw';
+      document.body.appendChild(banner);
+    }
+
+    banner.innerHTML =
+      '<div style="background:linear-gradient(135deg,#0f5132 0%,#198754 100%);color:#ffffff;border:2px solid #a3cfbb;border-radius:14px;padding:16px 22px;text-align:center;box-shadow:0 12px 30px rgba(0,0,0,0.45);">' +
+        '<div style="font-size:1.15rem;font-weight:900;">✓ ACESSO STAFF AUTORIZADO</div>' +
+        '<div style="font-size:1.05rem;font-weight:800;margin-top:4px;">' + nome + ' (' + cargo + ')</div>' +
+        '<div style="font-size:0.86rem;opacity:0.95;margin-top:2px;">Código: ' + cod + ' · ' + hora + '</div>' +
+      '</div>';
+    banner.style.display = 'block';
+
+    const msgErro = Array.from(document.querySelectorAll('div, p, span')).find((el) => {
+      if (banner.contains(el)) return false;
       const t = el.textContent || '';
-      return /C[ÓO]DIGO\s+INV[ÁA]LIDO|Membro\s+n[ãa]o\s+encontrado|n[ãa]o\s+cadastrado/i.test(t) && el.children.length <= 6;
+      return /Membro\s+n[ãa]o\s+encontrado|N[ãa]o\s+encontrado|C[ÓO]DIGO\s+INV[ÁA]LIDO/i.test(t) && el.children.length <= 5;
     });
-
-    if (errBox) {
-      const container = errBox.parentElement || errBox;
-      container.innerHTML =
-        '<div style="background:linear-gradient(135deg,#0f5132 0%,#146c43 100%);color:#ffffff;border:2px solid #75b798;border-radius:14px;padding:18px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,0.35);">' +
-          '<div style="font-size:1.3rem;font-weight:900;letter-spacing:0.04em;">✓ ACESSO STAFF AUTORIZADO</div>' +
-          '<div style="font-size:1.15rem;font-weight:800;margin-top:6px;">' + nome + ' (' + cargo + ')</div>' +
-          '<div style="font-size:0.92rem;opacity:0.92;margin-top:4px;">Código: ' + codMostrado + ' · Registo às ' + hora + '</div>' +
-        '</div>';
+    if (msgErro) {
+      msgErro.textContent = '✓ ACESSO STAFF AUTORIZADO: ' + nome + ' (' + cargo + ') · ' + hora;
+      msgErro.style.color = '#198754';
+      msgErro.style.fontWeight = '800';
     }
+
+    clearTimeout(window.__kosmoStaffOkTimer);
+    window.__kosmoStaffOkTimer = setTimeout(() => {
+      if (banner) banner.style.display = 'none';
+    }, 4500);
   }
 
-  function verificarAlertaInvalidoStaff() {
-    const txt = document.body ? (document.body.innerText || '') : '';
-    if (!/C[ÓO]DIGO\s+INV[ÁA]LIDO|Membro\s+n[ãa]o\s+encontrado/i.test(txt)) return;
-
-    const m = /C[ÓO]digo\s*\[?([A-Za-z0-9_-]+)\]?/i.exec(txt) || /C[ÓO]digo\s+([A-Za-z0-9_-]+)/i.exec(txt);
-    if (!m) return;
-    const codLido = m[1].trim();
-    const staffMatch = encontrarStaffPorCodigo(codLido);
-    if (staffMatch) {
-      exibirFeedbackStaffNoTotem(staffMatch, codLido);
-    }
+  function checar() {
+    if (!document.body) return;
+    const txt = document.body.innerText || '';
+    if (!/Membro\s+n[ãa]o\s+encontrado|N[ãa]o\s+encontrado|inv[áa]lid/i.test(txt)) return;
+    const cod = extrairCodigo(txt);
+    if (!cod) return;
+    const st = localizarStaff(cod);
+    if (st) aplicarCheckinStaff(st, cod);
   }
 
-  let agendado = false;
-  const obs = new MutationObserver(() => {
-    if (agendado) return;
-    agendado = true;
-    requestAnimationFrame(() => {
-      agendado = false;
-      verificarAlertaInvalidoStaff();
-    });
-  });
-  if (document.body) {
-    obs.observe(document.body, { childList: true, subtree: true, characterData: true });
-  }
-  setInterval(verificarAlertaInvalidoStaff, 400);
+  const obs = new MutationObserver(() => requestAnimationFrame(checar));
+  if (document.body) obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  setInterval(checar, 350);
 })();
 </script>
 </body>
