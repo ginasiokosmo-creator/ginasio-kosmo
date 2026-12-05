@@ -10431,5 +10431,61 @@ document.addEventListener('DOMContentLoaded', function() {
   setInterval(renderCode128RealNosCartoesStaff, 2000);
 })();
 </script>
+
+<script id="kosmo-index-pica-ponto-sync-v1">
+(function() {
+  function lerPunchesLocal() {
+    const res = [];
+    for (const chave of ['kosmo_punches', 'punches', 'kosmo_staff_checkins']) {
+      try {
+        const raw = localStorage.getItem(chave);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) res.push(...parsed);
+      } catch (_) {}
+    }
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        if (kd && Array.isArray(kd.punches)) res.push(...kd.punches);
+        if (kd && kd.payload && Array.isArray(kd.payload.punches)) res.push(...kd.payload.punches);
+      }
+    } catch (_) {}
+    return res;
+  }
+
+  function sincronizarPicaPontoNaVista() {
+    const externos = lerPunchesLocal();
+    if (!externos.length) return;
+
+    const atual = Array.isArray(window.punches) ? window.punches : [];
+    const ids = new Set(atual.map((x) => String((x && x.id) || '')));
+    let adicionou = false;
+
+    externos.forEach((p) => {
+      if (!p || typeof p !== 'object') return;
+      const pid = String(p.id || '');
+      if (pid && !ids.has(pid)) {
+        atual.unshift(p);
+        ids.add(pid);
+        adicionou = true;
+      }
+    });
+
+    if (adicionou) {
+      const ordenada = atual.slice(0, 1000);
+      try { window.punches = ordenada; } catch (_) {}
+      try { if (typeof punches !== 'undefined') punches = ordenada; } catch (_) {}
+      try {
+        if (typeof renderPunches === 'function') renderPunches();
+        else if (typeof renderPicaPonto === 'function') renderPicaPonto();
+      } catch (_) {}
+    }
+  }
+
+  setInterval(sincronizarPicaPontoNaVista, 1500);
+})();
+</script>
 </body>
 </html>

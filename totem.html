@@ -1297,8 +1297,27 @@
 </script>
 
 
-<script id="kosmo-totem-staff-checkin-v3">
+
+<script id="kosmo-totem-staff-pica-ponto-voz-v4">
 (function() {
+  function falarMensagem(texto) {
+    const msg = String(texto || '').trim();
+    if (!msg) return;
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utt = new SpeechSynthesisUtterance(msg);
+        utt.lang = 'pt-PT';
+        utt.rate = 1.0;
+        utt.pitch = 1.0;
+        const vozes = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+        const ptVoice = vozes.find((v) => /^pt/i.test(v.lang || ''));
+        if (ptVoice) utt.voice = ptVoice;
+        window.speechSynthesis.speak(utt);
+      }
+    } catch (_) {}
+  }
+
   function normStr(v) {
     return String(v || '').trim().toLowerCase();
   }
@@ -1315,19 +1334,14 @@
     const lista = [];
     if (Array.isArray(window.staffs)) lista.push(...window.staffs);
     try { if (typeof staffs !== 'undefined' && Array.isArray(staffs)) lista.push(...staffs); } catch (_) {}
-
     for (const chave of ['kosmo_safe_st', 'kosmo_staffs', 'kosmo_data']) {
       try {
         const raw = localStorage.getItem(chave);
         if (!raw) continue;
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          lista.push(...parsed);
-        } else if (parsed && Array.isArray(parsed.staffs)) {
-          lista.push(...parsed.staffs);
-        } else if (parsed && parsed.payload && Array.isArray(parsed.payload.staffs)) {
-          lista.push(...parsed.payload.staffs);
-        }
+        if (Array.isArray(parsed)) lista.push(...parsed);
+        else if (parsed && Array.isArray(parsed.staffs)) lista.push(...parsed.staffs);
+        else if (parsed && parsed.payload && Array.isArray(parsed.payload.staffs)) lista.push(...parsed.payload.staffs);
       } catch (_) {}
     }
     return lista.filter((s) => s && typeof s === 'object');
@@ -1343,7 +1357,6 @@
       const campos = [
         s.barcode, s.codigoStaff, s.code, s.codigo, s.qrCode, s.qrcode, s.staffCode, s.legacyCode, s.id
       ].filter((v) => v !== undefined && v !== null && String(v).trim() !== '');
-
       return campos.some((c) => {
         const nc = normStr(c);
         const nd = normDig(c);
@@ -1353,35 +1366,133 @@
     }) || null;
   }
 
-  function extrairCodigo(texto) {
-    const m = /c[óo]digo[^a-z0-9]{0,10}\[?([A-Za-z0-9_-]{1,24})\]?/i.exec(texto) || /\b([0-9]{1,20}|K[0-9]{3,12}|STF[0-9]{3,12})\b/i.exec(texto);
-    return m && m[1] ? m[1].trim() : '';
+  function obterPunchesExistentes() {
+    if (Array.isArray(window.punches)) return window.punches;
+    try { if (typeof punches !== 'undefined' && Array.isArray(punches)) return punches; } catch (_) {}
+    try {
+      const raw = localStorage.getItem('kosmo_punches') || localStorage.getItem('punches') || '';
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (Array.isArray(p)) return p;
+      }
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        if (kd && Array.isArray(kd.punches)) return kd.punches;
+        if (kd && kd.payload && Array.isArray(kd.payload.punches)) return kd.payload.punches;
+      }
+    } catch (_) {}
+    return [];
   }
 
-  function aplicarCheckinStaff(staffObj, codigoLido) {
+  function salvarPunchNoEstado(novoRegisto) {
+    const lista = obterPunchesExistentes().slice();
+    lista.unshift(novoRegisto);
+    const limitada = lista.slice(0, 1000);
+
+    try { window.punches = limitada; } catch (_) {}
+    try { if (typeof punches !== 'undefined') punches = limitada; } catch (_) {}
+    try { localStorage.setItem('kosmo_punches', JSON.stringify(limitada)); } catch (_) {}
+    try { localStorage.setItem('punches', JSON.stringify(limitada)); } catch (_) {}
+
+    try {
+      const histStaff = JSON.parse(localStorage.getItem('kosmo_staff_checkins') || '[]');
+      if (Array.isArray(histStaff)) {
+        histStaff.unshift(novoRegisto);
+        localStorage.setItem('kosmo_staff_checkins', JSON.stringify(histStaff.slice(0, 500)));
+      }
+    } catch (_) {}
+
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        if (kd && typeof kd === 'object') {
+          if (kd.payload && typeof kd.payload === 'object') {
+            kd.payload.punches = limitada;
+          } else {
+            kd.punches = limitada;
+          }
+          localStorage.setItem('kosmo_data', JSON.stringify(kd));
+        }
+      }
+    } catch (_) {}
+
+    try {
+      if (typeof saveAll === 'function') saveAll();
+      else if (typeof window.saveData === 'function') window.saveData();
+    } catch (_) {}
+  }
+
+  function determinarTipoMovimento(staffObj, cod) {
+    const todas = obterPunchesExistentes();
+    const idStaff = String(staffObj.id || '').trim();
+    const nomeStaff = normStr(staffObj.name || staffObj.nome || '');
+    const codNorm = normStr(cod);
+
+    const ultimos = todas.filter((p) => {
+      if (!p || typeof p !== 'object') return false;
+      const pid = String(p.staffId || p.userId || p.idColaborador || '').trim();
+      const pnome = normStr(p.staffName || p.name || p.nome || p.colaborador || '');
+      const pcod = normStr(p.code || p.codigo || p.barcode || '');
+      return (idStaff && pid === idStaff) || (nomeStaff && pnome === nomeStaff) || (codNorm && pcod === codNorm);
+    });
+
+    if (!ultimos.length) return 'entrada';
+    const ultimo = ultimos[0];
+    const tipoAnterior = normStr(ultimo.type || ultimo.tipo || ultimo.action || ultimo.movimento || ultimo.status || '');
+    if (tipoAnterior.includes('entrada') || tipoAnterior.includes('check-in') || tipoAnterior.includes('checkin') || tipoAnterior === 'in') {
+      return 'saida';
+    }
+    return 'entrada';
+  }
+
+  function registarStaffPicaPonto(staffObj, codigoLido) {
+    const agora = new Date();
+    const dataIso = agora.toISOString().slice(0, 10);
+    const dataPt = agora.toLocaleDateString('pt-PT');
+    const hora = agora.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const diaSemana = agora.toLocaleDateString('pt-PT', { weekday: 'long' });
+
     const nome = String(staffObj.name || staffObj.nome || 'Colaborador').trim();
     const cargo = String(staffObj.role || staffObj.cargo || staffObj.funcao || 'STAFF').trim().toUpperCase();
     const cod = String(staffObj.barcode || staffObj.codigoStaff || staffObj.code || codigoLido || '').trim();
-    const agora = new Date();
-    const hora = agora.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const chaveDedupe = [cod, dataIso, hora.slice(0, 5)].join('|');
 
-    try {
-      const reg = {
-        id: 'staff-chk-' + Date.now(),
-        staffId: staffObj.id || cod,
-        staffName: nome,
-        role: cargo,
-        code: cod,
-        timestamp: agora.toISOString(),
-        time: hora,
-        source: 'totem'
-      };
-      const hist = JSON.parse(localStorage.getItem('kosmo_staff_checkins') || '[]');
-      if (Array.isArray(hist)) {
-        hist.unshift(reg);
-        localStorage.setItem('kosmo_staff_checkins', JSON.stringify(hist.slice(0, 500)));
-      }
-    } catch (_) {}
+    if (window.__kosmoUltimoRegistoStaffKey === chaveDedupe && (Date.now() - (window.__kosmoUltimoRegistoStaffTs || 0)) < 3500) {
+      return;
+    }
+    window.__kosmoUltimoRegistoStaffKey = chaveDedupe;
+    window.__kosmoUltimoRegistoStaffTs = Date.now();
+
+    const tipo = determinarTipoMovimento(staffObj, cod);
+    const rotuloTipo = tipo === 'saida' ? 'Saída' : 'Entrada';
+    const fraseVoz = tipo === 'saida'
+      ? ('Tchau, ' + nome + '. Bom Descanso')
+      : ('Olá, ' + nome + '. Bom Serviço');
+
+    const registo = {
+      id: 'ponto-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+      staffId: staffObj.id || cod,
+      staffName: nome,
+      name: nome,
+      role: cargo,
+      code: cod,
+      barcode: cod,
+      type: tipo,
+      tipo: rotuloTipo,
+      movement: rotuloTipo,
+      date: dataIso,
+      data: dataPt,
+      dayOfWeek: diaSemana,
+      time: hora,
+      hora: hora,
+      timestamp: agora.toISOString(),
+      source: 'totem'
+    };
+
+    salvarPunchNoEstado(registo);
+    falarMensagem(fraseVoz);
 
     let banner = document.getElementById('kosmo-totem-staff-ok-banner');
     if (!banner) {
@@ -1392,26 +1503,31 @@
       banner.style.left = '50%';
       banner.style.transform = 'translateX(-50%)';
       banner.style.zIndex = '99999';
-      banner.style.minWidth = '320px';
-      banner.style.maxWidth = '90vw';
+      banner.style.minWidth = '340px';
+      banner.style.maxWidth = '92vw';
       document.body.appendChild(banner);
     }
 
+    const corFundo = tipo === 'saida'
+      ? 'linear-gradient(135deg,#1e3a5f 0%,#0f2942 100%)'
+      : 'linear-gradient(135deg,#0f5132 0%,#198754 100%)';
+
     banner.innerHTML =
-      '<div style="background:linear-gradient(135deg,#0f5132 0%,#198754 100%);color:#ffffff;border:2px solid #a3cfbb;border-radius:14px;padding:16px 22px;text-align:center;box-shadow:0 12px 30px rgba(0,0,0,0.45);">' +
-        '<div style="font-size:1.15rem;font-weight:900;">✓ ACESSO STAFF AUTORIZADO</div>' +
-        '<div style="font-size:1.05rem;font-weight:800;margin-top:4px;">' + nome + ' (' + cargo + ')</div>' +
-        '<div style="font-size:0.86rem;opacity:0.95;margin-top:2px;">Código: ' + cod + ' · ' + hora + '</div>' +
+      '<div style="background:' + corFundo + ';color:#ffffff;border:2px solid #d4af37;border-radius:14px;padding:18px 24px;text-align:center;box-shadow:0 12px 30px rgba(0,0,0,0.45);">' +
+        '<div style="font-size:1.15rem;font-weight:900;letter-spacing:0.04em;">✓ PICA PONTO · ' + rotuloTipo.toUpperCase() + '</div>' +
+        '<div style="font-size:1.1rem;font-weight:800;margin-top:4px;">' + nome + ' (' + cargo + ')</div>' +
+        '<div style="font-size:0.95rem;font-weight:700;color:#ffe599;margin-top:4px;">' + fraseVoz + '</div>' +
+        '<div style="font-size:0.84rem;opacity:0.92;margin-top:4px;">' + dataPt + ' (' + diaSemana + ') · ' + hora + ' · Cód: ' + cod + '</div>' +
       '</div>';
     banner.style.display = 'block';
 
     const msgErro = Array.from(document.querySelectorAll('div, p, span')).find((el) => {
       if (banner.contains(el)) return false;
       const t = el.textContent || '';
-      return /Membro\s+n[ãa]o\s+encontrado|N[ãa]o\s+encontrado|C[ÓO]DIGO\s+INV[ÁA]LIDO/i.test(t) && el.children.length <= 5;
+      return /Membro\s+n[ãa]o\s+encontrado|N[ãa]o\s+encontrado|inv[áa]lid/i.test(t) && el.children.length <= 5;
     });
     if (msgErro) {
-      msgErro.textContent = '✓ ACESSO STAFF AUTORIZADO: ' + nome + ' (' + cargo + ') · ' + hora;
+      msgErro.textContent = '✓ ' + rotuloTipo.toUpperCase() + ' REGISTADA: ' + nome + ' · ' + hora;
       msgErro.style.color = '#198754';
       msgErro.style.fontWeight = '800';
     }
@@ -1419,22 +1535,27 @@
     clearTimeout(window.__kosmoStaffOkTimer);
     window.__kosmoStaffOkTimer = setTimeout(() => {
       if (banner) banner.style.display = 'none';
-    }, 4500);
+    }, 5000);
   }
 
-  function checar() {
+  function extrairCodigo(texto) {
+    const m = /c[óo]digo[^a-z0-9]{0,10}\[?([A-Za-z0-9_-]{1,24})\]?/i.exec(texto) || /\b([0-9]{1,20}|K[0-9]{3,12}|STF[0-9]{3,12})\b/i.exec(texto);
+    return m && m[1] ? m[1].trim() : '';
+  }
+
+  function observarTotem() {
     if (!document.body) return;
     const txt = document.body.innerText || '';
     if (!/Membro\s+n[ãa]o\s+encontrado|N[ãa]o\s+encontrado|inv[áa]lid/i.test(txt)) return;
     const cod = extrairCodigo(txt);
     if (!cod) return;
     const st = localizarStaff(cod);
-    if (st) aplicarCheckinStaff(st, cod);
+    if (st) registarStaffPicaPonto(st, cod);
   }
 
-  const obs = new MutationObserver(() => requestAnimationFrame(checar));
+  const obs = new MutationObserver(() => requestAnimationFrame(observarTotem));
   if (document.body) obs.observe(document.body, { childList: true, subtree: true, characterData: true });
-  setInterval(checar, 350);
+  setInterval(observarTotem, 350);
 })();
 </script>
 </body>
