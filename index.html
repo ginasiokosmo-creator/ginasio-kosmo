@@ -12916,483 +12916,6 @@ document.addEventListener('DOMContentLoaded', function() {
 </script>
 
 
-<script id="kosmo-olho-ver-documentos-v1">
-(function() {
-  let agendamentoFrame = null;
-
-  function esc(v) {
-    return String(v || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
-  function normStr(v) {
-    return String(v || '')
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .trim();
-  }
-
-  function formatarCVE(val) {
-    const str = String(val || '0').trim();
-    const matchEscudo = str.match(/^(\d+(?:[.,]\d+)?)\$(\d{2})$/);
-    if (matchEscudo) {
-      const n = Number(matchEscudo[1] + '.' + matchEscudo[2]);
-      if (Number.isFinite(n)) {
-        return n.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' CVE';
-      }
-    }
-    const limpo = str.replace(/[^\d.,-]/g, '').replace(',', '.');
-    const num = Number(limpo);
-    if (!Number.isFinite(num) || str === '') return esc(str || '0,00 CVE');
-    return num.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' CVE';
-  }
-
-  function obterLogoUrl() {
-    const imgLogo = document.querySelector('aside img[src], header img[src], .logo img[src], [class*="logo" i] img[src]');
-    return imgLogo && imgLogo.src ? imgLogo.src : '';
-  }
-
-  function obterDadosKosmo() {
-    let membersArr = [];
-    let paymentsArr = [];
-
-    if (Array.isArray(window.members)) membersArr.push(...window.members);
-    try { if (typeof members !== 'undefined' && Array.isArray(members)) membersArr.push(...members); } catch (_) {}
-
-    if (Array.isArray(window.payments)) paymentsArr.push(...window.payments);
-    try { if (typeof payments !== 'undefined' && Array.isArray(payments)) paymentsArr.push(...payments); } catch (_) {}
-
-    try {
-      const kdRaw = localStorage.getItem('kosmo_data');
-      if (kdRaw) {
-        const kd = JSON.parse(kdRaw);
-        const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
-        if (raiz && Array.isArray(raiz.members)) membersArr.push(...raiz.members);
-        if (raiz && Array.isArray(raiz.payments)) paymentsArr.push(...raiz.payments);
-      }
-    } catch (_) {}
-
-    return {
-      members: membersArr.filter((m) => m && typeof m === 'object'),
-      payments: paymentsArr.filter((p) => p && typeof p === 'object')
-    };
-  }
-
-  function nomeEhPlaceholder(nome) {
-    const n = normStr(nome);
-    if (!n) return true;
-    if (n === 'membro / cliente' || n === 'membro/cliente' || n === 'cliente' || n === 'membro') return true;
-    if (/^--\s*selecione/.test(n) || /selecione\s+o\s+membro/.test(n)) return true;
-    if (/^registo\s*#?\d*$/i.test(n)) return true;
-    return false;
-  }
-
-  function buscarNomeNaPaginaOuHistorico() {
-    // 1. Verifica input/select visível na secção de Registo de Pagamento (ex: "Danielle Landim Gomes")
-    const camposNome = Array.from(document.querySelectorAll('main input, main select, .main-content input, .main-content select'));
-    for (const el of camposNome) {
-      if (el.offsetParent === null) continue;
-      if (el.tagName === 'SELECT' && el.selectedOptions && el.selectedOptions[0]) {
-        const optTxt = el.selectedOptions[0].textContent.replace(/\s*\([^)]*\)\s*$/, '').trim();
-        if (!nomeEhPlaceholder(optTxt) && !/numerario|dinheiro|transferencia|vinti4|cartao/i.test(normStr(optTxt))) {
-          return optTxt;
-        }
-      } else if (el.tagName === 'INPUT' && el.value) {
-        const idOrPh = normStr((el.id || '') + ' ' + (el.placeholder || ''));
-        if (/membro|cliente|nome/.test(idOrPh) && !/pesquisar|buscar|filtro/.test(idOrPh)) {
-          const v = el.value.replace(/\s*\([^)]*\)\s*$/, '').trim();
-          if (!nomeEhPlaceholder(v)) return v;
-        }
-      }
-    }
-
-    // 2. Procura nome completo de membro na tabela Histórico de Pagamentos & Faturas
-    const rows = Array.from(document.querySelectorAll('table tbody tr'));
-    for (const r of rows) {
-      const tds = Array.from(r.querySelectorAll('td')).map((td) => {
-        const c = td.cloneNode(true);
-        c.querySelectorAll('button, a, .kosmo-olho-ver-btn, .kosmo-share-group').forEach((b) => b.remove());
-        return (c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim();
-      });
-      if (tds.length >= 2 && /\d{2}\/\d{2}\/\d{4}/.test(tds[0])) {
-        const cand = tds[1].replace(/\s*\([^)]*\)\s*$/, '').trim();
-        if (!nomeEhPlaceholder(cand)) return cand;
-      }
-    }
-
-    return '';
-  }
-
-  function resolverDadosReaisPagamento(refFatura, nomeLido, valorLido, dataLida) {
-    const { members: mList, payments: pList } = obterDadosKosmo();
-    const numRefMatch = String(refFatura || '').match(/(\d+)/);
-    const idxRef = numRefMatch ? (parseInt(numRefMatch[1], 10) - 1) : -1;
-
-    let pagObj = null;
-    if (pList.length) {
-      pagObj = pList.find((p) => String(p.id || p.invoiceId || p.ref || '').toUpperCase() === String(refFatura || '').toUpperCase())
-        || (idxRef >= 0 && pList[idxRef] ? pList[idxRef] : null)
-        || pList.find((p) => {
-          const pv = String(p.amount || p.valor || '').replace(/[^\d]/g, '');
-          const lv = String(valorLido || '').replace(/[^\d]/g, '');
-          return pv && lv && pv === lv;
-        })
-        || pList[pList.length - 1];
-    }
-
-    let nomeFinal = !nomeEhPlaceholder(nomeLido) ? String(nomeLido).replace(/\s*\([^)]*\)\s*$/, '').trim() : '';
-
-    if (!nomeFinal && pagObj) {
-      const cand = String(pagObj.memberName || pagObj.clientName || pagObj.name || pagObj.nome || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
-      if (!nomeEhPlaceholder(cand)) nomeFinal = cand;
-    }
-
-    if (!nomeFinal && pagObj && (pagObj.memberId || pagObj.memberCode || pagObj.codigo)) {
-      const codAlvo = String(pagObj.memberId || pagObj.memberCode || pagObj.codigo).trim();
-      const mByCode = mList.find((m) => String(m.id || m.code || m.codigo || '').trim() === codAlvo);
-      if (mByCode) nomeFinal = String(mByCode.name || mByCode.nome || mByCode.fullName || '').trim();
-    }
-
-    if (!nomeFinal) {
-      nomeFinal = buscarNomeNaPaginaOuHistorico();
-    }
-
-    if (nomeFinal) {
-      const nAlvo = normStr(nomeFinal);
-      const mMatch = mList.find((m) => {
-        const mn = normStr(m.name || m.nome || m.fullName || '');
-        return mn && (mn === nAlvo || mn.includes(nAlvo) || nAlvo.includes(mn));
-      });
-      if (mMatch) {
-        nomeFinal = String(mMatch.name || mMatch.nome || mMatch.fullName || nomeFinal).trim();
-      }
-    }
-
-    let mesRef = '';
-    if (pagObj && (pagObj.month || pagObj.mes || pagObj.referenceMonth || pagObj.mesReferencia)) {
-      mesRef = String(pagObj.month || pagObj.mes || pagObj.referenceMonth || pagObj.mesReferencia).trim();
-    }
-    if (!mesRef) {
-      const agora = new Date();
-      const mesExt = agora.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
-      mesRef = mesExt.charAt(0).toUpperCase() + mesExt.slice(1);
-    }
-
-    const dataFinal = (pagObj && (pagObj.date || pagObj.data))
-      ? String(pagObj.date || pagObj.data).trim()
-      : (dataLida || new Date().toLocaleDateString('pt-PT'));
-
-    const valorBruto = (valorLido && String(valorLido).trim())
-      ? String(valorLido).trim()
-      : (pagObj && (pagObj.amount || pagObj.valor) ? String(pagObj.amount || pagObj.valor) : '0');
-
-    const metodoFinal = (pagObj && (pagObj.method || pagObj.metodo || pagObj.paymentMethod))
-      ? String(pagObj.method || pagObj.metodo || pagObj.paymentMethod).trim()
-      : 'Numerário · Pago';
-
-    return {
-      refFatura: refFatura || (pagObj && pagObj.id ? String(pagObj.id) : 'REC-KOSMO'),
-      clienteNome: nomeFinal || 'Cliente Ginásio KOSMO',
-      mesReferencia: mesRef,
-      dataPagamento: dataFinal,
-      valorFormatado: formatarCVE(valorBruto),
-      metodoPagamento: metodoFinal
-    };
-  }
-
-  function obterContextoSecao(el) {
-    const sec = el && el.closest ? el.closest('section, .card, .box') : null;
-    const h = sec ? sec.querySelector('h1, h2, h3, h4') : null;
-    if (h && h.textContent.trim()) return h.textContent.trim();
-
-    const mainH = document.querySelector('main h1, main h2, .topbar h1, .topbar h2, .header-title');
-    if (mainH && mainH.textContent.trim()) return mainH.textContent.trim();
-
-    return 'Documento / Registo KOSMO';
-  }
-
-  function extrairFichaDaLinha(tr) {
-    const table = tr.closest('table');
-    const headers = table
-      ? Array.from(table.querySelectorAll('thead th')).map((th) => (th.innerText || th.textContent || '').trim())
-      : [];
-    const cells = Array.from(tr.querySelectorAll('td'));
-
-    const campos = [];
-    let refFatura = '';
-    let nomeLido = '';
-    let valorLido = '';
-    let dataLida = '';
-
-    cells.forEach((td, idx) => {
-      const rotulo = headers[idx] || ('Campo ' + (idx + 1));
-      if (/^a[çc][õo]es/i.test(normStr(rotulo))) return;
-
-      const sel = td.querySelector('select');
-      let valor = '';
-      if (sel && sel.selectedOptions && sel.selectedOptions[0]) {
-        valor = sel.selectedOptions[0].textContent.trim();
-      } else {
-        const clone = td.cloneNode(true);
-        clone.querySelectorAll('button, a, .kosmo-olho-ver-btn, .kosmo-share-group').forEach((b) => b.remove());
-        valor = (clone.innerText || clone.textContent || '').replace(/\s+/g, ' ').trim();
-      }
-
-      if (/^fat[-_ ]?\d+/i.test(valor)) refFatura = valor;
-      if (/membro|cliente/i.test(normStr(rotulo))) nomeLido = valor;
-      if (/valor|montante|total/i.test(normStr(rotulo))) valorLido = valor;
-      if (/data/i.test(normStr(rotulo))) dataLida = valor;
-
-      if (valor) {
-        campos.push({ rotulo, valor });
-      }
-    });
-
-    const secao = obterContextoSecao(tr);
-    const ehPagamentoOuFatura = /pagamento|fatura/i.test(normStr(secao)) || Boolean(refFatura);
-
-    const imagens = Array.from(tr.querySelectorAll('img[src]'))
-      .map((img) => img.src)
-      .filter((src) => src && !src.includes('logo'));
-
-    const linksAnexo = Array.from(tr.querySelectorAll('a[href]'))
-      .filter((a) => !a.classList.contains('kosmo-olho-ver-btn'))
-      .map((a) => ({ texto: (a.innerText || 'Anexo').trim(), href: a.href }))
-      .filter((l) => l.href && !l.href.startsWith('javascript:'));
-
-    return {
-      secao,
-      ehPagamentoOuFatura,
-      dadosRecibo: ehPagamentoOuFatura ? resolverDadosReaisPagamento(refFatura, nomeLido, valorLido, dataLida) : null,
-      campos,
-      imagens,
-      linksAnexo
-    };
-  }
-
-  function garantirModalVisualizacao() {
-    let modal = document.getElementById('kosmo-modal-olho-ver');
-    if (modal) return modal;
-
-    modal = document.createElement('div');
-    modal.id = 'kosmo-modal-olho-ver';
-    modal.style.cssText = 'display:none;position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.68);align-items:center;justify-content:center;padding:16px;';
-    modal.innerHTML =
-      '<div style="background:#ffffff;width:100%;max-width:700px;max-height:92vh;overflow-y:auto;border-radius:14px;box-shadow:0 20px 45px rgba(0,0,0,0.35);border:1px solid #cbd5e1;">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px;background:#7f1d1d;color:#ffffff;border-radius:14px 14px 0 0;">' +
-          '<div>' +
-            '<div style="font-size:0.74rem;letter-spacing:0.06em;opacity:0.88;font-weight:700;">GINÁSIO KOSMO · PRÉ-VISUALIZAÇÃO</div>' +
-            '<h3 id="kosmo-olho-titulo" style="margin:2px 0 0;font-size:1.12rem;">Visualizar Documento / Registo</h3>' +
-          '</div>' +
-          '<button type="button" id="kosmo-olho-fechar-top" style="background:rgba(255,255,255,0.18);border:0;color:#fff;width:32px;height:32px;border-radius:8px;font-size:18px;font-weight:700;cursor:pointer;">×</button>' +
-        '</div>' +
-        '<div id="kosmo-olho-corpo" style="padding:20px;"></div>' +
-        '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:14px 20px;background:#f8fafc;border-top:1px solid #e2e8f0;border-radius:0 0 14px 14px;">' +
-          '<div id="kosmo-olho-formatos" style="display:flex;gap:6px;align-items:center;">' +
-            '<span style="font-size:0.78rem;font-weight:700;color:#475569;">Formato:</span>' +
-            '<button type="button" data-fmt="A4" class="kosmo-fmt-btn" style="padding:6px 10px;border-radius:6px;border:1px solid #7f1d1d;background:#7f1d1d;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">A4</button>' +
-            '<button type="button" data-fmt="A5" class="kosmo-fmt-btn" style="padding:6px 10px;border-radius:6px;border:1px solid #7f1d1d;background:#fff;color:#7f1d1d;font-size:0.78rem;font-weight:700;cursor:pointer;">A5</button>' +
-            '<button type="button" data-fmt="80MM" class="kosmo-fmt-btn" style="padding:6px 10px;border-radius:6px;border:1px solid #7f1d1d;background:#fff;color:#7f1d1d;font-size:0.78rem;font-weight:700;cursor:pointer;">80mm</button>' +
-          '</div>' +
-          '<div style="display:flex;gap:8px;">' +
-            '<button type="button" id="kosmo-olho-imprimir" style="padding:8px 14px;border-radius:8px;border:0;background:#1e293b;color:#fff;font-weight:700;font-size:0.85rem;cursor:pointer;">🖨️ Imprimir</button>' +
-            '<button type="button" id="kosmo-olho-fechar" style="padding:8px 16px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-weight:700;font-size:0.85rem;cursor:pointer;">Fechar</button>' +
-          '</div>' +
-        '</div>' +
-      '</div>';
-
-    document.body.appendChild(modal);
-    modal.dataset.formatoSelecionado = 'A4';
-
-    const fechar = () => { modal.style.display = 'none'; };
-    modal.querySelector('#kosmo-olho-fechar-top').addEventListener('click', fechar);
-    modal.querySelector('#kosmo-olho-fechar').addEventListener('click', fechar);
-    modal.addEventListener('click', (e) => { if (e.target === modal) fechar(); });
-
-    modal.querySelectorAll('.kosmo-fmt-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const f = btn.dataset.fmt || 'A4';
-        modal.dataset.formatoSelecionado = f;
-        modal.querySelectorAll('.kosmo-fmt-btn').forEach((b) => {
-          const ativo = b.dataset.fmt === f;
-          b.style.background = ativo ? '#7f1d1d' : '#ffffff';
-          b.style.color = ativo ? '#ffffff' : '#7f1d1d';
-        });
-      });
-    });
-
-    modal.querySelector('#kosmo-olho-imprimir').addEventListener('click', () => {
-      const fmt = modal.dataset.formatoSelecionado || 'A4';
-      const titulo = document.getElementById('kosmo-olho-titulo').textContent || 'Recibo Ginásio KOSMO';
-      const conteudo = document.getElementById('kosmo-olho-corpo').innerHTML;
-      const pageRule = fmt === 'A5'
-        ? '@page { size: A5 portrait; margin: 10mm; } body { max-width: 132mm; font-size: 12px; }'
-        : (fmt === '80MM'
-          ? '@page { size: 80mm auto; margin: 4mm; } body { max-width: 74mm; font-size: 11px; padding: 6px; }'
-          : '@page { size: A4 portrait; margin: 14mm; } body { max-width: 185mm; font-size: 13.5px; }');
-
-      const w = window.open('', '_blank', 'width=840,height=740');
-      if (!w) return;
-      w.document.write(
-        '<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><title>' + esc(titulo) + '</title>' +
-        '<style>' + pageRule + ' body{font-family:Arial,Helvetica,sans-serif;padding:20px;color:#111827;margin:0 auto;}</style></head><body>' +
-        conteudo +
-        '<script>window.onload=function(){setTimeout(function(){window.print();},150);};</' + 'script></body></html>'
-      );
-      w.document.close();
-    });
-
-    return modal;
-  }
-
-  window.kosmoAbrirVisualizacaoLinha = function(tr) {
-    if (!tr) return;
-    const ficha = extrairFichaDaLinha(tr);
-    const modal = garantirModalVisualizacao();
-    const logoUrl = obterLogoUrl();
-
-    document.getElementById('kosmo-olho-titulo').textContent = ficha.ehPagamentoOuFatura
-      ? 'Recibo de Pagamento & Fatura'
-      : ficha.secao;
-
-    const carimboHtml = logoUrl
-      ? '<div style="margin-top:16px;display:flex;justify-content:flex-end;">' +
-          '<div style="transform:rotate(-10deg);border:2.5px solid rgba(127,29,29,0.78);color:rgba(127,29,29,0.9);border-radius:10px;padding:6px 11px;text-align:center;background:#fff;">' +
-            '<img src="' + esc(logoUrl) + '" style="width:38px;height:38px;object-fit:contain;display:block;margin:0 auto 2px;">' +
-            '<span style="font-size:10.5px;font-weight:900;letter-spacing:0.06em;">PAGO · GINÁSIO KOSMO</span>' +
-          '</div>' +
-        '</div>'
-      : '';
-
-    let corpoHtml = '';
-    if (ficha.ehPagamentoOuFatura && ficha.dadosRecibo) {
-      const r = ficha.dadosRecibo;
-      corpoHtml =
-        '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;">' +
-          '<span style="font-weight:700;color:#334155;">Referência / Fatura:</span>' +
-          '<span style="color:#0f172a;font-weight:700;">' + esc(r.refFatura) + '</span>' +
-        '</div>' +
-        '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;">' +
-          '<span style="font-weight:700;color:#334155;">Nome Completo do Cliente:</span>' +
-          '<span style="color:#0f172a;font-weight:800;font-size:1rem;">' + esc(r.clienteNome) + '</span>' +
-        '</div>' +
-        '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;">' +
-          '<span style="font-weight:700;color:#334155;">Mês Referente ao Pagamento:</span>' +
-          '<span style="color:#0f172a;font-weight:700;" contenteditable="true">' + esc(r.mesReferencia) + '</span>' +
-        '</div>' +
-        '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;">' +
-          '<span style="font-weight:700;color:#334155;">Data do Pagamento:</span>' +
-          '<span style="color:#0f172a;font-weight:600;">' + esc(r.dataPagamento) + '</span>' +
-        '</div>' +
-        '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;">' +
-          '<span style="font-weight:700;color:#334155;">Estado / Método:</span>' +
-          '<span style="color:#15803d;font-weight:700;">' + esc(r.metodoPagamento) + '</span>' +
-        '</div>' +
-        '<div style="display:flex;justify-content:space-between;gap:14px;padding:12px 0;">' +
-          '<span style="font-weight:800;color:#0f172a;">Valor Pago:</span>' +
-          '<span style="color:#7f1d1d;font-weight:900;font-size:1.15rem;">' + esc(r.valorFormatado) + '</span>' +
-        '</div>' +
-        carimboHtml;
-    } else {
-      const linhasCampos = ficha.campos.length
-        ? ficha.campos.map((c) =>
-            '<div style="display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px dashed #cbd5e1;">' +
-              '<span style="font-weight:700;color:#334155;">' + esc(c.rotulo) + ':</span>' +
-              '<span style="color:#0f172a;text-align:right;font-weight:600;">' + esc(c.valor) + '</span>' +
-            '</div>'
-          ).join('')
-        : '<p style="color:#64748b;">Sem detalhes adicionais disponíveis neste registo.</p>';
-
-      const imgsHtml = ficha.imagens.length
-        ? '<div style="margin-top:14px;"><div style="font-weight:700;color:#334155;margin-bottom:6px;">Imagem / Documento Anexado:</div>' +
-            ficha.imagens.map((src) => '<img src="' + esc(src) + '" style="max-width:100%;max-height:260px;border-radius:8px;border:1px solid #cbd5e1;margin-right:8px;">').join('') +
-          '</div>'
-        : '';
-
-      const linksHtml = ficha.linksAnexo.length
-        ? '<div style="margin-top:12px;">' +
-            ficha.linksAnexo.map((l) => '<a href="' + esc(l.href) + '" target="_blank" rel="noopener" style="display:inline-block;margin-right:8px;padding:6px 10px;border-radius:6px;background:#eff6ff;color:#1d4ed8;font-weight:700;font-size:0.82rem;text-decoration:none;">📎 ' + esc(l.texto) + '</a>').join('') +
-          '</div>'
-        : '';
-
-      corpoHtml = linhasCampos + imgsHtml + linksHtml + carimboHtml;
-    }
-
-    document.getElementById('kosmo-olho-corpo').innerHTML =
-      '<div style="border-bottom:2.5px solid #7f1d1d;padding-bottom:10px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
-        '<div>' +
-          '<div style="font-weight:900;color:#7f1d1d;font-size:1.05rem;">GINÁSIO KOSMO</div>' +
-          '<div style="font-size:0.8rem;color:#475569;">Praia, Terra Branca, 7600 · Frente Escola Amor De Deus · NIF: 283023805</div>' +
-        '</div>' +
-        '<div style="font-size:0.8rem;color:#475569;"><strong>Emitido:</strong> ' + new Date().toLocaleDateString('pt-PT') + '</div>' +
-      '</div>' +
-      '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:15px;">' +
-        corpoHtml +
-      '</div>';
-
-    modal.style.display = 'flex';
-  };
-
-  function injetarOlhoVerEmTodasAsTabelas() {
-    document.querySelectorAll('table tbody tr').forEach((tr) => {
-      const tds = Array.from(tr.querySelectorAll('td'));
-      if (tds.length < 2) return;
-
-      const txtLinha = normStr(tr.innerText || '');
-      if (txtLinha.startsWith('nenhum ') || txtLinha.startsWith('sem ') || txtLinha.startsWith('neste momento nao')) return;
-
-      const ultimaTd = tds[tds.length - 1];
-      if (!ultimaTd) return;
-
-      let btnVer = ultimaTd.querySelector('.kosmo-olho-ver-btn');
-      if (!btnVer) {
-        btnVer = document.createElement('button');
-        btnVer.type = 'button';
-        btnVer.className = 'kosmo-olho-ver-btn';
-        btnVer.title = 'Ver detalhes completos do documento / registo';
-        btnVer.innerHTML = '👁️ Ver';
-        btnVer.style.cssText = 'margin:2px 8px 2px 0;padding:5px 10px;border-radius:6px;border:1px solid #0f766e;background:#0f766e;color:#ffffff;font-size:0.78rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;flex-shrink:0;vertical-align:middle;';
-        btnVer.addEventListener('click', (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          window.kosmoAbrirVisualizacaoLinha(tr);
-        });
-        ultimaTd.insertBefore(btnVer, ultimaTd.firstChild);
-      } else {
-        btnVer.style.display = 'inline-flex';
-        btnVer.style.visibility = 'visible';
-        btnVer.style.opacity = '1';
-      }
-      ultimaTd.style.whiteSpace = 'nowrap';
-    });
-  }
-
-  function agendarInjecao() {
-    if (agendamentoFrame) return;
-    agendamentoFrame = requestAnimationFrame(() => {
-      agendamentoFrame = null;
-      injetarOlhoVerEmTodasAsTabelas();
-    });
-  }
-
-  const obs = new MutationObserver(() => agendarInjecao());
-  if (document.body) {
-    obs.observe(document.body, { childList: true, subtree: true });
-  }
-  setInterval(injetarOlhoVerEmTodasAsTabelas, 1500);
-
-  if (document.readyState !== 'loading') {
-    setTimeout(injetarOlhoVerEmTodasAsTabelas, 200);
-  } else {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(injetarOlhoVerEmTodasAsTabelas, 200));
-  }
-})();
-</script>
-
 <script id="kosmo-funcionario-emissor-arquivo-v1">
 (function() {
   let rafEmissor = null;
@@ -13538,6 +13061,533 @@ document.addEventListener('DOMContentLoaded', function() {
     setTimeout(anotarEmissorAoLadoDoArquivo, 250);
   } else {
     document.addEventListener('DOMContentLoaded', () => setTimeout(anotarEmissorAoLadoDoArquivo, 250));
+  }
+})();
+</script>
+
+<script id="kosmo-olho-ver-documentos-v1">
+(function() {
+  let agendamentoFrame = null;
+
+  function esc(v) {
+    return String(v || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function normStr(v) {
+    return String(v || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  function formatarCVE(val) {
+    const str = String(val || '').trim();
+    if (!str) return '';
+    const matchEscudo = str.match(/^(\d+(?:[.,]\d+)?)\$(\d{2})$/);
+    if (matchEscudo) {
+      const n = Number(matchEscudo[1] + '.' + matchEscudo[2]);
+      if (Number.isFinite(n)) {
+        return n.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' CVE';
+      }
+    }
+    const limpo = str.replace(/[^\d.,-]/g, '').replace(',', '.');
+    const num = Number(limpo);
+    if (!Number.isFinite(num) || limpo === '') return str;
+    return num.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' CVE';
+  }
+
+  function obterLogoUrl() {
+    const imgLogo = document.querySelector('aside img[src], header img[src], .logo img[src], [class*="logo" i] img[src]');
+    return imgLogo && imgLogo.src ? imgLogo.src : '';
+  }
+
+  function obterDadosKosmo() {
+    let membersArr = [];
+    let paymentsArr = [];
+
+    if (Array.isArray(window.members)) membersArr.push(...window.members);
+    try { if (typeof members !== 'undefined' && Array.isArray(members)) membersArr.push(...members); } catch (_) {}
+
+    if (Array.isArray(window.payments)) paymentsArr.push(...window.payments);
+    try { if (typeof payments !== 'undefined' && Array.isArray(payments)) paymentsArr.push(...payments); } catch (_) {}
+
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
+        if (raiz && Array.isArray(raiz.members)) membersArr.push(...raiz.members);
+        if (raiz && Array.isArray(raiz.payments)) paymentsArr.push(...raiz.payments);
+      }
+    } catch (_) {}
+
+    return {
+      members: membersArr.filter((m) => m && typeof m === 'object'),
+      payments: paymentsArr.filter((p) => p && typeof p === 'object')
+    };
+  }
+
+  function nomeEhPlaceholder(nome) {
+    const n = normStr(nome);
+    if (!n) return true;
+    if (n === 'membro / cliente' || n === 'membro/cliente' || n === 'cliente' || n === 'membro') return true;
+    if (/^--\s*selecione/.test(n) || /selecione\s+o\s+membro/.test(n)) return true;
+    if (/^registo\s*#?\d*$/i.test(n)) return true;
+    return false;
+  }
+
+  function buscarNomeNaPaginaOuHistorico() {
+    const camposNome = Array.from(document.querySelectorAll('main input, main select, .main-content input, .main-content select'));
+    for (const el of camposNome) {
+      if (el.offsetParent === null) continue;
+      if (el.tagName === 'SELECT' && el.selectedOptions && el.selectedOptions[0]) {
+        const optTxt = el.selectedOptions[0].textContent.replace(/\s*\([^)]*\)\s*$/, '').trim();
+        if (!nomeEhPlaceholder(optTxt) && !/numerario|dinheiro|transferencia|vinti4|cartao/i.test(normStr(optTxt))) {
+          return optTxt;
+        }
+      } else if (el.tagName === 'INPUT' && el.value) {
+        const idOrPh = normStr((el.id || '') + ' ' + (el.placeholder || ''));
+        if (/membro|cliente|nome/.test(idOrPh) && !/pesquisar|buscar|filtro/.test(idOrPh)) {
+          const v = el.value.replace(/\s*\([^)]*\)\s*$/, '').trim();
+          if (!nomeEhPlaceholder(v)) return v;
+        }
+      }
+    }
+
+    const rows = Array.from(document.querySelectorAll('table tbody tr'));
+    for (const r of rows) {
+      const tds = Array.from(r.querySelectorAll('td')).map((td) => {
+        const c = td.cloneNode(true);
+        c.querySelectorAll('button, a, .kosmo-olho-ver-btn, .kosmo-share-group').forEach((b) => b.remove());
+        return (c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim();
+      });
+      if (tds.length >= 2 && /\d{2}\/\d{2}\/\d{4}/.test(tds[0])) {
+        const cand = tds[1].replace(/\s*\([^)]*\)\s*$/, '').trim();
+        if (!nomeEhPlaceholder(cand)) return cand;
+      }
+    }
+
+    return '';
+  }
+
+  function resolverDadosReaisPagamento(refFatura, nomeLido, valorLido, dataLida) {
+    const { members: mList, payments: pList } = obterDadosKosmo();
+    const numRefMatch = String(refFatura || '').match(/(\d+)/);
+    const idxRef = numRefMatch ? (parseInt(numRefMatch[1], 10) - 1) : -1;
+
+    let pagObj = null;
+    if (pList.length) {
+      pagObj = pList.find((p) => String(p.id || p.invoiceId || p.ref || '').toUpperCase() === String(refFatura || '').toUpperCase())
+        || (idxRef >= 0 && pList[idxRef] ? pList[idxRef] : null)
+        || pList.find((p) => {
+          const pv = String(p.amount || p.valor || '').replace(/[^\d]/g, '');
+          const lv = String(valorLido || '').replace(/[^\d]/g, '');
+          return pv && lv && pv === lv;
+        })
+        || pList[pList.length - 1];
+    }
+
+    let nomeFinal = !nomeEhPlaceholder(nomeLido) ? String(nomeLido).replace(/\s*\([^)]*\)\s*$/, '').trim() : '';
+
+    if (!nomeFinal && pagObj) {
+      const cand = String(pagObj.memberName || pagObj.clientName || pagObj.name || pagObj.nome || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+      if (!nomeEhPlaceholder(cand)) nomeFinal = cand;
+    }
+
+    if (!nomeFinal && pagObj && (pagObj.memberId || pagObj.memberCode || pagObj.codigo)) {
+      const codAlvo = String(pagObj.memberId || pagObj.memberCode || pagObj.codigo).trim();
+      const mByCode = mList.find((m) => String(m.id || m.code || m.codigo || '').trim() === codAlvo);
+      if (mByCode) nomeFinal = String(mByCode.name || mByCode.nome || mByCode.fullName || '').trim();
+    }
+
+    if (!nomeFinal) {
+      nomeFinal = buscarNomeNaPaginaOuHistorico();
+    }
+
+    if (nomeFinal) {
+      const nAlvo = normStr(nomeFinal);
+      const mMatch = mList.find((m) => {
+        const mn = normStr(m.name || m.nome || m.fullName || '');
+        return mn && (mn === nAlvo || mn.includes(nAlvo) || nAlvo.includes(mn));
+      });
+      if (mMatch) {
+        nomeFinal = String(mMatch.name || mMatch.nome || mMatch.fullName || nomeFinal).trim();
+      }
+    }
+
+    let mesRef = '';
+    if (pagObj && (pagObj.month || pagObj.mes || pagObj.referenceMonth || pagObj.mesReferencia)) {
+      mesRef = String(pagObj.month || pagObj.mes || pagObj.referenceMonth || pagObj.mesReferencia).trim();
+    }
+    if (!mesRef) {
+      const agora = new Date();
+      const mesExt = agora.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+      mesRef = mesExt.charAt(0).toUpperCase() + mesExt.slice(1);
+    }
+
+    const dataFinal = (pagObj && (pagObj.date || pagObj.data))
+      ? String(pagObj.date || pagObj.data).trim()
+      : (dataLida || new Date().toLocaleDateString('pt-PT'));
+
+    const valorBruto = (valorLido && String(valorLido).trim())
+      ? String(valorLido).trim()
+      : (pagObj && (pagObj.amount || pagObj.valor) ? String(pagObj.amount || pagObj.valor) : '0');
+
+    const metodoFinal = (pagObj && (pagObj.method || pagObj.metodo || pagObj.paymentMethod))
+      ? String(pagObj.method || pagObj.metodo || pagObj.paymentMethod).trim()
+      : 'Numerário · Pago';
+
+    return {
+      refFatura: refFatura || (pagObj && pagObj.id ? String(pagObj.id) : 'REC-KOSMO'),
+      clienteNome: nomeFinal || 'Cliente Ginásio KOSMO',
+      mesReferencia: mesRef,
+      dataPagamento: dataFinal,
+      valorFormatado: formatarCVE(valorBruto) || '0,00 CVE',
+      metodoPagamento: metodoFinal
+    };
+  }
+
+  function obterPastaCentralAtiva(tr) {
+    const area = (tr && tr.closest ? tr.closest('section, .card, main, .main-content') : null) || document.body;
+    if (area) {
+      const tabAtiva = Array.from(area.querySelectorAll('button, a, [role="tab"]')).find((el) => {
+        const cls = normStr(el.className || '');
+        const aria = el.getAttribute('aria-selected');
+        return aria === 'true' || cls.includes('active') || cls.includes('selected') || cls.includes('bg-red') || cls.includes('bg-maroon');
+      });
+      if (tabAtiva && tabAtiva.textContent.trim()) {
+        const t = tabAtiva.textContent.trim();
+        if (!/central de arquivos|guarda|pesquisar/i.test(normStr(t))) return t;
+      }
+    }
+    return 'Pasta da Central de Arquivos';
+  }
+
+  function obterContextoSecao(el) {
+    const sec = el && el.closest ? el.closest('section, .card, .box') : null;
+    const h = sec ? sec.querySelector('h1, h2, h3, h4') : null;
+    if (h && h.textContent.trim()) return h.textContent.trim();
+
+    const mainH = document.querySelector('main h1, main h2, .topbar h1, .topbar h2, .header-title');
+    if (mainH && mainH.textContent.trim()) return mainH.textContent.trim();
+
+    return 'Documento / Registo KOSMO';
+  }
+
+  function extrairFichaDaLinha(tr) {
+    const table = tr.closest('table');
+    const headers = table
+      ? Array.from(table.querySelectorAll('thead th')).map((th) => (th.innerText || th.textContent || '').trim())
+      : [];
+    const cells = Array.from(tr.querySelectorAll('td'));
+
+    const campos = [];
+    let refFatura = '';
+    let nomeLido = '';
+    let valorLido = '';
+    let dataLida = '';
+
+    cells.forEach((td, idx) => {
+      const rotulo = headers[idx] || ('Campo ' + (idx + 1));
+      if (/^a[çc][õo]es/i.test(normStr(rotulo))) return;
+
+      const sel = td.querySelector('select');
+      let valor = '';
+      if (sel && sel.selectedOptions && sel.selectedOptions[0]) {
+        valor = sel.selectedOptions[0].textContent.trim();
+      } else {
+        const clone = td.cloneNode(true);
+        clone.querySelectorAll('button, a, .kosmo-olho-ver-btn, .kosmo-share-group').forEach((b) => b.remove());
+        valor = (clone.innerText || clone.textContent || '').replace(/\s+/g, ' ').trim();
+      }
+
+      if (/^fat[-_ ]?\d+/i.test(valor)) refFatura = valor;
+      if (/membro|cliente/i.test(normStr(rotulo))) nomeLido = valor;
+      if (/valor|montante|total/i.test(normStr(rotulo))) valorLido = valor;
+      if (/data/i.test(normStr(rotulo))) dataLida = valor;
+
+      if (valor) {
+        campos.push({ rotulo, valor });
+      }
+    });
+
+    const secao = obterContextoSecao(tr);
+    const ehCentralArquivos = /central de arquivos|controlo total por pasta/i.test(normStr(secao))
+      || Boolean(document.getElementById('kosmo-central-admin-view') && document.getElementById('kosmo-central-admin-view').contains(tr));
+    const ehPagamentoOuFatura = !ehCentralArquivos && (/pagamento|fatura/i.test(normStr(secao)) || Boolean(refFatura));
+
+    const imagens = Array.from(tr.querySelectorAll('img[src]'))
+      .map((img) => img.src)
+      .filter((src) => src && !src.includes('logo'));
+
+    const linksAnexo = Array.from(tr.querySelectorAll('a[href]'))
+      .filter((a) => !a.classList.contains('kosmo-olho-ver-btn'))
+      .map((a) => ({ texto: (a.innerText || 'Anexo').trim(), href: a.href }))
+      .filter((l) => l.href && !l.href.startsWith('javascript:'));
+
+    return {
+      secao,
+      ehCentralArquivos,
+      pastaCentral: ehCentralArquivos ? obterPastaCentralAtiva(tr) : '',
+      ehPagamentoOuFatura,
+      dadosRecibo: ehPagamentoOuFatura ? resolverDadosReaisPagamento(refFatura, nomeLido, valorLido, dataLida) : null,
+      campos,
+      imagens,
+      linksAnexo
+    };
+  }
+
+  function garantirModalVisualizacao() {
+    let modal = document.getElementById('kosmo-modal-olho-ver');
+    if (modal) return modal;
+
+    modal = document.createElement('div');
+    modal.id = 'kosmo-modal-olho-ver';
+    modal.style.cssText = 'display:none;position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.68);align-items:center;justify-content:center;padding:16px;';
+    modal.innerHTML =
+      '<div style="background:#ffffff;width:100%;max-width:700px;max-height:92vh;overflow-y:auto;border-radius:14px;box-shadow:0 20px 45px rgba(0,0,0,0.35);border:1px solid #cbd5e1;">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px;background:#7f1d1d;color:#ffffff;border-radius:14px 14px 0 0;">' +
+          '<div>' +
+            '<div style="font-size:0.74rem;letter-spacing:0.06em;opacity:0.88;font-weight:700;">GINÁSIO KOSMO · PRÉ-VISUALIZAÇÃO</div>' +
+            '<h3 id="kosmo-olho-titulo" style="margin:2px 0 0;font-size:1.12rem;">Visualizar Documento / Registo</h3>' +
+          '</div>' +
+          '<button type="button" id="kosmo-olho-fechar-top" style="background:rgba(255,255,255,0.18);border:0;color:#fff;width:32px;height:32px;border-radius:8px;font-size:18px;font-weight:700;cursor:pointer;">×</button>' +
+        '</div>' +
+        '<div id="kosmo-olho-corpo" style="padding:20px;"></div>' +
+        '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:14px 20px;background:#f8fafc;border-top:1px solid #e2e8f0;border-radius:0 0 14px 14px;">' +
+          '<div id="kosmo-olho-formatos" style="display:flex;gap:6px;align-items:center;">' +
+            '<span style="font-size:0.78rem;font-weight:700;color:#475569;">Formato:</span>' +
+            '<button type="button" data-fmt="A4" class="kosmo-fmt-btn" style="padding:6px 10px;border-radius:6px;border:1px solid #7f1d1d;background:#7f1d1d;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">A4</button>' +
+            '<button type="button" data-fmt="A5" class="kosmo-fmt-btn" style="padding:6px 10px;border-radius:6px;border:1px solid #7f1d1d;background:#fff;color:#7f1d1d;font-size:0.78rem;font-weight:700;cursor:pointer;">A5</button>' +
+            '<button type="button" data-fmt="80MM" class="kosmo-fmt-btn" style="padding:6px 10px;border-radius:6px;border:1px solid #7f1d1d;background:#fff;color:#7f1d1d;font-size:0.78rem;font-weight:700;cursor:pointer;">80mm</button>' +
+          '</div>' +
+          '<div style="display:flex;gap:8px;">' +
+            '<button type="button" id="kosmo-olho-imprimir" style="padding:8px 14px;border-radius:8px;border:0;background:#1e293b;color:#fff;font-weight:700;font-size:0.85rem;cursor:pointer;">🖨️ Imprimir</button>' +
+            '<button type="button" id="kosmo-olho-fechar" style="padding:8px 16px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-weight:700;font-size:0.85rem;cursor:pointer;">Fechar</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    document.body.appendChild(modal);
+    modal.dataset.formatoSelecionado = 'A4';
+
+    const fechar = () => { modal.style.display = 'none'; };
+    modal.querySelector('#kosmo-olho-fechar-top').addEventListener('click', fechar);
+    modal.querySelector('#kosmo-olho-fechar').addEventListener('click', fechar);
+    modal.addEventListener('click', (e) => { if (e.target === modal) fechar(); });
+
+    modal.querySelectorAll('.kosmo-fmt-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const f = btn.dataset.fmt || 'A4';
+        modal.dataset.formatoSelecionado = f;
+        modal.querySelectorAll('.kosmo-fmt-btn').forEach((b) => {
+          const ativo = b.dataset.fmt === f;
+          b.style.background = ativo ? '#7f1d1d' : '#ffffff';
+          b.style.color = ativo ? '#ffffff' : '#7f1d1d';
+        });
+      });
+    });
+
+    modal.querySelector('#kosmo-olho-imprimir').addEventListener('click', () => {
+      const fmt = modal.dataset.formatoSelecionado || 'A4';
+      const titulo = document.getElementById('kosmo-olho-titulo').textContent || 'Documento Ginásio KOSMO';
+      const conteudo = document.getElementById('kosmo-olho-corpo').innerHTML;
+      const pageRule = fmt === 'A5'
+        ? '@page { size: A5 portrait; margin: 10mm; } body { max-width: 132mm; font-size: 12px; }'
+        : (fmt === '80MM'
+          ? '@page { size: 80mm auto; margin: 4mm; } body { max-width: 74mm; font-size: 11px; padding: 6px; }'
+          : '@page { size: A4 portrait; margin: 14mm; } body { max-width: 185mm; font-size: 13.5px; }');
+
+      const w = window.open('', '_blank', 'width=840,height=740');
+      if (!w) return;
+      w.document.write(
+        '<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><title>' + esc(titulo) + '</title>' +
+        '<style>' + pageRule + ' body{font-family:Arial,Helvetica,sans-serif;padding:20px;color:#111827;margin:0 auto;}</style></head><body>' +
+        conteudo +
+        '<script>window.onload=function(){setTimeout(function(){window.print();},150);};</' + 'script></body></html>'
+      );
+      w.document.close();
+    });
+
+    return modal;
+  }
+
+  window.kosmoAbrirVisualizacaoLinha = function(tr) {
+    if (!tr) return;
+    const ficha = extrairFichaDaLinha(tr);
+    const modal = garantirModalVisualizacao();
+    const logoUrl = obterLogoUrl();
+
+    document.getElementById('kosmo-olho-titulo').textContent = ficha.ehPagamentoOuFatura
+      ? 'Recibo de Pagamento & Fatura'
+      : (ficha.ehCentralArquivos ? 'Central de Arquivos · Documento / Registo' : ficha.secao);
+
+    const carimboHtml = logoUrl
+      ? '<div style="margin-top:16px;display:flex;justify-content:flex-end;">' +
+          '<div style="transform:rotate(-10deg);border:2.5px solid rgba(127,29,29,0.78);color:rgba(127,29,29,0.9);border-radius:10px;padding:6px 11px;text-align:center;background:#fff;">' +
+            '<img src="' + esc(logoUrl) + '" style="width:38px;height:38px;object-fit:contain;display:block;margin:0 auto 2px;">' +
+            '<span style="font-size:10.5px;font-weight:900;letter-spacing:0.06em;">GINÁSIO KOSMO · VERIFICADO</span>' +
+          '</div>' +
+        '</div>'
+      : '';
+
+    let corpoHtml = '';
+    if (ficha.ehPagamentoOuFatura && ficha.dadosRecibo) {
+      const r = ficha.dadosRecibo;
+      corpoHtml =
+        '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;">' +
+          '<span style="font-weight:700;color:#334155;">Referência / Fatura:</span>' +
+          '<span style="color:#0f172a;font-weight:700;">' + esc(r.refFatura) + '</span>' +
+        '</div>' +
+        '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;">' +
+          '<span style="font-weight:700;color:#334155;">Nome Completo do Cliente:</span>' +
+          '<span style="color:#0f172a;font-weight:800;font-size:1rem;">' + esc(r.clienteNome) + '</span>' +
+        '</div>' +
+        '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;">' +
+          '<span style="font-weight:700;color:#334155;">Mês Referente ao Pagamento:</span>' +
+          '<span style="color:#0f172a;font-weight:700;" contenteditable="true">' + esc(r.mesReferencia) + '</span>' +
+        '</div>' +
+        '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;">' +
+          '<span style="font-weight:700;color:#334155;">Data do Pagamento:</span>' +
+          '<span style="color:#0f172a;font-weight:600;">' + esc(r.dataPagamento) + '</span>' +
+        '</div>' +
+        '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;">' +
+          '<span style="font-weight:700;color:#334155;">Estado / Método:</span>' +
+          '<span style="color:#15803d;font-weight:700;">' + esc(r.metodoPagamento) + '</span>' +
+        '</div>' +
+        '<div style="display:flex;justify-content:space-between;gap:14px;padding:12px 0;">' +
+          '<span style="font-weight:800;color:#0f172a;">Valor Pago:</span>' +
+          '<span style="color:#7f1d1d;font-weight:900;font-size:1.15rem;">' + esc(r.valorFormatado) + '</span>' +
+        '</div>' +
+        carimboHtml;
+    } else if (ficha.ehCentralArquivos) {
+      const { payments: pList } = obterDadosKosmo();
+      const ultPag = pList.length ? pList[pList.length - 1] : null;
+      const nomeRef = buscarNomeNaPaginaOuHistorico() || (ultPag && (ultPag.memberName || ultPag.clientName || ultPag.name)) || '';
+
+      const camposFormatados = ficha.campos.map((c) => {
+        let val = c.valor;
+        if (/^registo\s*#?\d*$/i.test(val) && nomeRef) {
+          val = val + ' (' + nomeRef + ')';
+        }
+        if (/valor|montante|total|preco/i.test(normStr(c.rotulo))) {
+          val = formatarCVE(val) || val;
+        }
+        return { rotulo: c.rotulo, valor: val };
+      });
+
+      const linhasCentral = [
+        '<div style="display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px dashed #cbd5e1;">' +
+          '<span style="font-weight:700;color:#334155;">Pasta / Secção:</span>' +
+          '<span style="color:#7f1d1d;font-weight:800;">' + esc(ficha.pastaCentral) + '</span>' +
+        '</div>'
+      ].concat(
+        camposFormatados.map((c) =>
+          '<div style="display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px dashed #cbd5e1;">' +
+            '<span style="font-weight:700;color:#334155;">' + esc(c.rotulo) + ':</span>' +
+            '<span style="color:#0f172a;text-align:right;font-weight:700;">' + esc(c.valor) + '</span>' +
+          '</div>'
+        )
+      ).join('');
+
+      corpoHtml = linhasCentral + carimboHtml;
+    } else {
+      const linhasCampos = ficha.campos.length
+        ? ficha.campos.map((c) =>
+            '<div style="display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px dashed #cbd5e1;">' +
+              '<span style="font-weight:700;color:#334155;">' + esc(c.rotulo) + ':</span>' +
+              '<span style="color:#0f172a;text-align:right;font-weight:600;">' + esc(c.valor) + '</span>' +
+            '</div>'
+          ).join('')
+        : '<p style="color:#64748b;">Sem detalhes adicionais disponíveis neste registo.</p>';
+
+      const imgsHtml = ficha.imagens.length
+        ? '<div style="margin-top:14px;"><div style="font-weight:700;color:#334155;margin-bottom:6px;">Imagem / Documento Anexado:</div>' +
+            ficha.imagens.map((src) => '<img src="' + esc(src) + '" style="max-width:100%;max-height:260px;border-radius:8px;border:1px solid #cbd5e1;margin-right:8px;">').join('') +
+          '</div>'
+        : '';
+
+      const linksHtml = ficha.linksAnexo.length
+        ? '<div style="margin-top:12px;">' +
+            ficha.linksAnexo.map((l) => '<a href="' + esc(l.href) + '" target="_blank" rel="noopener" style="display:inline-block;margin-right:8px;padding:6px 10px;border-radius:6px;background:#eff6ff;color:#1d4ed8;font-weight:700;font-size:0.82rem;text-decoration:none;">📎 ' + esc(l.texto) + '</a>').join('') +
+          '</div>'
+        : '';
+
+      corpoHtml = linhasCampos + imgsHtml + linksHtml + carimboHtml;
+    }
+
+    document.getElementById('kosmo-olho-corpo').innerHTML =
+      '<div style="border-bottom:2.5px solid #7f1d1d;padding-bottom:10px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
+        '<div>' +
+          '<div style="font-weight:900;color:#7f1d1d;font-size:1.05rem;">GINÁSIO KOSMO</div>' +
+          '<div style="font-size:0.8rem;color:#475569;">Praia, Terra Branca, 7600 · Frente Escola Amor De Deus · NIF: 283023805</div>' +
+        '</div>' +
+        '<div style="font-size:0.8rem;color:#475569;"><strong>Emitido:</strong> ' + new Date().toLocaleDateString('pt-PT') + '</div>' +
+      '</div>' +
+      '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:15px;">' +
+        corpoHtml +
+      '</div>';
+
+    modal.style.display = 'flex';
+  };
+
+  function injetarOlhoVerEmTodasAsTabelas() {
+    document.querySelectorAll('table tbody tr').forEach((tr) => {
+      const tds = Array.from(tr.querySelectorAll('td'));
+      if (tds.length < 2) return;
+
+      const txtLinha = normStr(tr.innerText || '');
+      if (txtLinha.startsWith('nenhum ') || txtLinha.startsWith('sem ') || txtLinha.startsWith('neste momento nao')) return;
+
+      const ultimaTd = tds[tds.length - 1];
+      if (!ultimaTd) return;
+
+      let btnVer = ultimaTd.querySelector('.kosmo-olho-ver-btn');
+      if (!btnVer) {
+        btnVer = document.createElement('button');
+        btnVer.type = 'button';
+        btnVer.className = 'kosmo-olho-ver-btn';
+        btnVer.title = 'Ver detalhes completos do documento / registo';
+        btnVer.innerHTML = '👁️ Ver';
+        btnVer.style.cssText = 'margin:2px 8px 2px 0;padding:5px 10px;border-radius:6px;border:1px solid #0f766e;background:#0f766e;color:#ffffff;font-size:0.78rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;flex-shrink:0;vertical-align:middle;';
+        btnVer.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          window.kosmoAbrirVisualizacaoLinha(tr);
+        });
+        ultimaTd.insertBefore(btnVer, ultimaTd.firstChild);
+      } else {
+        btnVer.style.display = 'inline-flex';
+        btnVer.style.visibility = 'visible';
+        btnVer.style.opacity = '1';
+      }
+      ultimaTd.style.whiteSpace = 'nowrap';
+    });
+  }
+
+  function agendarInjecao() {
+    if (agendamentoFrame) return;
+    agendamentoFrame = requestAnimationFrame(() => {
+      agendamentoFrame = null;
+      injetarOlhoVerEmTodasAsTabelas();
+    });
+  }
+
+  const obs = new MutationObserver(() => agendarInjecao());
+  if (document.body) {
+    obs.observe(document.body, { childList: true, subtree: true });
+  }
+  setInterval(injetarOlhoVerEmTodasAsTabelas, 1500);
+
+  if (document.readyState !== 'loading') {
+    setTimeout(injetarOlhoVerEmTodasAsTabelas, 200);
+  } else {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(injetarOlhoVerEmTodasAsTabelas, 200));
   }
 })();
 </script>
