@@ -1252,6 +1252,32 @@
             <tbody id="staff-table-body"></tbody>
           </table>
         </div>
+
+        <div class="card" id="kosmo-staff-cards-admin-card" style="margin-top:20px;display:none;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
+            <div>
+              <h2 style="margin:0;">Cartões dos Staffs (Exclusivo Admin)</h2>
+              <p style="color:#666;font-size:0.85rem;margin:4px 0 0;">
+                Apenas o <strong>Administrador</strong> pode visualizar, imprimir, editar ou excluir os cartões dos colaboradores.
+              </p>
+            </div>
+          </div>
+          <div id="kosmo-staff-cards-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;"></div>
+        </div>
+
+        <div id="kosmo-staff-card-view-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:9999;align-items:center;justify-content:center;padding:16px;">
+          <div style="background:#fff;border-radius:14px;max-width:490px;width:100%;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,0.4);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+              <strong style="font-size:1rem;color:#370814;">Pré-visualização do Cartão Staff (Cor Divino)</strong>
+              <button type="button" class="btn-sm" style="background:#64748b;" onclick="fecharModalCartaoStaffAdmin()">Fechar</button>
+            </div>
+            <div id="kosmo-staff-card-modal-body"></div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+              <button type="button" id="kosmo-btn-print-modal-staff" class="btn-sm btn-blue">Imprimir Cartão</button>
+              <button type="button" class="btn-sm" style="background:#64748b;" onclick="fecharModalCartaoStaffAdmin()">Fechar</button>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- 14. PICA PONTO -->
@@ -9326,6 +9352,184 @@ document.addEventListener('DOMContentLoaded', function() {
     renderizarCartaoECheckinsStaff();
     atualizarTabelaCheckinsPorPeriodo();
   }, 2000);
+})();
+</script>
+
+<script id="kosmo-staff-cards-admin-v1">
+(function() {
+  function isCurrentUserAdminKosmo() {
+    try {
+      const u = window.currentUser || window.loggedUser || window.activeUser || null;
+      const roleStr = String(
+        (u && (u.role || u.cargo || u.type)) ||
+        document.body.getAttribute('data-role') ||
+        localStorage.getItem('kosmo_role') ||
+        localStorage.getItem('kosmo_active_role') ||
+        ''
+      ).toLowerCase();
+      if (roleStr.includes('admin')) return true;
+      const sidebarTxt = (document.querySelector('.sidebar, aside, .user-info') || {}).textContent || '';
+      if (/\bADMIN\b/i.test(sidebarTxt)) return true;
+    } catch (_) {}
+    return false;
+  }
+
+  function escHtml(v) {
+    return String(v === undefined || v === null || v === '' ? '---' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function buildStaffCardHtml(s) {
+    const nome = s.name || s.nome || 'Colaborador Staff';
+    const cargo = s.role || s.cargo || s.occup || 'Staff';
+    const nif = s.nif || 'N/D';
+    const ingresso = s.admissionDate || s.dataIngresso || 'N/D';
+    const turno = s.shift || '---';
+    const contacto = s.phone || '---';
+    const codigo = s.barcode || s.codigoStaff || s.code || ('STF-' + String(s.id || '').slice(-4));
+    const foto = s.photo || s.foto || '';
+    const inicial = String(nome).trim().charAt(0).toUpperCase() || 'S';
+
+    const avatar = foto
+      ? '<img src="' + foto + '" alt="' + escHtml(nome) + '" style="width:72px;height:72px;border-radius:50%;object-fit:cover;object-position:center 20%;border:2px solid #e5b95c;flex-shrink:0;background:#2b0610;">'
+      : '<div style="width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;color:#f3c669;background:#2b0610;border:2px solid #e5b95c;flex-shrink:0;">' + escHtml(inicial) + '</div>';
+
+    return (
+      '<div style="border-radius:16px;padding:16px;background:linear-gradient(135deg,#561022 0%,#370814 55%,#1f040b 100%);color:#fff8eb;border:2px solid #d4af37;box-shadow:0 10px 24px rgba(31,4,11,0.28);-webkit-print-color-adjust:exact;print-color-adjust:exact;">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(243,198,105,0.35);padding-bottom:8px;margin-bottom:12px;">' +
+          '<span style="font-size:10px;letter-spacing:1.1px;text-transform:uppercase;color:#f3c669;font-weight:800;">CARTÃO STAFF · COR DIVINO</span>' +
+          '<span style="font-size:10px;color:#f5deb3;font-weight:700;">GINÁSIO KOSMO</span>' +
+        '</div>' +
+        '<div style="display:flex;gap:12px;align-items:center;">' +
+          avatar +
+          '<div style="flex:1;min-width:0;">' +
+            '<div style="font-size:16px;font-weight:800;color:#fffdf9;line-height:1.2;">' + escHtml(nome) + '</div>' +
+            '<div style="font-size:11px;font-weight:700;color:#f3c669;text-transform:uppercase;margin:3px 0 6px;">' + escHtml(cargo) + '</div>' +
+            '<div style="font-size:11px;color:#f8edd8;line-height:1.45;">' +
+              '<div><strong style="color:#f3c669;">NIF:</strong> ' + escHtml(nif) + '</div>' +
+              '<div><strong style="color:#f3c669;">Ingresso:</strong> ' + escHtml(ingresso) + '</div>' +
+              '<div><strong style="color:#f3c669;">Turno:</strong> ' + escHtml(turno) + ' · <strong style="color:#f3c669;">Tel:</strong> ' + escHtml(contacto) + '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(243,198,105,0.35);display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+          '<span style="font-size:12px;font-weight:800;background:#fffdf9;color:#370814;padding:4px 10px;border-radius:7px;border:1px solid #d4af37;">CÓD: ' + escHtml(codigo) + '</span>' +
+          '<span style="font-size:10px;color:#e7cfa0;">Praia · NIF 283023805</span>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  window.verCartaoStaffAdmin = function(id) {
+    if (!isCurrentUserAdminKosmo()) { alert('Apenas o Administrador pode ver os cartões dos staffs.'); return; }
+    const lista = Array.isArray(window.staffs) ? window.staffs : (typeof staffs !== 'undefined' ? staffs : []);
+    const s = lista.find(x => String(x.id) === String(id));
+    if (!s) return;
+    const modal = document.getElementById('kosmo-staff-card-view-modal');
+    const body = document.getElementById('kosmo-staff-card-modal-body');
+    const btnPrint = document.getElementById('kosmo-btn-print-modal-staff');
+    if (body) body.innerHTML = buildStaffCardHtml(s);
+    if (btnPrint) btnPrint.onclick = function() { window.imprimirCartaoStaffIndividualAdmin(s.id); };
+    if (modal) modal.style.display = 'flex';
+  };
+
+  window.fecharModalCartaoStaffAdmin = function() {
+    const modal = document.getElementById('kosmo-staff-card-view-modal');
+    if (modal) modal.style.display = 'none';
+  };
+
+  window.imprimirCartaoStaffIndividualAdmin = function(id) {
+    if (!isCurrentUserAdminKosmo()) { alert('Apenas o Administrador pode imprimir os cartões dos staffs.'); return; }
+    const lista = Array.isArray(window.staffs) ? window.staffs : (typeof staffs !== 'undefined' ? staffs : []);
+    const s = lista.find(x => String(x.id) === String(id));
+    if (!s) return;
+    const win = window.open('', '_blank', 'width=540,height=380');
+    if (!win) return;
+    const stClose = '<' + '/style>';
+    const bdOpen = '<' + 'body>';
+    const bdClose = '<' + '/body>';
+    const htmlClose = '<' + '/html>';
+    win.document.write(
+      '<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><title>Cartão Staff - Ginásio KOSMO</title>' +
+      '<style>*{box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}' +
+      'body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#1e1317;font-family:Arial,Helvetica,sans-serif;padding:16px;}' +
+      '.wrap{width:430px;max-width:100%;}@media print{body{background:#fff;padding:0;min-height:auto;}}</style>' +
+      stClose + '</head>' + bdOpen + '<div class="wrap">' + buildStaffCardHtml(s) + '</div>' + bdClose + htmlClose
+    );
+    win.document.close();
+    win.focus();
+    setTimeout(function() { try { win.print(); } catch (_) {} }, 250);
+  };
+
+  window.excluirCartaoStaffAdmin = async function(id) {
+    if (!isCurrentUserAdminKosmo()) { alert('Apenas o Administrador pode excluir os cartões dos staffs.'); return; }
+    const lista = Array.isArray(window.staffs) ? window.staffs : (typeof staffs !== 'undefined' ? staffs : []);
+    const idx = lista.findIndex(x => String(x.id) === String(id));
+    if (idx < 0) return;
+    const nome = lista[idx].name || lista[idx].nome || 'Colaborador';
+    if (!confirm('Excluir o cartão atribuído a "' + nome + '"?')) return;
+    lista[idx] = { ...lista[idx], barcode: '', codigoStaff: '' };
+    try { if (typeof staffs !== 'undefined') staffs = lista; } catch (_) {}
+    window.staffs = lista;
+    if (typeof saveAll === 'function') {
+      try { await saveAll(); } catch (_) {}
+    }
+    if (typeof renderStaffs === 'function') {
+      try { renderStaffs(); } catch (_) {}
+    }
+    renderStaffCardsAdmin();
+  };
+
+  function renderStaffCardsAdmin() {
+    const cardBox = document.getElementById('kosmo-staff-cards-admin-card');
+    const grid = document.getElementById('kosmo-staff-cards-grid');
+    if (!cardBox || !grid) return;
+
+    if (!isCurrentUserAdminKosmo()) {
+      cardBox.style.display = 'none';
+      grid.innerHTML = '';
+      return;
+    }
+
+    cardBox.style.display = 'block';
+    const lista = Array.isArray(window.staffs) ? window.staffs : (typeof staffs !== 'undefined' ? staffs : []);
+    if (!Array.isArray(lista) || lista.length === 0) {
+      grid.innerHTML = '<p style="color:#64748b;font-size:0.9rem;">Nenhum colaborador registado.</p>';
+      return;
+    }
+
+    grid.innerHTML = lista.map(s => (
+      '<div style="display:flex;flex-direction:column;gap:10px;">' +
+        buildStaffCardHtml(s) +
+        '<div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;">' +
+          '<button type="button" class="btn-sm btn-blue" onclick="verCartaoStaffAdmin(\'' + escHtml(s.id) + '\')">Ver Cartão</button>' +
+          '<button type="button" class="btn-sm btn-green" onclick="imprimirCartaoStaffIndividualAdmin(\'' + escHtml(s.id) + '\')">Imprimir Cartão</button>' +
+          '<button type="button" class="btn-sm" style="background:#b45309;color:#fff;" onclick="if(typeof openEditStaff===\'function\')openEditStaff(\'' + escHtml(s.id) + '\')">Editar Cartão</button>' +
+          '<button type="button" class="btn-sm" style="background:#dc2626;color:#fff;" onclick="excluirCartaoStaffAdmin(\'' + escHtml(s.id) + '\')">Excluir Cartão</button>' +
+        '</div>' +
+      '</div>'
+    )).join('');
+  }
+
+  const origRenderStaffs = typeof window.renderStaffs === 'function' ? window.renderStaffs : null;
+  setTimeout(function() {
+    const fn = typeof renderStaffs === 'function' ? renderStaffs : origRenderStaffs;
+    if (typeof fn === 'function' && !fn.__kosmoCardsHooked) {
+      const wrapped = function() {
+        const res = fn.apply(this, arguments);
+        renderStaffCardsAdmin();
+        return res;
+      };
+      wrapped.__kosmoCardsHooked = true;
+      window.renderStaffs = wrapped;
+    }
+    renderStaffCardsAdmin();
+  }, 400);
+
+  setInterval(renderStaffCardsAdmin, 1500);
 })();
 </script>
 </body>
