@@ -11043,5 +11043,53 @@ document.addEventListener('DOMContentLoaded', function() {
   setInterval(renderizarListaFechos, 3000);
 })();
 </script>
+
+<script id="kosmo-fecho-vista-turno-v1">
+(function() {
+  function estaNaVistaTurno() {
+    const card = document.getElementById('kosmo-fecho-conta-card');
+    if (!card) return false;
+
+    // Se a secção de Relatório de Turno estiver visível no ecrã, o fecho deve aparecer
+    const secoesTurno = Array.from(document.querySelectorAll('section, div')).filter((el) => {
+      if (!el || el.id === 'kosmo-fecho-conta-card' || el.contains(card)) return false;
+      const primeiroTexto = (el.textContent || '').trim();
+      if (!/^Relat[óo]rio de Turno/i.test(primeiroTexto)) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 200 && r.height > 40;
+    });
+
+    const turnoVisivel = secoesTurno.some((el) => {
+      const style = window.getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity || '1') === 0) {
+        return false;
+      }
+      const r = el.getBoundingClientRect();
+      return r.height > 80 && r.bottom > 0 && r.top < window.innerHeight * 1.5;
+    });
+
+    if (turnoVisivel) return true;
+
+    // Caso o utilizador esteja a editar ou interagir diretamente dentro do próprio cartão
+    if (card.contains(document.activeElement)) return true;
+
+    return false;
+  }
+
+  function atualizarVisibilidadeFecho() {
+    const card = document.getElementById('kosmo-fecho-conta-card');
+    if (!card) return;
+    card.style.display = estaNaVistaTurno() ? 'block' : 'none';
+  }
+
+  setInterval(atualizarVisibilidadeFecho, 250);
+  document.addEventListener('click', () => setTimeout(atualizarVisibilidadeFecho, 80), true);
+  if (document.readyState !== 'loading') {
+    setTimeout(atualizarVisibilidadeFecho, 200);
+  } else {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(atualizarVisibilidadeFecho, 200));
+  }
+})();
+</script>
 </body>
 </html>
