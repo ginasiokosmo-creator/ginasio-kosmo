@@ -12488,5 +12488,220 @@ document.addEventListener('DOMContentLoaded', function() {
   };
 })();
 </script>
+
+<script id="kosmo-pendentes-em-membros-ativos-v1">
+(function() {
+  function esc(v) {
+    return String(v || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function normStr(v) {
+    return String(v || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  function obterPendentes() {
+    const listas = [];
+    const chaves = ['pendingRegistrations', 'pendingMembers', 'pendentes', 'pending_registrations', 'pending_members'];
+
+    for (const k of chaves) {
+      if (Array.isArray(window[k])) listas.push(window[k]);
+      try {
+        const localVal = eval('typeof ' + k + ' !== "undefined" ? ' + k + ' : null');
+        if (Array.isArray(localVal)) listas.push(localVal);
+      } catch (_) {}
+    }
+
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
+        for (const k of chaves) {
+          if (raiz && Array.isArray(raiz[k])) listas.push(raiz[k]);
+        }
+      }
+    } catch (_) {}
+
+    for (const k of chaves) {
+      try {
+        const raw = localStorage.getItem(k);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) listas.push(parsed);
+        }
+      } catch (_) {}
+    }
+
+    const combinados = [];
+    const vistos = new Set();
+    for (const arr of listas) {
+      for (const item of arr) {
+        if (!item || typeof item !== 'object') continue;
+        const chaveUnica = String(item.id || item.code || item.codigo || item.email || item.phone || item.telemovel || item.name || item.nome || JSON.stringify(item));
+        if (!vistos.has(chaveUnica)) {
+          vistos.add(chaveUnica);
+          combinados.push(item);
+        }
+      }
+    }
+    return combinados;
+  }
+
+  function estaNaVistaMembrosAtivos() {
+    const h1 = Array.from(document.querySelectorAll('h1, h2, .header-title, [class*="title" i]'))
+      .find((el) => /^membros\s+ativos$/i.test((el.textContent || '').trim()));
+    if (h1 && h1.offsetParent !== null) return true;
+
+    const area = document.querySelector('main, .main-content, #app') || document.body;
+    const txt = normStr(area ? area.innerText : '');
+    return txt.includes('lista de membros ativos') && txt.includes('registar novo membro na rececao');
+  }
+
+  function acionarAprovarPendente(idx) {
+    const pendentes = obterPendentes();
+    const alvo = pendentes[idx];
+    if (!alvo) return;
+
+    const fnNames = ['approvePending', 'aprovarPendente', 'approveMember', 'aprovarMembro', 'validatePending'];
+    for (const fn of fnNames) {
+      if (typeof window[fn] === 'function') {
+        try {
+          window[fn](alvo.id || idx, idx);
+          setTimeout(renderizarPainelPendentesEmAtivos, 200);
+          return;
+        } catch (_) {}
+      }
+    }
+
+    const navPendentes = Array.from(document.querySelectorAll('aside button, aside a, nav button, nav a, [class*="sidebar" i] button, [class*="sidebar" i] a'))
+      .find((el) => /pendentes\s+aprovacao/i.test(normStr(el.textContent || '')));
+    if (navPendentes) navPendentes.click();
+  }
+
+  function acionarRejeitarPendente(idx) {
+    const pendentes = obterPendentes();
+    const alvo = pendentes[idx];
+    if (!alvo) return;
+
+    const fnNames = ['rejectPending', 'rejeitarPendente', 'deletePending', 'removerPendente'];
+    for (const fn of fnNames) {
+      if (typeof window[fn] === 'function') {
+        try {
+          window[fn](alvo.id || idx, idx);
+          setTimeout(renderizarPainelPendentesEmAtivos, 200);
+          return;
+        } catch (_) {}
+      }
+    }
+
+    const navPendentes = Array.from(document.querySelectorAll('aside button, aside a, nav button, nav a, [class*="sidebar" i] button, [class*="sidebar" i] a'))
+      .find((el) => /pendentes\s+aprovacao/i.test(normStr(el.textContent || '')));
+    if (navPendentes) navPendentes.click();
+  }
+
+  window.kosmoAprovarPendenteAtivos = acionarAprovarPendente;
+  window.kosmoRejeitarPendenteAtivos = acionarRejeitarPendente;
+
+  function renderizarPainelPendentesEmAtivos() {
+    const existente = document.getElementById('kosmo-ativos-aguardando-aprovacao');
+    if (!estaNaVistaMembrosAtivos()) {
+      if (existente) existente.style.display = 'none';
+      return;
+    }
+
+    const pendentes = obterPendentes();
+    const area = document.querySelector('main, .main-content, #app') || document.body;
+    if (!area) return;
+
+    let painel = existente;
+    if (!painel) {
+      painel = document.createElement('section');
+      painel.id = 'kosmo-ativos-aguardando-aprovacao';
+      painel.style.marginTop = '18px';
+      painel.style.marginBottom = '18px';
+      area.appendChild(painel);
+    }
+    painel.style.display = 'block';
+
+    const cabLista = Array.from(area.querySelectorAll('h2, h3, h4, div'))
+      .find((el) => /^lista\s+de\s+membros\s+ativos$/i.test((el.textContent || '').trim()));
+    if (cabLista) {
+      const secaoLista = cabLista.closest('section, .card, .box, div') || cabLista.parentElement;
+      if (secaoLista && secaoLista.parentElement === area && secaoLista.nextElementSibling !== painel) {
+        secaoLista.insertAdjacentElement('afterend', painel);
+      }
+    }
+
+    const linhasHtml = pendentes.length
+      ? pendentes.map((p, i) => {
+          const nome = p.name || p.nome || p.fullName || 'Sem nome';
+          const telemovel = p.phone || p.telemovel || p.telefone || p.contacto || '-';
+          const email = p.email || '-';
+          const nif = p.nif || p.NIF || '-';
+          const plano = p.plan || p.plano || p.occupation || p.ocupacao || 'Aguardando';
+          const dataSub = p.date || p.dataIngresso || p.createdAt || p.submittedAt || '-';
+          const docInfo = (p.documentName || p.docName || p.studentDoc || p.coupleDoc || p.documento) ? 'Comprovativo anexado' : 'Dados submetidos';
+
+          return (
+            '<tr style="border-bottom:1px solid #e2e8f0;">' +
+              '<td style="padding:10px;font-weight:700;color:#0f172a;">' + esc(nome) + '</td>' +
+              '<td style="padding:10px;color:#334155;">' + esc(telemovel) + '</td>' +
+              '<td style="padding:10px;color:#334155;">' + esc(email) + '</td>' +
+              '<td style="padding:10px;color:#334155;">' + esc(nif) + '</td>' +
+              '<td style="padding:10px;color:#334155;">' + esc(plano) + '</td>' +
+              '<td style="padding:10px;color:#475569;white-space:nowrap;">' + esc(dataSub) + '</td>' +
+              '<td style="padding:10px;"><span style="display:inline-block;padding:3px 8px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:0.75rem;font-weight:700;">' + esc(docInfo) + '</span></td>' +
+              '<td style="padding:10px;white-space:nowrap;">' +
+                '<button type="button" onclick="kosmoAprovarPendenteAtivos(' + i + ')" style="margin-right:6px;padding:5px 10px;border-radius:6px;border:0;background:#15803d;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Aprovar / Validar</button>' +
+                '<button type="button" onclick="kosmoRejeitarPendenteAtivos(' + i + ')" style="padding:5px 10px;border-radius:6px;border:0;background:#b91c1c;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Rejeitar</button>' +
+              '</td>' +
+            '</tr>'
+          );
+        }).join('')
+      : '<tr><td colspan="8" style="padding:16px;text-align:center;color:#64748b;">Neste momento não existem inscrições ou dados a aguardar aprovação/validação.</td></tr>';
+
+    painel.innerHTML =
+      '<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:18px;box-shadow:0 2px 10px rgba(15,23,42,0.05);">' +
+        '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #f1f5f9;padding-bottom:12px;margin-bottom:14px;">' +
+          '<div>' +
+            '<h3 style="margin:0;font-size:1.08rem;color:#0f172a;">Aguardando Aprovação / Validação (' + pendentes.length + ')</h3>' +
+            '<p style="margin:4px 0 0;font-size:0.84rem;color:#64748b;">Dados dos membros e inscrições pendentes de validação antes de entrarem como ativos.</p>' +
+          '</div>' +
+          '<span style="padding:5px 11px;border-radius:999px;background:#fef2f2;color:#991b1b;font-size:0.8rem;font-weight:800;">Pendentes: ' + pendentes.length + '</span>' +
+        '</div>' +
+        '<div style="overflow-x:auto;border:1px solid #e2e8f0;border-radius:8px;">' +
+          '<table style="width:100%;border-collapse:collapse;font-size:0.84rem;">' +
+            '<thead><tr style="background:#f8fafc;border-bottom:1px solid #e2e8f0;text-align:left;color:#475569;">' +
+              '<th style="padding:10px;">Nome</th>' +
+              '<th style="padding:10px;">Telemóvel</th>' +
+              '<th style="padding:10px;">Email</th>' +
+              '<th style="padding:10px;">NIF</th>' +
+              '<th style="padding:10px;">Plano / Ocupação</th>' +
+              '<th style="padding:10px;">Data</th>' +
+              '<th style="padding:10px;">Validação</th>' +
+              '<th style="padding:10px;">Ações</th>' +
+            '</tr></thead>' +
+            '<tbody>' + linhasHtml + '</tbody>' +
+          '</table>' +
+        '</div>' +
+      '</div>';
+  }
+
+  setInterval(renderizarPainelPendentesEmAtivos, 500);
+  if (document.readyState !== 'loading') {
+    setTimeout(renderizarPainelPendentesEmAtivos, 250);
+  } else {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(renderizarPainelPendentesEmAtivos, 250));
+  }
+})();
+</script>
 </body>
 </html>
