@@ -12203,7 +12203,8 @@ document.addEventListener('DOMContentLoaded', function() {
 })();
 </script>
 
-<script id="kosmo-cargos-ginasio-cartao-v1">
+
+<script id="kosmo-cargos-ginasio-cartao-v2">
 (function() {
   const CARGOS_GINASIO = [
     { value: 'admin', label: 'Administrador (Total)', cartao: 'ADMINISTRADOR' },
@@ -12228,92 +12229,108 @@ document.addEventListener('DOMContentLoaded', function() {
       .trim();
   }
 
-  function resolverCargoPorValorOuTexto(v) {
+  function resolverCargo(v) {
     const n = normStr(v);
     if (!n) return null;
     return CARGOS_GINASIO.find((c) =>
       normStr(c.value) === n ||
       normStr(c.label) === n ||
       normStr(c.cartao) === n ||
-      (n === 'recepcao' && c.value === 'rececao')
+      (n === 'recepcao' && c.value === 'rececao') ||
+      (n.includes('limpeza') && c.value === 'limpeza') ||
+      (n.includes('personal') && c.value === 'personal_trainer') ||
+      (n.includes('manutenc') && c.value === 'manutencao') ||
+      (n.includes('seguranc') && c.value === 'seguranca') ||
+      (n.includes('nutric') && c.value === 'nutricionista') ||
+      (n.includes('loja') && c.value === 'operador_loja') ||
+      (n.includes('grupo') && c.value === 'instrutor_grupo') ||
+      (n.includes('gerente') && c.value === 'gerente_turno')
     ) || null;
   }
 
   function popularSelectsCargos() {
     document.querySelectorAll('select').forEach((sel) => {
       const optsTxt = Array.from(sel.options || []).map((o) => normStr(o.textContent || o.value));
-      const ehSelectCargo = optsTxt.some((t) => t.includes('administrador (total)') || (t.includes('rececao') && t.includes('treinador')));
+      const ehSelectCargo = optsTxt.some((t) =>
+        t.includes('administrador (total)') ||
+        t.includes('limpeza') ||
+        (t.includes('rececao') && t.includes('treinador'))
+      );
       if (!ehSelectCargo) return;
-      if (sel.dataset.kosmoCargosPopulated === '1' && sel.options.length >= CARGOS_GINASIO.length) return;
 
       const valorAnterior = sel.value;
       const textoAnterior = sel.selectedOptions && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent.trim() : '';
 
-      sel.innerHTML = '';
-      CARGOS_GINASIO.forEach((c) => {
-        const opt = document.createElement('option');
-        opt.value = c.value;
-        opt.textContent = c.label;
-        opt.dataset.cartaoLabel = c.cartao;
-        sel.appendChild(opt);
-      });
+      if (!sel.dataset.kosmoCargosPopulated || sel.options.length < CARGOS_GINASIO.length) {
+        sel.innerHTML = '';
+        CARGOS_GINASIO.forEach((c) => {
+          const opt = document.createElement('option');
+          opt.value = c.value;
+          opt.textContent = c.label;
+          opt.dataset.cartaoLabel = c.cartao;
+          sel.appendChild(opt);
+        });
+        sel.dataset.kosmoCargosPopulated = '1';
+      }
 
-      const matchPrev = resolverCargoPorValorOuTexto(valorAnterior) || resolverCargoPorValorOuTexto(textoAnterior);
-      if (matchPrev) {
+      const matchPrev = resolverCargo(valorAnterior) || resolverCargo(textoAnterior);
+      if (matchPrev && sel.value !== matchPrev.value) {
         sel.value = matchPrev.value;
       }
-      sel.dataset.kosmoCargosPopulated = '1';
     });
   }
 
-  function obterListaStaffsRef() {
-    if (Array.isArray(window.staffs)) return window.staffs;
-    try { if (typeof staffs !== 'undefined' && Array.isArray(staffs)) return staffs; } catch (_) {}
-    return null;
-  }
-
-  function sincronizarCargoNoStaffECartao(nomeAlvo, loginAlvo, cargoEscolhido) {
-    if (!cargoEscolhido) return;
-    const lista = obterListaStaffsRef();
-    const nNome = normStr(nomeAlvo);
-    const nLogin = normStr(loginAlvo);
-
-    if (Array.isArray(lista)) {
-      const alvo = lista.find((s) => {
-        if (!s || typeof s !== 'object') return false;
-        const sn = normStr(s.name || s.nome || '');
-        const sl = normStr(s.username || s.user || s.login || '');
-        return (nLogin && sl === nLogin) || (nNome && sn === nNome);
-      });
-      if (alvo) {
-        alvo.role = cargoEscolhido.value;
-        alvo.cargo = cargoEscolhido.cartao;
-        alvo.funcao = cargoEscolhido.label;
-        alvo.roleLabel = cargoEscolhido.cartao;
-      }
-    }
+  function obterColecoesStaff() {
+    const sets = [];
+    if (Array.isArray(window.staffs)) sets.push(window.staffs);
+    try { if (typeof staffs !== 'undefined' && Array.isArray(staffs)) sets.push(staffs); } catch (_) {}
+    if (Array.isArray(window.staffCards)) sets.push(window.staffCards);
+    try { if (typeof staffCards !== 'undefined' && Array.isArray(staffCards)) sets.push(staffCards); } catch (_) {}
 
     try {
       const kdRaw = localStorage.getItem('kosmo_data');
       if (kdRaw) {
         const kd = JSON.parse(kdRaw);
-        const arr = (kd && kd.payload && Array.isArray(kd.payload.staffs))
-          ? kd.payload.staffs
-          : (kd && Array.isArray(kd.staffs) ? kd.staffs : null);
-        if (Array.isArray(arr)) {
-          const item = arr.find((s) => {
-            const sn = normStr(s.name || s.nome || '');
-            const sl = normStr(s.username || s.user || s.login || '');
-            return (nLogin && sl === nLogin) || (nNome && sn === nNome);
-          });
-          if (item) {
-            item.role = cargoEscolhido.value;
-            item.cargo = cargoEscolhido.cartao;
-            item.funcao = cargoEscolhido.label;
-            item.roleLabel = cargoEscolhido.cartao;
-            localStorage.setItem('kosmo_data', JSON.stringify(kd));
-          }
-        }
+        const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
+        if (raiz && Array.isArray(raiz.staffs)) sets.push(raiz.staffs);
+        if (raiz && Array.isArray(raiz.staffCards)) sets.push(raiz.staffCards);
+      }
+    } catch (_) {}
+
+    return sets;
+  }
+
+  function aplicarCargoEmLista(arr, nomeAlvo, loginAlvo, cargoObj) {
+    if (!Array.isArray(arr) || !cargoObj) return;
+    const nNome = normStr(nomeAlvo);
+    const nLogin = normStr(loginAlvo);
+
+    arr.forEach((item) => {
+      if (!item || typeof item !== 'object') return;
+      const sn = normStr(item.name || item.nome || item.staffName || '');
+      const sl = normStr(item.username || item.user || item.login || '');
+      if ((nLogin && sl === nLogin) || (nNome && sn === nNome)) {
+        item.role = cargoObj.value;
+        item.cargo = cargoObj.cartao;
+        item.funcao = cargoObj.label;
+        item.roleLabel = cargoObj.cartao;
+        item.cargoCartao = cargoObj.cartao;
+      }
+    });
+  }
+
+  function persistirCargoGlobal(nomeAlvo, loginAlvo, cargoObj) {
+    if (!cargoObj) return;
+    obterColecoesStaff().forEach((arr) => aplicarCargoEmLista(arr, nomeAlvo, loginAlvo, cargoObj));
+
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
+        if (raiz && Array.isArray(raiz.staffs)) aplicarCargoEmLista(raiz.staffs, nomeAlvo, loginAlvo, cargoObj);
+        if (raiz && Array.isArray(raiz.staffCards)) aplicarCargoEmLista(raiz.staffCards, nomeAlvo, loginAlvo, cargoObj);
+        localStorage.setItem('kosmo_data', JSON.stringify(kd));
       }
     } catch (_) {}
 
@@ -12323,74 +12340,107 @@ document.addEventListener('DOMContentLoaded', function() {
     } catch (_) {}
   }
 
-  function atualizarRotulosCartoesStaffNoDom() {
-    const lista = obterListaStaffsRef() || [];
-    let dadosStorage = [];
-    try {
-      const kd = JSON.parse(localStorage.getItem('kosmo_data') || '{}');
-      dadosStorage = (kd.payload && Array.isArray(kd.payload.staffs)) ? kd.payload.staffs : (Array.isArray(kd.staffs) ? kd.staffs : []);
-    } catch (_) {}
-
-    const todosStaffs = [...lista, ...dadosStorage].filter((s) => s && typeof s === 'object');
-    if (!todosStaffs.length) return;
-
-    document.querySelectorAll('div, section, article').forEach((card) => {
-      const txt = card.innerText || '';
-      if (!/cart[ãa]o\s+staff|c[óo]digo\s+de\s+barras\s*-\s*entrada/i.test(txt)) return;
-      if (card.children.length > 18) return;
-
-      const st = todosStaffs.find((s) => {
-        const nome = String(s.name || s.nome || '').trim();
-        return nome && txt.includes(nome);
-      });
-      if (!st) return;
-
-      const cargoObj = resolverCargoPorValorOuTexto(st.cargo || st.roleLabel || st.funcao || st.role);
-      if (!cargoObj) return;
-
-      Array.from(card.querySelectorAll('div, span, p')).forEach((el) => {
-        if (el.children.length > 0) return;
-        const t = normStr(el.textContent || '');
-        if (['rececao', 'recepcao', 'treinador', 'admin', 'administrador', 'staff', 'gerente_turno', 'personal_trainer', 'instrutor_grupo', 'avaliacao_fisica', 'nutricionista', 'operador_loja', 'limpeza', 'manutencao', 'seguranca'].includes(t)) {
-          if (el.textContent.trim() !== cargoObj.cartao) {
-            el.textContent = cargoObj.cartao;
-          }
+  function mapaCargosPorNome() {
+    const mapa = new Map();
+    obterColecoesStaff().forEach((arr) => {
+      arr.forEach((s) => {
+        if (!s || typeof s !== 'object') return;
+        const nome = String(s.name || s.nome || s.staffName || '').trim();
+        const cargoRaw = s.cargoCartao || s.cargo || s.roleLabel || s.funcao || s.role;
+        const cObj = resolverCargo(cargoRaw);
+        if (nome && cObj) {
+          mapa.set(normStr(nome), cObj);
         }
       });
     });
+    return mapa;
   }
 
-  // Captura o clique em "+ Adicionar Colaborador" ou "Guardar Alterações" para gravar a função completa
+  function sincronizarVisualCartoesETabelas() {
+    const mapa = mapaCargosPorNome();
+    if (!mapa.size) return;
+
+    const cargosConhecidos = new Set([
+      'rececao', 'recepcao', 'treinador', 'admin', 'administrador', 'staff',
+      'gerente_turno', 'personal_trainer', 'instrutor_grupo', 'avaliacao_fisica',
+      'nutricionista', 'operador_loja', 'limpeza', 'manutencao', 'seguranca',
+      ...CARGOS_GINASIO.map((c) => normStr(c.cartao)),
+      ...CARGOS_GINASIO.map((c) => normStr(c.label))
+    ]);
+
+    // 1. Atualiza cartões e modais de pré-visualização de cartão staff
+    document.querySelectorAll('div, section, article').forEach((bloco) => {
+      const txt = bloco.innerText || '';
+      if (!/cart[ãa]o\s+staff|pr[ée]-visualiza[çc][ãa]o\s+do\s+cart[ãa]o|c[óo]digo\s+de\s+barras/i.test(txt)) return;
+      if (bloco.children.length > 26) return;
+
+      let cargoMatch = null;
+      for (const [nKey, cObj] of mapa.entries()) {
+        if (nKey && normStr(txt).includes(nKey)) {
+          cargoMatch = cObj;
+          break;
+        }
+      }
+      if (!cargoMatch) return;
+
+      Array.from(bloco.querySelectorAll('div, span, p, strong')).forEach((el) => {
+        if (el.children.length > 0) return;
+        const tNorm = normStr(el.textContent || '');
+        if (cargosConhecidos.has(tNorm) && el.textContent.trim() !== cargoMatch.cartao) {
+          el.textContent = cargoMatch.cartao;
+        }
+      });
+    });
+
+    // 2. Atualiza linhas das tabelas em Gerir Staff para refletir a função atualizada
+    document.querySelectorAll('table tr').forEach((tr) => {
+      const tds = Array.from(tr.querySelectorAll('td'));
+      if (!tds.length) return;
+      const linhaNorm = normStr(tr.innerText || '');
+      for (const [nKey, cObj] of mapa.entries()) {
+        if (nKey && linhaNorm.includes(nKey)) {
+          tds.forEach((td) => {
+            const tNorm = normStr(td.textContent || '');
+            if (cargosConhecidos.has(tNorm) && td.children.length === 0 && td.textContent.trim() !== cObj.cartao) {
+              td.textContent = cObj.cartao;
+            }
+          });
+        }
+      }
+    });
+  }
+
+  // Ao submeter/guardar formulário de criação ou edição de colaborador/staff
   document.addEventListener('click', function(ev) {
     const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
     if (!btn) return;
     const bt = normStr(btn.textContent || '');
-    if (!bt.includes('adicionar colaborador') && !bt.includes('guardar alteracoes')) return;
+    if (!bt.includes('adicionar colaborador') && !bt.includes('guardar alteracoes') && !bt.includes('guardar')) return;
 
     const formBox = btn.closest('.modal, section, form, div') || document;
     const selCargo = Array.from(formBox.querySelectorAll('select')).find((s) => s.dataset.kosmoCargosPopulated === '1');
     if (!selCargo) return;
 
-    const cargoObj = resolverCargoPorValorOuTexto(selCargo.value);
+    const cargoObj = resolverCargo(selCargo.value);
     const inputs = Array.from(formBox.querySelectorAll('input[type="text"], input:not([type])'));
     const nomeVal = inputs[0] ? inputs[0].value.trim() : '';
     const loginVal = inputs[1] ? inputs[1].value.trim() : '';
 
     setTimeout(() => {
-      sincronizarCargoNoStaffECartao(nomeVal, loginVal, cargoObj);
-      atualizarRotulosCartoesStaffNoDom();
-    }, 180);
+      persistirCargoGlobal(nomeVal, loginVal, cargoObj);
+      sincronizarVisualCartoesETabelas();
+    }, 150);
   }, true);
 
   setInterval(() => {
     popularSelectsCargos();
-    atualizarRotulosCartoesStaffNoDom();
-  }, 400);
+    sincronizarVisualCartoesETabelas();
+  }, 350);
 
   if (document.readyState !== 'loading') {
-    setTimeout(() => { popularSelectsCargos(); atualizarRotulosCartoesStaffNoDom(); }, 200);
+    setTimeout(() => { popularSelectsCargos(); sincronizarVisualCartoesETabelas(); }, 200);
   } else {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(() => { popularSelectsCargos(); atualizarRotulosCartoesStaffNoDom(); }, 200));
+    document.addEventListener('DOMContentLoaded', () => setTimeout(() => { popularSelectsCargos(); sincronizarVisualCartoesETabelas(); }, 200));
   }
 })();
 </script>
