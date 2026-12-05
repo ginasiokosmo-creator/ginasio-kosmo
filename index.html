@@ -12942,8 +12942,11 @@ document.addEventListener('DOMContentLoaded', function() {
 })();
 </script>
 
+
 <script id="kosmo-central-arquivos-envio-admin-v1">
 (function() {
+  let rafId = null;
+
   function normStr(v) {
     return String(v || '')
       .toLowerCase()
@@ -12979,7 +12982,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!tr) return 'Documento / Registo · Ginásio KOSMO (NIF 283023805)';
     const tds = Array.from(tr.querySelectorAll('td')).map((td) => {
       const c = td.cloneNode(true);
-      c.querySelectorAll('button, a, .kosmo-central-share-btn').forEach((b) => b.remove());
+      c.querySelectorAll('button, a, .kosmo-share-group').forEach((b) => b.remove());
       return (c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim();
     }).filter(Boolean);
 
@@ -13008,8 +13011,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const baseMsg = obterResumoLinha(tr);
     const abrirWa = (nomeArq) => {
       const msg = baseMsg + (nomeArq ? ' | Arquivo: ' + nomeArq : '');
-      const url = 'https://wa.me/?text=' + encodeURIComponent(msg);
-      window.open(url, '_blank', 'noopener');
+      window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
     };
     if (pedirArquivo) {
       escolherArquivoQualquer((arq) => abrirWa(arq ? arq.name : ''));
@@ -13046,7 +13048,37 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   function limparControlesSeNaoAdmin() {
-    document.querySelectorAll('.kosmo-central-share-btn, #kosmo-central-barra-envio-admin').forEach((el) => el.remove());
+    document.querySelectorAll('.kosmo-share-group, .kosmo-central-share-btn, #kosmo-central-barra-envio-admin').forEach((el) => el.remove());
+  }
+
+  function criarGrupoBotoesLinha(tr) {
+    const grp = document.createElement('span');
+    grp.className = 'kosmo-share-group';
+    grp.style.cssText = 'display:inline-flex;align-items:center;gap:4px;margin-left:4px;vertical-align:middle;flex-shrink:0;white-space:nowrap;';
+
+    const btnWa = document.createElement('button');
+    btnWa.type = 'button';
+    btnWa.textContent = 'WhatsApp';
+    btnWa.title = 'Enviar documento/arquivo por WhatsApp (Exclusivo ADMIN)';
+    btnWa.style.cssText = 'padding:4px 8px;border-radius:6px;border:0;background:#15803d;color:#fff;font-size:0.74rem;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;';
+    btnWa.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      window.kosmoEnviarCentralWhatsApp(tr, false);
+    });
+
+    const btnMail = document.createElement('button');
+    btnMail.type = 'button';
+    btnMail.textContent = 'Email';
+    btnMail.title = 'Enviar documento/arquivo por Email (Exclusivo ADMIN)';
+    btnMail.style.cssText = 'padding:4px 8px;border-radius:6px;border:0;background:#1d4ed8;color:#fff;font-size:0.74rem;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;';
+    btnMail.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      window.kosmoEnviarCentralEmail(tr, false);
+    });
+
+    grp.appendChild(btnWa);
+    grp.appendChild(btnMail);
+    return grp;
   }
 
   function sincronizarControlesCentralAdmin() {
@@ -13058,7 +13090,6 @@ document.addEventListener('DOMContentLoaded', function() {
     const area = document.querySelector('main, .main-content, #app') || document.body;
     if (!area) return;
 
-    // Barra superior exclusiva do ADMIN na Central de Arquivos para enviar qualquer tipo de arquivo
     if (!document.getElementById('kosmo-central-barra-envio-admin')) {
       const barra = document.createElement('div');
       barra.id = 'kosmo-central-barra-envio-admin';
@@ -13081,45 +13112,43 @@ document.addEventListener('DOMContentLoaded', function() {
       barra.querySelector('#kosmo-btn-mail-arquivo').addEventListener('click', () => window.kosmoEnviarCentralEmail(null, true));
     }
 
-    // Botões WhatsApp e Email por linha na Central de Arquivos
     area.querySelectorAll('table tbody tr').forEach((tr) => {
       const tds = Array.from(tr.querySelectorAll('td'));
       if (tds.length < 2) return;
       const ultimaTd = tds[tds.length - 1];
-      if (!ultimaTd || ultimaTd.querySelector('.kosmo-central-share-btn')) return;
+      if (!ultimaTd) return;
+      ultimaTd.style.whiteSpace = 'nowrap';
 
-      const btnWa = document.createElement('button');
-      btnWa.type = 'button';
-      btnWa.className = 'kosmo-central-share-btn';
-      btnWa.textContent = 'WhatsApp';
-      btnWa.title = 'Enviar documento/arquivo por WhatsApp (Exclusivo ADMIN)';
-      btnWa.style.cssText = 'margin:2px 4px 2px 0;padding:4px 8px;border-radius:6px;border:0;background:#15803d;color:#fff;font-size:0.75rem;font-weight:700;cursor:pointer;white-space:nowrap;';
-      btnWa.addEventListener('click', (e) => {
-        e.preventDefault(); e.stopPropagation();
-        window.kosmoEnviarCentralWhatsApp(tr, false);
-      });
-
-      const btnMail = document.createElement('button');
-      btnMail.type = 'button';
-      btnMail.className = 'kosmo-central-share-btn';
-      btnMail.textContent = 'Email';
-      btnMail.title = 'Enviar documento/arquivo por Email (Exclusivo ADMIN)';
-      btnMail.style.cssText = 'margin:2px 4px 2px 0;padding:4px 8px;border-radius:6px;border:0;background:#1d4ed8;color:#fff;font-size:0.75rem;font-weight:700;cursor:pointer;white-space:nowrap;';
-      btnMail.addEventListener('click', (e) => {
-        e.preventDefault(); e.stopPropagation();
-        window.kosmoEnviarCentralEmail(tr, false);
-      });
-
-      ultimaTd.appendChild(btnWa);
-      ultimaTd.appendChild(btnMail);
+      let grp = ultimaTd.querySelector('.kosmo-share-group');
+      if (!grp) {
+        grp = criarGrupoBotoesLinha(tr);
+        ultimaTd.appendChild(grp);
+      } else {
+        grp.style.display = 'inline-flex';
+        grp.style.visibility = 'visible';
+        grp.style.opacity = '1';
+      }
     });
   }
 
-  setInterval(sincronizarControlesCentralAdmin, 800);
+  function agendarSync() {
+    if (rafId) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = null;
+      sincronizarControlesCentralAdmin();
+    });
+  }
+
+  const obs = new MutationObserver(() => agendarSync());
+  if (document.body) {
+    obs.observe(document.body, { childList: true, subtree: true });
+  }
+  setInterval(sincronizarControlesCentralAdmin, 1200);
+
   if (document.readyState !== 'loading') {
-    setTimeout(sincronizarControlesCentralAdmin, 250);
+    setTimeout(sincronizarControlesCentralAdmin, 200);
   } else {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(sincronizarControlesCentralAdmin, 250));
+    document.addEventListener('DOMContentLoaded', () => setTimeout(sincronizarControlesCentralAdmin, 200));
   }
 })();
 </script>
