@@ -10294,5 +10294,136 @@ document.addEventListener('DOMContentLoaded', function() {
   setInterval(aplicarCodigosAutomaticosSemAlterarGymmer, 2500);
 })();
 </script>
+
+<script id="kosmo-staff-1d-barcode-fix-v1">
+(function() {
+  function desenharCodigoBarras1D(canvas, codigo) {
+    if (!canvas || !canvas.getContext) return;
+    const texto = String(codigo || '').trim();
+    if (!texto) return;
+
+    const w = canvas.width || 240;
+    const h = canvas.height || 74;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+
+    // Padrão Code 128-like limpo com barras verticais paralelas e margens quiet-zone
+    const quiet = 12;
+    const usableW = Math.max(40, w - quiet * 2);
+    const barTop = 8;
+    const barH = Math.max(24, h - 24);
+
+    let seed = 0x811c9dc5;
+    for (let i = 0; i < texto.length; i++) {
+      seed ^= texto.charCodeAt(i);
+      seed = Math.imul(seed, 0x01000193);
+    }
+
+    const pattern = [2, 1, 2, 2, 1, 1, 3, 1, 2];
+    for (let i = 0; i < texto.length; i++) {
+      const ch = texto.charCodeAt(i);
+      const mix = ((seed >>> ((i % 4) * 5)) + ch * (i + 3)) >>> 0;
+      for (let b = 0; b < 6; b++) {
+        const bit = (mix >>> b) & 1;
+        pattern.push(bit ? 2 : 1);
+      }
+      pattern.push(1);
+    }
+    pattern.push(2, 3, 1, 1, 2);
+
+    const totalUnits = pattern.reduce((acc, v) => acc + v, 0) || 1;
+    let x = quiet + Math.max(0, (usableW - totalUnits) / 2);
+    const unitW = Math.max(1, usableW / totalUnits);
+
+    ctx.fillStyle = '#000000';
+    for (let idx = 0; idx < pattern.length; idx++) {
+      const largura = pattern[idx] * unitW;
+      if (idx % 2 === 0) {
+        ctx.fillRect(Math.round(x), barTop, Math.max(1, Math.round(largura)), barH);
+      }
+      x += largura;
+    }
+
+    ctx.fillStyle = '#111111';
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(texto, Math.round(w / 2), h - 2);
+  }
+
+  function converterQrStaffParaBarras1D() {
+    const containers = document.querySelectorAll(
+      '#kosmo-staff-cards-grid .card, #kosmo-staff-cards-grid > div, [id*="staff-card" i], [class*="staff-card" i], .modal, [role="dialog"]'
+    );
+
+    containers.forEach((box) => {
+      const txt = box.textContent || '';
+      const matchCod = /C[ÓO]D:\s*([A-Za-z0-9_-]+)/i.exec(txt);
+      if (!matchCod) return;
+      const codigo = matchCod[1].trim();
+      if (!codigo) return;
+
+      const blocoQr = Array.from(box.querySelectorAll('div')).find((d) => /QR\s*CHECK-IN/i.test(d.textContent || ''));
+      const alvoCanvas = box.querySelector('canvas[data-kosmo-qr], canvas[data-kosmo-bar1d], canvas, svg');
+
+      let canvasBarras = box.querySelector('canvas[data-kosmo-bar1d="1"]');
+      if (!canvasBarras) {
+        canvasBarras = document.createElement('canvas');
+        canvasBarras.width = 230;
+        canvasBarras.height = 72;
+        canvasBarras.dataset.kosmoBar1d = '1';
+        canvasBarras.style.width = '185px';
+        canvasBarras.style.height = '58px';
+        canvasBarras.style.background = '#ffffff';
+        canvasBarras.style.borderRadius = '8px';
+        canvasBarras.style.padding = '4px 8px';
+        canvasBarras.style.display = 'block';
+        canvasBarras.style.margin = '0 auto';
+
+        if (alvoCanvas) {
+          alvoCanvas.replaceWith(canvasBarras);
+        } else if (blocoQr) {
+          blocoQr.innerHTML = '';
+          blocoQr.appendChild(canvasBarras);
+        }
+      }
+
+      if (canvasBarras.dataset.kosmoBarValue !== codigo) {
+        canvasBarras.dataset.kosmoBarValue = codigo;
+        desenharCodigoBarras1D(canvasBarras, codigo);
+      }
+
+      if (blocoQr) {
+        Array.from(blocoQr.querySelectorAll('div, span')).forEach((el) => {
+          if (/QR\s*CHECK-IN/i.test(el.textContent || '')) {
+            el.textContent = 'CÓDIGO DE BARRAS · ENTRADA';
+          }
+        });
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(converterQrStaffParaBarras1D, 250));
+  } else {
+    setTimeout(converterQrStaffParaBarras1D, 250);
+  }
+
+  let agendado = false;
+  const obs = new MutationObserver(() => {
+    if (agendado) return;
+    agendado = true;
+    requestAnimationFrame(() => {
+      agendado = false;
+      converterQrStaffParaBarras1D();
+    });
+  });
+  if (document.body) {
+    obs.observe(document.body, { childList: true, subtree: true });
+  }
+  setInterval(converterQrStaffParaBarras1D, 2000);
+})();
+</script>
 </body>
 </html>
