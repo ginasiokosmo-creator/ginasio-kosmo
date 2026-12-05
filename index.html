@@ -9612,5 +9612,70 @@ document.addEventListener('DOMContentLoaded', function() {
   setInterval(renderStaffCardsAdmin, 1500);
 })();
 </script>
+
+<script id="kosmo-enter-teclado-acesso-v2">
+(function() {
+  function isElementoVisivel(el) {
+    if (!el) return false;
+    const rect = el.getBoundingClientRect();
+    if (!rect || rect.width === 0 || rect.height === 0) return false;
+    const st = window.getComputedStyle(el);
+    return st && st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity || 1) > 0;
+  }
+
+  function encontrarBotaoEntrarPerto(alvo) {
+    const scope = (alvo && alvo.closest('form, [id*="login" i], [class*="login" i], [id*="auth" i], [class*="auth" i], .modal, .card')) || document;
+    const candidatos = Array.from(scope.querySelectorAll('button, input[type="submit"], [role="button"]')).filter(isElementoVisivel);
+    const porTexto = candidatos.find((el) => {
+      const txt = ((el.textContent || '') + ' ' + (el.value || '') + ' ' + (el.id || '') + ' ' + (el.className || '')).toLowerCase();
+      return /entrar|login|acessar|acesso|sign in|iniciar sess/.test(txt);
+    });
+    if (porTexto) return porTexto;
+    return scope.querySelector('button[type="submit"], input[type="submit"]') || candidatos[0] || null;
+  }
+
+  function ligarEnterNosCamposDeAcesso() {
+    const campos = Array.from(document.querySelectorAll('input, select')).filter((el) => {
+      if (el.type === 'hidden' || el.disabled || el.readOnly) return false;
+      const meta = ((el.id || '') + ' ' + (el.name || '') + ' ' + (el.placeholder || '') + ' ' + (el.getAttribute('aria-label') || '')).toLowerCase();
+      const noLogin = Boolean(el.closest('[id*="login" i], [class*="login" i], [id*="auth" i], [class*="auth" i], form'));
+      return el.type === 'password' || (noLogin && /user|utilizador|usuario|login|email|mail|senha|pass|codigo|código|pin|admin|staff/.test(meta));
+    });
+
+    campos.forEach((campo) => {
+      if (campo.dataset.kosmoEnterTeclado === '1') return;
+      campo.dataset.kosmoEnterTeclado = '1';
+      campo.addEventListener('keydown', function(e) {
+        const isEnter = e.key === 'Enter' || e.keyCode === 13 || e.which === 13;
+        if (!isEnter || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+        if (!isElementoVisivel(campo)) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        const btn = encontrarBotaoEntrarPerto(campo);
+        if (btn) {
+          btn.click();
+          return;
+        }
+        if (typeof window.fazerLogin === 'function') {
+          window.fazerLogin();
+        } else if (typeof window.login === 'function') {
+          window.login();
+        }
+      }, true);
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', ligarEnterNosCamposDeAcesso);
+  } else {
+    ligarEnterNosCamposDeAcesso();
+  }
+
+  const mo = new MutationObserver(ligarEnterNosCamposDeAcesso);
+  mo.observe(document.documentElement, { childList: true, subtree: true });
+})();
+</script>
 </body>
 </html>
