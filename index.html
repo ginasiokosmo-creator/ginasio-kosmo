@@ -12941,5 +12941,187 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 })();
 </script>
+
+<script id="kosmo-central-arquivos-envio-admin-v1">
+(function() {
+  function normStr(v) {
+    return String(v || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  function usuarioEhAdmin() {
+    const corpoTxt = normStr(document.body ? document.body.innerText : '');
+    if (/\bsilvio\s+cabral\b[\s\S]{0,60}\badmin\b/.test(corpoTxt)) return true;
+
+    try {
+      const curUser = window.currentUser || window.loggedUser || window.activeUser;
+      if (curUser && normStr(curUser.role || curUser.perfil || curUser.cargo) === 'admin') return true;
+    } catch (_) {}
+
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || '';
+        if (/session|user|auth|role|login/i.test(k)) {
+          const raw = localStorage.getItem(k) || '';
+          if (/"role"\s*:\s*"admin"/i.test(raw) || /"perfil"\s*:\s*"admin"/i.test(raw)) return true;
+        }
+      }
+    } catch (_) {}
+
+    const badges = Array.from(document.querySelectorAll('aside span, aside div, header span, header div, .badge, [class*="role" i]'));
+    return badges.some((el) => el.children.length === 0 && /^admin$/i.test((el.textContent || '').trim()));
+  }
+
+  function obterResumoLinha(tr) {
+    if (!tr) return 'Documento / Registo · Ginásio KOSMO (NIF 283023805)';
+    const tds = Array.from(tr.querySelectorAll('td')).map((td) => {
+      const c = td.cloneNode(true);
+      c.querySelectorAll('button, a, .kosmo-central-share-btn').forEach((b) => b.remove());
+      return (c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim();
+    }).filter(Boolean);
+
+    const pastaAtiva = document.querySelector('#kosmo-central-admin-view select, [id*="pasta" i] option:checked, .active');
+    const nomePasta = pastaAtiva && pastaAtiva.textContent ? pastaAtiva.textContent.trim() : 'Central de Arquivos';
+    return 'Ginásio KOSMO · ' + nomePasta + ' | ' + tds.join(' | ');
+  }
+
+  function escolherArquivoQualquer(callback) {
+    if (!usuarioEhAdmin()) return;
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '*/*';
+    inp.style.display = 'none';
+    inp.addEventListener('change', () => {
+      const arq = inp.files && inp.files[0] ? inp.files[0] : null;
+      callback(arq);
+      inp.remove();
+    });
+    document.body.appendChild(inp);
+    inp.click();
+  }
+
+  window.kosmoEnviarCentralWhatsApp = function(tr, pedirArquivo) {
+    if (!usuarioEhAdmin()) return;
+    const baseMsg = obterResumoLinha(tr);
+    const abrirWa = (nomeArq) => {
+      const msg = baseMsg + (nomeArq ? ' | Arquivo: ' + nomeArq : '');
+      const url = 'https://wa.me/?text=' + encodeURIComponent(msg);
+      window.open(url, '_blank', 'noopener');
+    };
+    if (pedirArquivo) {
+      escolherArquivoQualquer((arq) => abrirWa(arq ? arq.name : ''));
+    } else {
+      abrirWa('');
+    }
+  };
+
+  window.kosmoEnviarCentralEmail = function(tr, pedirArquivo) {
+    if (!usuarioEhAdmin()) return;
+    const baseMsg = obterResumoLinha(tr);
+    const abrirMail = (nomeArq) => {
+      const assunto = encodeURIComponent('Ginásio KOSMO - Envio de Documento / Arquivo');
+      const corpo = encodeURIComponent(
+        baseMsg +
+        (nomeArq ? '\nArquivo selecionado: ' + nomeArq + ' (anexar no cliente de email se necessário)' : '') +
+        '\n\nGinásio KOSMO · Praia, Terra Branca · NIF: 283023805'
+      );
+      window.location.href = 'mailto:?subject=' + assunto + '&body=' + corpo;
+    };
+    if (pedirArquivo) {
+      escolherArquivoQualquer((arq) => abrirMail(arq ? arq.name : ''));
+    } else {
+      abrirMail('');
+    }
+  };
+
+  function estaNaCentralDeArquivos() {
+    const viewAdmin = document.getElementById('kosmo-central-admin-view');
+    if (viewAdmin && viewAdmin.offsetParent !== null) return true;
+    const area = document.querySelector('main, .main-content, #app') || document.body;
+    const txt = normStr(area ? area.innerText : '');
+    return txt.includes('central de arquivos') || txt.includes('controlo total por pasta');
+  }
+
+  function limparControlesSeNaoAdmin() {
+    document.querySelectorAll('.kosmo-central-share-btn, #kosmo-central-barra-envio-admin').forEach((el) => el.remove());
+  }
+
+  function sincronizarControlesCentralAdmin() {
+    if (!usuarioEhAdmin() || !estaNaCentralDeArquivos()) {
+      limparControlesSeNaoAdmin();
+      return;
+    }
+
+    const area = document.querySelector('main, .main-content, #app') || document.body;
+    if (!area) return;
+
+    // Barra superior exclusiva do ADMIN na Central de Arquivos para enviar qualquer tipo de arquivo
+    if (!document.getElementById('kosmo-central-barra-envio-admin')) {
+      const barra = document.createElement('div');
+      barra.id = 'kosmo-central-barra-envio-admin';
+      barra.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:10px 14px;margin:12px 0;';
+      barra.innerHTML =
+        '<div style="font-size:0.84rem;font-weight:700;color:#0f172a;">📤 Envio Exclusivo ADMIN — Qualquer Documento ou Arquivo:</div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
+          '<button type="button" id="kosmo-btn-wa-arquivo" style="padding:6px 11px;border-radius:7px;border:0;background:#15803d;color:#fff;font-size:0.8rem;font-weight:700;cursor:pointer;">💬 Enviar Arquivo por WhatsApp</button>' +
+          '<button type="button" id="kosmo-btn-mail-arquivo" style="padding:6px 11px;border-radius:7px;border:0;background:#1d4ed8;color:#fff;font-size:0.8rem;font-weight:700;cursor:pointer;">✉️ Enviar Arquivo por Email</button>' +
+        '</div>';
+
+      const tabelaAlvo = area.querySelector('table');
+      if (tabelaAlvo && tabelaAlvo.parentElement) {
+        tabelaAlvo.parentElement.insertBefore(barra, tabelaAlvo);
+      } else {
+        area.prepend(barra);
+      }
+
+      barra.querySelector('#kosmo-btn-wa-arquivo').addEventListener('click', () => window.kosmoEnviarCentralWhatsApp(null, true));
+      barra.querySelector('#kosmo-btn-mail-arquivo').addEventListener('click', () => window.kosmoEnviarCentralEmail(null, true));
+    }
+
+    // Botões WhatsApp e Email por linha na Central de Arquivos
+    area.querySelectorAll('table tbody tr').forEach((tr) => {
+      const tds = Array.from(tr.querySelectorAll('td'));
+      if (tds.length < 2) return;
+      const ultimaTd = tds[tds.length - 1];
+      if (!ultimaTd || ultimaTd.querySelector('.kosmo-central-share-btn')) return;
+
+      const btnWa = document.createElement('button');
+      btnWa.type = 'button';
+      btnWa.className = 'kosmo-central-share-btn';
+      btnWa.textContent = 'WhatsApp';
+      btnWa.title = 'Enviar documento/arquivo por WhatsApp (Exclusivo ADMIN)';
+      btnWa.style.cssText = 'margin:2px 4px 2px 0;padding:4px 8px;border-radius:6px;border:0;background:#15803d;color:#fff;font-size:0.75rem;font-weight:700;cursor:pointer;white-space:nowrap;';
+      btnWa.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        window.kosmoEnviarCentralWhatsApp(tr, false);
+      });
+
+      const btnMail = document.createElement('button');
+      btnMail.type = 'button';
+      btnMail.className = 'kosmo-central-share-btn';
+      btnMail.textContent = 'Email';
+      btnMail.title = 'Enviar documento/arquivo por Email (Exclusivo ADMIN)';
+      btnMail.style.cssText = 'margin:2px 4px 2px 0;padding:4px 8px;border-radius:6px;border:0;background:#1d4ed8;color:#fff;font-size:0.75rem;font-weight:700;cursor:pointer;white-space:nowrap;';
+      btnMail.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        window.kosmoEnviarCentralEmail(tr, false);
+      });
+
+      ultimaTd.appendChild(btnWa);
+      ultimaTd.appendChild(btnMail);
+    });
+  }
+
+  setInterval(sincronizarControlesCentralAdmin, 800);
+  if (document.readyState !== 'loading') {
+    setTimeout(sincronizarControlesCentralAdmin, 250);
+  } else {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(sincronizarControlesCentralAdmin, 250));
+  }
+})();
+</script>
 </body>
 </html>
