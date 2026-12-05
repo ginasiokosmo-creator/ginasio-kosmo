@@ -13592,147 +13592,6 @@ document.addEventListener('DOMContentLoaded', function() {
 })();
 </script>
 
-<script id="kosmo-central-nome-membro-v1">
-(function() {
-  let rafCentralNome = null;
-
-  function normStr(v) {
-    return String(v || '')
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .trim();
-  }
-
-  function ehGenericoOuPlaceholder(v) {
-    const n = normStr(v);
-    if (!n) return true;
-    if (n === 'membro / cliente' || n === 'membro/cliente' || n === 'cliente' || n === 'membro') return true;
-    if (/^--\s*selecione/.test(n) || /selecione\s+o\s+membro/.test(n)) return true;
-    if (/^registo(\s*#?\s*\d*)?$/i.test(n)) return true;
-    return false;
-  }
-
-  function obterDadosKosmo() {
-    let membersArr = [];
-    let paymentsArr = [];
-
-    if (Array.isArray(window.members)) membersArr.push(...window.members);
-    try { if (typeof members !== 'undefined' && Array.isArray(members)) membersArr.push(...members); } catch (_) {}
-
-    if (Array.isArray(window.payments)) paymentsArr.push(...window.payments);
-    try { if (typeof payments !== 'undefined' && Array.isArray(payments)) paymentsArr.push(...payments); } catch (_) {}
-
-    try {
-      const kdRaw = localStorage.getItem('kosmo_data');
-      if (kdRaw) {
-        const kd = JSON.parse(kdRaw);
-        const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
-        if (raiz && Array.isArray(raiz.members)) membersArr.push(...raiz.members);
-        if (raiz && Array.isArray(raiz.payments)) paymentsArr.push(...raiz.payments);
-      }
-    } catch (_) {}
-
-    return {
-      members: membersArr.filter((m) => m && typeof m === 'object'),
-      payments: paymentsArr.filter((p) => p && typeof p === 'object')
-    };
-  }
-
-  function resolverNomeMembroCentral(idxLinha, valorLinha) {
-    const { members: mList, payments: pList } = obterDadosKosmo();
-    const mNum = String(valorLinha || '').match(/(\d+)/);
-    const idxAlvo = mNum ? (parseInt(mNum[1], 10) - 1) : idxLinha;
-
-    if (pList.length) {
-      const pag = (idxAlvo >= 0 && pList[idxAlvo]) ? pList[idxAlvo] : pList[pList.length - 1];
-      if (pag) {
-        const cand = String(pag.memberName || pag.clientName || pag.name || pag.nome || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
-        if (!ehGenericoOuPlaceholder(cand)) return cand;
-        if (pag.memberId || pag.memberCode || pag.codigo) {
-          const cod = String(pag.memberId || pag.memberCode || pag.codigo).trim();
-          const m = mList.find((x) => String(x.id || x.code || x.codigo || '').trim() === cod);
-          if (m) return String(m.name || m.nome || m.fullName || '').trim();
-        }
-      }
-    }
-
-    const sel = document.querySelector('select[id*="member" i], select[id*="membro" i]');
-    if (sel && sel.selectedOptions && sel.selectedOptions[0]) {
-      const opt = sel.selectedOptions[0].textContent.replace(/\s*\([^)]*\)\s*$/, '').trim();
-      if (!ehGenericoOuPlaceholder(opt)) return opt;
-    }
-
-    if (mList.length) {
-      const primeiro = mList.find((m) => !ehGenericoOuPlaceholder(m.name || m.nome || m.fullName || ''));
-      if (primeiro) return String(primeiro.name || primeiro.nome || primeiro.fullName).trim();
-    }
-
-    return '';
-  }
-
-  function preencherNomesNaCentralDeArquivos() {
-    const area = document.querySelector('main, .main-content, #app') || document.body;
-    if (!area) return;
-
-    const viewAdmin = document.getElementById('kosmo-central-admin-view');
-    const txtArea = normStr(area.innerText || '');
-    const ehCentral = (viewAdmin && viewAdmin.offsetParent !== null)
-      || txtArea.includes('central de arquivos')
-      || txtArea.includes('controlo total por pasta');
-    if (!ehCentral) return;
-
-    const linhas = Array.from(area.querySelectorAll('table tbody tr'));
-    linhas.forEach((tr, idx) => {
-      const tds = Array.from(tr.querySelectorAll('td'));
-      if (tds.length < 2) return;
-
-      const tdDesc = tds[1];
-      const clone = tdDesc.cloneNode(true);
-      clone.querySelectorAll('button, a, .kosmo-emissor-badge, .kosmo-olho-ver-btn, .kosmo-share-group, .kosmo-nome-central-resolvido').forEach((b) => b.remove());
-      const textoAtual = (clone.innerText || '').replace(/\s+/g, ' ').trim();
-
-      if (!ehGenericoOuPlaceholder(textoAtual)) return;
-
-      const nomeReal = resolverNomeMembroCentral(idx, textoAtual);
-      if (!nomeReal) return;
-
-      const badge = tdDesc.querySelector('.kosmo-emissor-badge');
-      let spanNome = tdDesc.querySelector('.kosmo-nome-central-resolvido');
-      if (!spanNome) {
-        spanNome = document.createElement('span');
-        spanNome.className = 'kosmo-nome-central-resolvido';
-        spanNome.style.cssText = 'font-weight:700;color:#0f172a;margin-left:6px;';
-        tdDesc.insertBefore(spanNome, badge || tdDesc.firstChild);
-      }
-      const rotulo = textoAtual ? (textoAtual + ' · ' + nomeReal) : nomeReal;
-      if (spanNome.textContent !== rotulo) {
-        spanNome.textContent = rotulo;
-      }
-    });
-  }
-
-  function agendarCentralNome() {
-    if (rafCentralNome) return;
-    rafCentralNome = requestAnimationFrame(() => {
-      rafCentralNome = null;
-      preencherNomesNaCentralDeArquivos();
-    });
-  }
-
-  const obs = new MutationObserver(() => agendarCentralNome());
-  if (document.body) {
-    obs.observe(document.body, { childList: true, subtree: true });
-  }
-  setInterval(preencherNomesNaCentralDeArquivos, 1200);
-  if (document.readyState !== 'loading') {
-    setTimeout(preencherNomesNaCentralDeArquivos, 250);
-  } else {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(preencherNomesNaCentralDeArquivos, 250));
-  }
-})();
-</script>
-
 <script id="kosmo-controlo-total-nome-v1">
 (function() {
   let rafNome = null;
@@ -13903,6 +13762,189 @@ document.addEventListener('DOMContentLoaded', function() {
     setTimeout(preencherNomesNoControloTotal, 250);
   } else {
     document.addEventListener('DOMContentLoaded', () => setTimeout(preencherNomesNoControloTotal, 250));
+  }
+})();
+</script>
+
+<script id="kosmo-central-nome-membro-v1">
+(function() {
+  let rafCentral = null;
+
+  function normStr(v) {
+    return String(v || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  function ehGenerico(v) {
+    const n = normStr(v);
+    if (!n) return true;
+    if (n === 'membro / cliente' || n === 'membro/cliente' || n === 'cliente' || n === 'membro') return true;
+    if (/^--\s*selecione/.test(n) || /selecione\s+o\s+membro/.test(n)) return true;
+    if (/^registo(\s*#?\s*\d*)?$/i.test(n.replace(/\s*·.*$/, ''))) return true;
+    return false;
+  }
+
+  function obterDadosKosmo() {
+    let membersArr = [];
+    let paymentsArr = [];
+
+    if (Array.isArray(window.members)) membersArr.push(...window.members);
+    try { if (typeof members !== 'undefined' && Array.isArray(members)) membersArr.push(...members); } catch (_) {}
+
+    if (Array.isArray(window.payments)) paymentsArr.push(...window.payments);
+    try { if (typeof payments !== 'undefined' && Array.isArray(payments)) paymentsArr.push(...payments); } catch (_) {}
+
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
+        if (raiz && Array.isArray(raiz.members)) membersArr.push(...raiz.members);
+        if (raiz && Array.isArray(raiz.payments)) paymentsArr.push(...raiz.payments);
+      }
+    } catch (_) {}
+
+    return {
+      members: membersArr.filter((m) => m && typeof m === 'object'),
+      payments: paymentsArr.filter((p) => p && typeof p === 'object')
+    };
+  }
+
+  function resolverNomeClienteReal(idxLinha, valorAtual) {
+    const { members: mList, payments: pList } = obterDadosKosmo();
+    const mNum = String(valorAtual || '').match(/(\d+)/);
+    const idxAlvo = mNum ? (parseInt(mNum[1], 10) - 1) : idxLinha;
+
+    // Extrai eventual nome já presente após "·" ou remove "Registo #1" repetido
+    const semRegisto = String(valorAtual || '')
+      .replace(/\bregisto\s*#?\s*\d*\b/gi, '')
+      .replace(/^[·\-\s]+|[·\-\s]+$/g, '')
+      .trim();
+
+    let nomeCand = semRegisto;
+    if (!nomeCand && pList.length) {
+      const pag = (idxAlvo >= 0 && pList[idxAlvo]) ? pList[idxAlvo] : pList[pList.length - 1];
+      if (pag) {
+        nomeCand = String(pag.memberName || pag.clientName || pag.name || pag.nome || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+        if (!nomeCand && (pag.memberId || pag.memberCode || pag.codigo)) {
+          const cod = String(pag.memberId || pag.memberCode || pag.codigo).trim();
+          const mById = mList.find((x) => String(x.id || x.code || x.codigo || '').trim() === cod);
+          if (mById) nomeCand = String(mById.name || mById.nome || mById.fullName || '').trim();
+        }
+      }
+    }
+
+    if (!nomeCand && mList.length) {
+      const mPrim = mList.find((m) => (m.name || m.nome || m.fullName));
+      if (mPrim) nomeCand = String(mPrim.name || mPrim.nome || mPrim.fullName).trim();
+    }
+
+    // Se existir nome completo correspondente na lista de membros, usa o nome completo
+    if (nomeCand && mList.length) {
+      const nAlvo = normStr(nomeCand);
+      const mMatch = mList.find((m) => {
+        const mn = normStr(m.name || m.nome || m.fullName || '');
+        return mn && (mn === nAlvo || mn.startsWith(nAlvo + ' ') || mn.includes(nAlvo));
+      });
+      if (mMatch) {
+        nomeCand = String(mMatch.name || mMatch.nome || mMatch.fullName).trim();
+      }
+    }
+
+    return nomeCand;
+  }
+
+  function deduplicarBotoesNaLinha(tr) {
+    const tds = Array.from(tr.querySelectorAll('td'));
+    if (!tds.length) return;
+    const ultimaTd = tds[tds.length - 1];
+
+    // Remove botões Ver e grupos WhatsApp/Email de todas as células exceto a última
+    tds.slice(0, -1).forEach((td) => {
+      td.querySelectorAll('.kosmo-olho-ver-btn, .kosmo-share-group, .kosmo-central-share-btn').forEach((el) => el.remove());
+    });
+
+    // Na última célula, mantém apenas 1 botão "Ver" e 1 grupo "WhatsApp / Email"
+    const olhos = Array.from(ultimaTd.querySelectorAll('.kosmo-olho-ver-btn'));
+    olhos.slice(1).forEach((el) => el.remove());
+
+    const grupos = Array.from(ultimaTd.querySelectorAll('.kosmo-share-group'));
+    grupos.slice(1).forEach((el) => el.remove());
+  }
+
+  function limparEAtualizarCentral() {
+    const area = document.querySelector('main, .main-content, #app') || document.body;
+    if (!area) return;
+
+    const viewAdmin = document.getElementById('kosmo-central-admin-view');
+    const txtArea = normStr(area.innerText || '');
+    const ehCentral = (viewAdmin && viewAdmin.offsetParent !== null)
+      || txtArea.includes('central de arquivos')
+      || txtArea.includes('controlo total por pasta');
+    if (!ehCentral) return;
+
+    Array.from(area.querySelectorAll('table tbody tr')).forEach((tr, idx) => {
+      deduplicarBotoesNaLinha(tr);
+
+      const tds = Array.from(tr.querySelectorAll('td'));
+      if (tds.length < 2) return;
+      const tdDesc = tds[1];
+
+      const clone = tdDesc.cloneNode(true);
+      clone.querySelectorAll('button, a, .kosmo-emissor-badge, .kosmo-olho-ver-btn, .kosmo-share-group, .kosmo-nome-central-resolvido').forEach((b) => b.remove());
+      const textoBruto = (clone.innerText || '').replace(/\s+/g, ' ').trim();
+
+      const nomeLimpo = resolverNomeClienteReal(idx, textoBruto);
+      if (!nomeLimpo) return;
+
+      const badge = tdDesc.querySelector('.kosmo-emissor-badge');
+      let spanNome = tdDesc.querySelector('.kosmo-nome-central-resolvido');
+      if (!spanNome) {
+        spanNome = document.createElement('span');
+        spanNome.className = 'kosmo-nome-central-resolvido';
+        spanNome.style.cssText = 'font-weight:800;color:#0f172a;';
+        tdDesc.insertBefore(spanNome, badge || tdDesc.firstChild);
+      }
+
+      if (spanNome.textContent !== nomeLimpo) {
+        spanNome.textContent = nomeLimpo;
+      }
+
+      // Esconde/limpa o texto duplicado "Registo #1 Registo #1 · LEXA" fora do span limpo
+      Array.from(tdDesc.childNodes).forEach((no) => {
+        if (no === badge || no === spanNome) return;
+        if (no.nodeType === Node.TEXT_NODE) {
+          if (/registo/i.test(no.textContent || '')) no.textContent = '';
+        } else if (no.nodeType === Node.ELEMENT_NODE && !no.classList.contains('kosmo-emissor-badge')) {
+          const tNo = normStr(no.textContent || '');
+          if (/registo/.test(tNo) || ehGenerico(tNo)) {
+            no.textContent = '';
+          }
+        }
+      });
+    });
+  }
+
+  function agendarCentral() {
+    if (rafCentral) return;
+    rafCentral = requestAnimationFrame(() => {
+      rafCentral = null;
+      limparEAtualizarCentral();
+    });
+  }
+
+  const obs = new MutationObserver(() => agendarCentral());
+  if (document.body) {
+    obs.observe(document.body, { childList: true, subtree: true });
+  }
+  setInterval(limparEAtualizarCentral, 1200);
+  if (document.readyState !== 'loading') {
+    setTimeout(limparEAtualizarCentral, 250);
+  } else {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(limparEAtualizarCentral, 250));
   }
 })();
 </script>
