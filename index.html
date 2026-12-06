@@ -2357,7 +2357,7 @@
 })();
 </script>
 
-</body></html>';
+</body>' + '</html>';
 
       if (typeof window.kosmoMostrarHtmlFichaContrato === 'function') {
         window.kosmoMostrarHtmlFichaContrato(htmlFicha, p);
@@ -11111,7 +11111,7 @@ document.addEventListener('DOMContentLoaded', function() {
       '<div class="resumo"><strong>Saldo Líquido do Turno:</strong> ' + fmtMoeda(fecho.saldoLiquido) +
       (fecho.descDespesas ? '<br><br><strong>Detalhe das Despesas:</strong> ' + escHtml(fecho.descDespesas) : '') +
       (fecho.observacoes ? '<br><br><strong>Observações:</strong> ' + escHtml(fecho.observacoes) : '') +
-      '</div><' + 'script>window.onload=function(){window.print();};</' + 'script></body></html>';
+      '</div><' + 'script>window.onload=function(){window.print();};</' + 'script></body>' + '</html>';
     win.document.write(htmlDoc);
     win.document.close();
   };
@@ -12235,7 +12235,7 @@ document.addEventListener('DOMContentLoaded', function() {
         '<div class="row"><strong>Valor / Referência:</strong> ' + esc(reg.valor) + '</div>' +
         extrasHtml +
       '</div>' +
-      '<script>window.onload=function(){setTimeout(function(){window.print();},150);};</' + 'script></body></html>';
+      '<script>window.onload=function(){setTimeout(function(){window.print();},150);};</' + 'script></body>' + '</html>';
 
     if (typeof window.kosmoMostrarHtmlFichaContrato === 'function') {
       window.kosmoMostrarHtmlFichaContrato(htmlDoc, { name: pasta.titulo + ' · ' + reg.titulo });
