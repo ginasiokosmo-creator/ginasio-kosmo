@@ -2180,7 +2180,106 @@
           '<div class="doc-title">Assinatura Digital do Inscrito</div>' +
           renderAssinatura(p.signature) +
         '</div>' +
-        '</div></body></html>';
+        '</div>
+<script id="kosmo-estabilizacao-final-v1">
+(function() {
+  if (window.__kosmoEstabilizacaoFinalInstalada) return;
+  window.__kosmoEstabilizacaoFinalInstalada = true;
+
+  function kosmoUsuarioDigitando() {
+    const el = document.activeElement;
+    if (!el) return false;
+    const tag = (el.tagName || '').toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(el.isContentEditable);
+  }
+
+  window.kosmoContemLixoOuImproprio = function(valor) {
+    if (valor === null || valor === undefined) return false;
+    const s = typeof valor === 'string' ? valor : JSON.stringify(valor);
+    return (
+      /@ginasiokosmo-creator/i.test(s) ||
+      /\bcat\s*<</i.test(s) ||
+      /\bEOF\b/.test(s) ||
+      /<script\b/i.test(s) ||
+      /python3\s*-\s*<</i.test(s) ||
+      /git\s+(add|commit|push|pull)\b/i.test(s)
+    );
+  };
+
+  window.kosmoFiltrarListaLimpa = function(lista) {
+    if (!Array.isArray(lista)) return [];
+    return lista.filter((item) => {
+      if (item === null || item === undefined) return false;
+      if (typeof item === 'object' && Object.keys(item).length === 0) return false;
+      if (window.kosmoContemLixoOuImproprio(item)) return false;
+      return true;
+    });
+  };
+
+  // Evita reescritas de innerHTML identicas que causam tremor visual
+  const origInnerHTMLDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+  if (origInnerHTMLDesc && typeof origInnerHTMLDesc.set === 'function' && typeof origInnerHTMLDesc.get === 'function') {
+    Object.defineProperty(Element.prototype, 'innerHTML', {
+      get: origInnerHTMLDesc.get,
+      set: function(val) {
+        try {
+          if (this && (this.tagName === 'TBODY' || (this.id && /central|pending|arquivos|table/i.test(this.id)))) {
+            if (kosmoUsuarioDigitando() && this.contains && this.contains(document.activeElement)) {
+              return;
+            }
+            const atual = origInnerHTMLDesc.get.call(this);
+            if (atual === String(val)) return;
+          }
+        } catch (_) {}
+        return origInnerHTMLDesc.set.call(this, val);
+      },
+      configurable: true
+    });
+  }
+
+  function sincronizarPendentesOnlineSeguro() {
+    try {
+      if (!Array.isArray(window.pendingRegistrations) || window.pendingRegistrations.length === 0) {
+        const rawP = localStorage.getItem('kosmo_safe_pendings');
+        if (rawP) {
+          const parsedP = JSON.parse(rawP);
+          if (Array.isArray(parsedP) && parsedP.length > 0) {
+            const limpa = window.kosmoFiltrarListaLimpa(parsedP);
+            if (typeof pendingRegistrations !== 'undefined') {
+              pendingRegistrations.length = 0;
+              limpa.forEach((x) => pendingRegistrations.push(x));
+            }
+            window.pendingRegistrations = limpa;
+          }
+        }
+      } else {
+        const limpaAtual = window.kosmoFiltrarListaLimpa(window.pendingRegistrations);
+        if (limpaAtual.length !== window.pendingRegistrations.length) {
+          window.pendingRegistrations = limpaAtual;
+          if (typeof pendingRegistrations !== 'undefined') {
+            pendingRegistrations.length = 0;
+            limpaAtual.forEach((x) => pendingRegistrations.push(x));
+          }
+        }
+      }
+      if (!kosmoUsuarioDigitando()) {
+        if (typeof renderPendingBadge === 'function') renderPendingBadge();
+        if (typeof renderPendings === 'function') renderPendings();
+        if (typeof renderizarCentralArquivos === 'function') renderizarCentralArquivos();
+      }
+    } catch (_) {}
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(sincronizarPendentesOnlineSeguro, 200), { once: true });
+  } else {
+    setTimeout(sincronizarPendentesOnlineSeguro, 200);
+  }
+  setInterval(sincronizarPendentesOnlineSeguro, 2500);
+})();
+</script>
+
+</body></html>';
 
       if (typeof window.kosmoMostrarHtmlFichaContrato === 'function') {
         window.kosmoMostrarHtmlFichaContrato(htmlFicha, p);
