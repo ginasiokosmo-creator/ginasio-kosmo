@@ -2359,17 +2359,6 @@
 
 
 <script id="kosmo-core-login-restored">
-      if (typeof window.kosmoMostrarHtmlFichaContrato === 'function') {
-        window.kosmoMostrarHtmlFichaContrato(htmlFicha, p);
-        return;
-      }
-      const wPop = window.open('', 'ContratoKOSMO', 'width=960,height=1000,scrollbars=yes');
-      if (wPop) {
-        wPop.document.open();
-        wPop.document.write(htmlFicha);
-        wPop.document.close();
-          }
-
     function getRegistrationUrl() {
       return window.location.origin + window.location.pathname + '#inscricao';
     }
