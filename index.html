@@ -2030,7 +2030,7 @@
           '<button type="button" class="btn-close" onclick="window.close()">Fechar</button>' +
         '</div>' +
         '<div class="header"><h1>FICHA COMPLETA DE INSCRIÇÃO &amp; CONTRATO — GINÁSIO KOSMO</h1>' +
-        '<p>Praia, Terra Branca · Frente Escola Amor De Deus · NIF: 283023805 · Data do Pedido: ' + esc(p.subDate) + '</p></div>' +
+        '<p>Praia, Terra Branca · Frente Escola Amor De Deus · NIF: 283023805 · Data / Hora do Pedido: ' + esc(p.subDate || '-') + (p.subTime ? (' às ' + esc(p.subTime)) : '') + ' · Emitido em: ' + new Date().toLocaleDateString('pt-PT') + ' às ' + new Date().toLocaleTimeString('pt-PT', {hour:'2-digit',minute:'2-digit'}) + '</p></div>' +
         '<div class="sec-title">1. Dados Pessoais &amp; Filiação</div>' +
         '<div class="grid">' +
           '<div class="field"><strong>Nome Completo:</strong> ' + esc(p.name) + '</div>' +
@@ -11703,26 +11703,78 @@ document.addEventListener('DOMContentLoaded', function() {
     const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaId);
     if (!pasta) return;
     const lista = obterColecaoPasta(pasta);
-    const reg = normalizarRegisto(lista[idx], idx);
+    const bruto = lista[idx];
+    if (!bruto) return;
 
-    const w = window.open('', '_blank', 'width=760,height=640');
-    if (!w) return;
-    w.document.write(
+    if (pasta.id === 'pendingRegistrations' && bruto.id !== undefined && typeof window.printPendingContract === 'function') {
+      window.printPendingContract(bruto.id);
+      return;
+    }
+
+    const reg = normalizarRegisto(bruto, idx);
+    const agoraData = new Date().toLocaleDateString('pt-PT');
+    const agoraHora = new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+    const dataRegistoComHora = /\d{2}:\d{2}/.test(String(reg.data || ''))
+      ? String(reg.data)
+      : (String(reg.data || agoraData) + (bruto.time || bruto.hora ? (' às ' + String(bruto.time || bruto.hora)) : (' · ' + agoraHora)));
+
+    const rotulos = {
+      phone: 'Contacto',
+      nif: 'NIF',
+      method: 'Método de Pagamento',
+      metodo: 'Método de Pagamento',
+      ref: 'Referência',
+      invoice: 'Fatura / Recibo',
+      month: 'Mês Referente',
+      mes: 'Mês Referente',
+      staff: 'Funcionário / Operador',
+      emissor: 'Emitido por',
+      notes: 'Observações',
+      obs: 'Observações',
+      saldoInicial: 'Saldo Inicial',
+      saldoFinal: 'Saldo Final',
+      totalNumerario: 'Total Numerário',
+      totalTransferencia: 'Total Transferência'
+    };
+
+    const extrasHtml = (bruto && typeof bruto === 'object')
+      ? Object.entries(bruto)
+          .filter(([k, v]) => !['id', 'date', 'dataPt', 'data', 'time', 'hora', 'createdAt', 'memberName', 'staffName', 'clientName', 'name', 'nome', 'description', 'descricao', 'title', 'category', 'categoria', 'type', 'tipo', 'turno', 'plan', 'status', 'totalGanhos', 'saldoLiquido', 'amount', 'value', 'valor', 'total', 'price', 'photo', 'docId', 'studentDoc', 'signature'].includes(k) && v !== null && v !== undefined && String(v).trim() !== '' && typeof v !== 'object')
+          .map(([k, v]) => '<div class="row"><strong>' + esc(rotulos[k] || k) + ':</strong> ' + esc(String(v)) + '</div>')
+          .join('')
+      : '';
+
+    const htmlDoc =
       '<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><title>Arquivo KOSMO - ' + esc(pasta.titulo) + '</title>' +
-      '<style>body{font-family:Arial,sans-serif;padding:28px;color:#111827;}h1{color:#7f1d1d;font-size:19px;margin:0 0 6px;}' +
-      '.box{border:1px solid #cbd5e1;border-radius:8px;padding:16px;margin-top:14px;}.row{padding:8px 0;border-bottom:1px dashed #e2e8f0;}' +
-      '.row:last-child{border-bottom:0;}</style></head><body>' +
-      '<h1>GINÁSIO KOSMO — CENTRAL DE ARQUIVOS (ADMIN)</h1>' +
-      '<div>Praia, Terra Branca, 7600 · NIF: 283023805</div>' +
+      '<style>@page{size:A4 portrait;margin:14mm;}body{font-family:Arial,Helvetica,sans-serif;padding:24px;color:#111827;max-width:820px;margin:0 auto;}' +
+      '.hdr{border-bottom:2.5px solid #7f1d1d;padding-bottom:10px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;}' +
+      'h1{color:#7f1d1d;font-size:18px;margin:0 0 4px;}.sub{font-size:12px;color:#475569;line-height:1.45;}' +
+      '.box{border:1px solid #cbd5e1;border-radius:10px;padding:16px;background:#f8fafc;}' +
+      '.row{padding:8px 0;border-bottom:1px dashed #cbd5e1;font-size:13px;}.row:last-child{border-bottom:0;}' +
+      '.actions{display:flex;justify-content:flex-end;gap:8px;margin-bottom:14px;}' +
+      '.btn{padding:8px 14px;border-radius:6px;border:0;font-weight:700;cursor:pointer;color:#fff;background:#7f1d1d;}' +
+      '@media print{.actions{display:none!important;}body{padding:0;background:#fff;}}</style></head><body>' +
+      '<div class="actions"><button type="button" class="btn" onclick="window.print()">🖨️ Imprimir</button></div>' +
+      '<div class="hdr"><div><h1>GINÁSIO KOSMO — CENTRAL DE ARQUIVOS</h1><div class="sub">Praia, Terra Branca, 7600 · Frente Escola Amor De Deus · NIF: 283023805</div></div>' +
+      '<div class="sub" style="text-align:right;"><strong>Pasta:</strong> ' + esc(pasta.titulo) + '<br><strong>Emitido:</strong> ' + esc(agoraData) + ' às ' + esc(agoraHora) + '</div></div>' +
       '<div class="box">' +
-        '<div class="row"><strong>Pasta:</strong> ' + esc(pasta.titulo) + '</div>' +
-        '<div class="row"><strong>Data:</strong> ' + esc(reg.data) + '</div>' +
+        '<div class="row"><strong>Data / Horário do Registo:</strong> ' + esc(dataRegistoComHora) + '</div>' +
         '<div class="row"><strong>Identificação / Descrição:</strong> ' + esc(reg.titulo) + '</div>' +
         '<div class="row"><strong>Categoria / Detalhe:</strong> ' + esc(reg.categoria) + '</div>' +
         '<div class="row"><strong>Valor / Referência:</strong> ' + esc(reg.valor) + '</div>' +
+        extrasHtml +
       '</div>' +
-      '<script>window.onload=function(){window.print();};</' + 'script></body></html>'
-    );
+      '<script>window.onload=function(){setTimeout(function(){window.print();},150);};</' + 'script></body></html>';
+
+    if (typeof window.kosmoMostrarHtmlFichaContrato === 'function') {
+      window.kosmoMostrarHtmlFichaContrato(htmlDoc, { name: pasta.titulo + ' · ' + reg.titulo });
+      return;
+    }
+
+    const w = window.open('', '_blank', 'width=820,height=700');
+    if (!w) return;
+    w.document.open();
+    w.document.write(htmlDoc);
     w.document.close();
   };
 
@@ -13603,7 +13655,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const clienteNome = tr.dataset.kosmoMembro || (tds[1] && !/numerario|transferencia|vinti4|cartao/i.test(normStr(tds[1])) ? tds[1] : 'Cliente Ginásio KOSMO');
     const valorRaw = tr.dataset.kosmoValor || tds[2] || '0';
-    const dataRaw = tr.dataset.kosmoData || tds[0] || new Date().toLocaleDateString('pt-PT');
+    const horaAgora = new Date().toLocaleTimeString('pt-PT', {hour:'2-digit',minute:'2-digit'});
+    const dataBase = tr.dataset.kosmoData || tds[0] || new Date().toLocaleDateString('pt-PT');
+    const dataRaw = /\d{2}:\d{2}/.test(dataBase) ? dataBase : (dataBase + ' · ' + horaAgora);
     const metodoRaw = tr.dataset.kosmoMetodo || tds[3] || 'Numerário · Pago';
     const mesExt = new Date().toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
     const mesRef = mesExt.charAt(0).toUpperCase() + mesExt.slice(1);
@@ -13629,7 +13683,7 @@ document.addEventListener('DOMContentLoaded', function() {
       '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:15px;">' +
         '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;"><span style="font-weight:700;color:#334155;">Nome Completo do Cliente:</span><span style="font-weight:800;color:#0f172a;">' + esc(clienteNome) + '</span></div>' +
         '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;"><span style="font-weight:700;color:#334155;">Mês Referente ao Pagamento:</span><span style="font-weight:700;color:#0f172a;" contenteditable="true">' + esc(mesRef) + '</span></div>' +
-        '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;"><span style="font-weight:700;color:#334155;">Data do Pagamento:</span><span style="font-weight:600;color:#0f172a;">' + esc(dataRaw) + '</span></div>' +
+        '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;"><span style="font-weight:700;color:#334155;">Data / Hora do Pagamento:</span><span style="font-weight:600;color:#0f172a;">' + esc(dataRaw) + '</span></div>' +
         '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;"><span style="font-weight:700;color:#334155;">Estado / Método:</span><span style="font-weight:700;color:#15803d;">' + esc(metodoRaw) + '</span></div>' +
         '<div style="display:flex;justify-content:space-between;gap:14px;padding:12px 0;"><span style="font-weight:800;color:#0f172a;">Valor Pago:</span><span style="font-weight:900;color:#7f1d1d;font-size:1.15rem;">' + esc(formatarCVE(valorRaw)) + '</span></div>' +
         carimboHtml +
