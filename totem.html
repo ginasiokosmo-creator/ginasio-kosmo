@@ -1625,5 +1625,74 @@
   }, 250);
 })();
 </script>
+
+<script id="kosmo-totem-respeita-excluidos-v1">
+(function() {
+  if (window.__kosmoTotemRespeitaExcluidos) return;
+  window.__kosmoTotemRespeitaExcluidos = true;
+
+  function lerChavesExcluidas() {
+    const chaves = new Set();
+    try {
+      const raw = localStorage.getItem('kosmo_deleted_tombstones_v1');
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) {
+          arr.forEach((item) => {
+            if (!item) return;
+            if (item.key) chaves.add(String(item.key).trim().toLowerCase());
+            if (item.id) chaves.add(String(item.id).trim().toLowerCase());
+            if (item.barcode) chaves.add(String(item.barcode).trim().toLowerCase());
+            if (item.codigo) chaves.add(String(item.codigo).trim().toLowerCase());
+          });
+        }
+      }
+    } catch (_) {}
+    return chaves;
+  }
+
+  window.kosmoEstaExcluido = window.kosmoEstaExcluido || function(_col, item) {
+    if (!item || typeof item !== 'object') return false;
+    const chaves = lerChavesExcluidas();
+    if (!chaves.size) return false;
+    const cands = [item.id, item.barcode, item.codigo, item.nif, item.email]
+      .filter(Boolean)
+      .map((v) => String(v).trim().toLowerCase());
+    return cands.some((c) => chaves.has(c));
+  };
+
+  function purgarMembrosExcluidosNoTotem() {
+    try {
+      const chaves = lerChavesExcluidas();
+      if (!chaves.size) return;
+      if (Array.isArray(window.members)) {
+        const filtrados = window.members.filter((m) => !window.kosmoEstaExcluido('membros', m));
+        if (filtrados.length !== window.members.length) {
+          window.members = filtrados;
+          if (typeof members !== 'undefined') {
+            members.length = 0;
+            filtrados.forEach((x) => members.push(x));
+          }
+        }
+      }
+      try {
+        const rawSafe = localStorage.getItem('kosmo_safe_m');
+        if (rawSafe) {
+          const parsed = JSON.parse(rawSafe);
+          if (Array.isArray(parsed)) {
+            const limpos = parsed.filter((m) => !window.kosmoEstaExcluido('membros', m));
+            if (limpos.length !== parsed.length) {
+              localStorage.setItem('kosmo_safe_m', JSON.stringify(limpos));
+            }
+          }
+        }
+      } catch (_) {}
+    } catch (_) {}
+  }
+
+  setInterval(purgarMembrosExcluidosNoTotem, 1500);
+})();
+</script>
+
 </body>
 </html>

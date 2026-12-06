@@ -2273,6 +2273,44 @@
   setInterval(sincronizarPendentesOnlineSeguro, 2500);
 })();</script>
 
+
+<script id="kosmo-blindagem-load-membros-v1">
+(function() {
+  if (window.__kosmoBlindagemLoadMembros) return;
+  window.__kosmoBlindagemLoadMembros = true;
+
+  function filtrarMembrosAtivos(lista) {
+    if (!Array.isArray(lista)) return [];
+    return lista.filter((m) => {
+      if (!m || typeof m !== 'object') return false;
+      if (typeof window.kosmoEstaExcluido === 'function') {
+        if (window.kosmoEstaExcluido('membros', m) || window.kosmoEstaExcluido('geral', m)) return false;
+      }
+      return true;
+    });
+  }
+
+  function aplicarFiltroEmMemoria() {
+    try {
+      if (Array.isArray(window.members)) {
+        const limpos = filtrarMembrosAtivos(window.members);
+        if (limpos.length !== window.members.length) {
+          window.members = limpos;
+          if (typeof members !== 'undefined') {
+            members.length = 0;
+            limpos.forEach((x) => members.push(x));
+          }
+          try { localStorage.setItem('kosmo_safe_m', JSON.stringify(limpos)); } catch (_) {}
+          if (typeof renderAll === 'function') renderAll();
+        }
+      }
+    } catch (_) {}
+  }
+
+  setInterval(aplicarFiltroEmMemoria, 1500);
+})();
+</script>
+
 </body></html>';
 
       if (typeof window.kosmoMostrarHtmlFichaContrato === 'function') {
