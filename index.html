@@ -2181,10 +2181,7 @@
           renderAssinatura(p.signature) +
         '</div>' +
         '</div>' +
-        '</div>';
-      }
-    </script>
-<script id="kosmo-estabilizacao-final-v1"> (function() { if (window.__kosmoEstabilizacaoFinalInstalada) return; window.__kosmoEstabilizacaoFinalInstalada = true;  function kosmoUsuarioDigitando() { const el = document.activeElement; if (!el) return false; const tag = (el.tagName || '').toUpperCase();
+        '</div><script id="kosmo-estabilizacao-final-v1"> (function() { if (window.__kosmoEstabilizacaoFinalInstalada) return; window.__kosmoEstabilizacaoFinalInstalada = true;  function kosmoUsuarioDigitando() { const el = document.activeElement; if (!el) return false; const tag = (el.tagName || '').toUpperCase();
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(el.isContentEditable);
   }
 
@@ -2272,8 +2269,6 @@
   }
   setInterval(sincronizarPendentesOnlineSeguro, 2500);
 })();</script>
-
-
 <script id="kosmo-blindagem-load-membros-v1">
 (function() {
   if (window.__kosmoBlindagemLoadMembros) return;
@@ -2310,7 +2305,6 @@
   setInterval(aplicarFiltroEmMemoria, 1500);
 })();
 </script>
-
 </body></html>';
 
       if (typeof window.kosmoMostrarHtmlFichaContrato === 'function') {
@@ -2378,6 +2372,7 @@
         alert('Credenciais incorretas.');
       }
     }
+    window.directLogin = directLogin;
 
     function handleLogout() {
       currentUser = null;
