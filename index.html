@@ -2357,8 +2357,8 @@
 })();
 </script>
 
-</body>' + '</html>';
 
+<script id="kosmo-core-login-restored">
       if (typeof window.kosmoMostrarHtmlFichaContrato === 'function') {
         window.kosmoMostrarHtmlFichaContrato(htmlFicha, p);
         return;
@@ -2424,6 +2424,8 @@
         alert('Credenciais incorretas.');
       }
     }
+    window.directLogin = directLogin;
+</script>
     window.directLogin = directLogin;
 
     function handleLogout() {
