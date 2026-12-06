@@ -13682,11 +13682,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
 
 
+
 <script id="kosmo-persistencia-pagamentos-arquivos-v1">
 (function() {
   const CHAVE_PAG = 'kosmo_pagamentos_persistidos_v1';
-  let rafLock = null;
+  let timerSync = null;
   let emAtualizacaoInterna = false;
+  let ultimoHashEstado = '';
 
   function esc(v) {
     return String(v || '')
@@ -13827,7 +13829,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
       }
     } catch (_) {}
-    emAtualizacaoInterna = false;
+    setTimeout(() => { emAtualizacaoInterna = false; }, 80);
   }
 
   function capturarFormularioAtual() {
@@ -13886,189 +13888,109 @@ document.addEventListener('DOMContentLoaded', function() {
     };
   }
 
-  function absorverLinhasReaisDaTabela() {
+  function renderizarSemTremer() {
+    if (emAtualizacaoInterna) return;
     const lista = lerPagamentos();
-    let alterou = false;
-
-    document.querySelectorAll('table tbody tr').forEach((tr) => {
-      const tds = Array.from(tr.querySelectorAll('td')).map((td) => {
-        const c = td.cloneNode(true);
-        c.querySelectorAll('button, a, .kosmo-olho-ver-btn, .kosmo-share-group, .kosmo-emissor-badge').forEach((b) => b.remove());
-        return (c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim();
-      });
-
-      if (tds.length >= 3 && /^\d{2}\/\d{2}\/\d{4}$/.test(tds[0])) {
-        const nome = tds[1].replace(/\s*\([^)]*\)\s*$/, '').trim();
-        if (!ehClienteReal(nome)) return;
-        const val = tds[2];
-        const existe = lista.some((x) =>
-          normStr(x.membro) === normStr(nome) &&
-          x.data === tds[0] &&
-          String(x.valor || '').replace(/[^\d]/g, '') === val.replace(/[^\d]/g, '')
-        );
-        if (!existe) {
-          const agora = new Date();
-          const mesExt = agora.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
-          lista.push({
-            ref: 'FAT-' + (lista.length + 1),
-            data: tds[0],
-            mes: mesExt.charAt(0).toUpperCase() + mesExt.slice(1),
-            membro: nome,
-            valor: val,
-            metodo: tds[3] || 'Numerário',
-            estado: 'Pago',
-            emitidoPor: 'Silvio Cabral (ADMIN)'
-          });
-          alterou = true;
-        }
-      }
-    });
-
-    if (alterou) salvarPagamentos(lista);
-    return lista;
-  }
-
-  function renderizarPagamentosNasTabelas() {
-    const lista = absorverLinhasReaisDaTabela();
     if (!lista.length) return;
 
     const area = document.querySelector('main, .main-content, #app') || document.body;
     if (!area) return;
 
-    // 1. Histórico de Pagamentos & Faturas: remove linhas duplicadas ou linhas FAT-1 "Silvio CabralADMIN" se houver clientes reais
-    const cabHist = Array.from(area.querySelectorAll('h2, h3, h4, div')).find((el) =>
-      /hist[óo]rico\s+de\s+pagamentos\s*&\s*faturas/i.test((el.textContent || '').trim())
-    );
-    if (cabHist) {
-      const boxHist = cabHist.closest('section, .card, .box') || cabHist.parentElement;
-      const tbodyHist = boxHist ? boxHist.querySelector('table tbody') : null;
-      if (tbodyHist) {
-        const linhasAtuais = Array.from(tbodyHist.querySelectorAll('tr'));
-        const temClienteRealNaTabela = linhasAtuais.some((r) => {
-          const t = normStr(r.innerText || '');
-          return lista.some((p) => t.includes(normStr(p.membro)));
-        });
+    const txtArea = normStr(area.innerText || '');
+    const naCentral = txtArea.includes('central de arquivos do administrador');
+    const hashAtual = JSON.stringify(lista) + '|' + (naCentral ? '1' : '0') + '|' + area.querySelectorAll('table tbody tr').length;
+    if (hashAtual === ultimoHashEstado) return;
 
-        if (!temClienteRealNaTabela) {
-          tbodyHist.innerHTML = '';
-          lista.forEach((p) => {
-            const tr = document.createElement('tr');
-            tr.dataset.kosmoMembro = p.membro;
-            tr.dataset.kosmoValor = p.valor;
-            tr.dataset.kosmoData = p.data;
-            tr.dataset.kosmoMetodo = p.metodo;
-            tr.innerHTML =
-              '<td style="padding:8px 10px;">' + esc(p.data) + '</td>' +
-              '<td style="padding:8px 10px;font-weight:700;">' + esc(p.membro) + '</td>' +
-              '<td style="padding:8px 10px;">' + esc(formatarCVE(p.valor)) + '</td>' +
-              '<td style="padding:8px 10px;">' + esc(p.metodo) + '</td>';
-            tbodyHist.appendChild(tr);
-          });
-        } else {
-          const vistos = new Set();
-          Array.from(tbodyHist.querySelectorAll('tr')).forEach((tr) => {
-            const chave = normStr((tr.innerText || '').replace(/\s+/g, ' '));
-            if (!chave || chave.startsWith('sem ') || chave.startsWith('nenhum ')) {
-              tr.remove();
-              return;
-            }
-            if (vistos.has(chave)) tr.remove();
-            else vistos.add(chave);
-          });
-        }
-      }
-    }
-
-    // 2. Controlo Total de Pagamentos & Faturas: preenche com os pagamentos reais e garante botão Editar
-    const cabCtrl = Array.from(area.querySelectorAll('h2, h3, h4, div')).find((el) =>
-      /controlo\s+total\s+de\s+pagamentos\s*&\s*faturas/i.test((el.textContent || '').trim())
-    );
-    if (cabCtrl) {
-      const boxCtrl = cabCtrl.closest('section, .card, .box') || cabCtrl.parentElement;
-      const tbodyCtrl = boxCtrl ? boxCtrl.querySelector('table tbody') : null;
-      if (tbodyCtrl) {
-        const linhasReais = Array.from(tbodyCtrl.querySelectorAll('tr')).filter((r) => {
-          const t = normStr(r.innerText || '');
-          return t && !t.startsWith('sem ') && !t.startsWith('nenhum ');
-        });
-
-        if (linhasReais.length < lista.length) {
-          tbodyCtrl.innerHTML = '';
-          lista.forEach((p, idx) => {
-            const tr = document.createElement('tr');
-            tr.dataset.kosmoRef = p.ref || ('FAT-' + (idx + 1));
-            tr.dataset.kosmoMembro = p.membro;
-            tr.dataset.kosmoValor = p.valor;
-            tr.dataset.kosmoData = p.data;
-            tr.dataset.kosmoMetodo = p.metodo;
-            tr.innerHTML =
-              '<td style="padding:8px 10px;font-weight:700;">' + esc(p.ref || ('FAT-' + (idx + 1))) + '</td>' +
-              '<td style="padding:8px 10px;font-weight:700;">' + esc(p.membro) + '</td>' +
-              '<td style="padding:8px 10px;">' + esc(formatarCVE(p.valor)) + '</td>' +
-              '<td style="padding:8px 10px;color:#15803d;font-weight:700;">' + esc(p.estado || 'Pago') + '</td>' +
-              '<td style="padding:8px 10px;white-space:nowrap;">' +
-                '<button type="button" class="kosmo-editar-recibo-btn" style="padding:4px 9px;border-radius:6px;border:0;background:#2563eb;color:#fff;font-size:0.76rem;font-weight:700;cursor:pointer;">✏️ Editar</button>' +
-              '</td>';
-            tbodyCtrl.appendChild(tr);
-          });
-        }
-      }
-    }
-
-    // 3. Central de Arquivos: atualiza contador da pasta Pagamentos & Faturas e exibe registos quando a pasta estiver vazia
-    const naCentral = normStr(area.innerText || '').includes('central de arquivos do administrador');
-    if (naCentral) {
-      const btnPag = Array.from(area.querySelectorAll('button, a, [role="tab"]')).find((el) =>
-        /^pagamentos\s*&\s*faturas/i.test(normStr(el.textContent || ''))
+    emAtualizacaoInterna = true;
+    try {
+      // 1. Controlo Total de Pagamentos & Faturas
+      const cabCtrl = Array.from(area.querySelectorAll('h2, h3, h4, div')).find((el) =>
+        /controlo\s+total\s+de\s+pagamentos\s*&\s*faturas/i.test((el.textContent || '').trim())
       );
-      if (btnPag) {
-        const numEl = Array.from(btnPag.querySelectorAll('span')).find((s) => /^\s*\d+\s*$/.test(s.textContent || ''));
-        if (numEl && Number(numEl.textContent.trim()) < lista.length) {
-          numEl.textContent = String(lista.length);
-        } else if (!numEl && /\b0\b/.test(btnPag.textContent || '')) {
-          btnPag.textContent = (btnPag.textContent || '').replace(/\b0\b/, String(lista.length));
+      if (cabCtrl) {
+        const boxCtrl = cabCtrl.closest('section, .card, .box') || cabCtrl.parentElement;
+        const tbodyCtrl = boxCtrl ? boxCtrl.querySelector('table tbody') : null;
+        if (tbodyCtrl) {
+          const linhasReais = Array.from(tbodyCtrl.querySelectorAll('tr')).filter((r) => {
+            const t = normStr(r.innerText || '');
+            return t && !t.startsWith('sem ') && !t.startsWith('nenhum ');
+          });
+
+          if (linhasReais.length < lista.length) {
+            Array.from(tbodyCtrl.querySelectorAll('tr')).forEach((r) => {
+              const t = normStr(r.innerText || '');
+              if (t.startsWith('sem ') || t.startsWith('nenhum ')) r.remove();
+            });
+            lista.slice(linhasReais.length).forEach((p, idx) => {
+              const pos = linhasReais.length + idx;
+              const tr = document.createElement('tr');
+              tr.dataset.kosmoRef = p.ref || ('FAT-' + (pos + 1));
+              tr.dataset.kosmoMembro = p.membro;
+              tr.dataset.kosmoValor = p.valor;
+              tr.dataset.kosmoData = p.data;
+              tr.dataset.kosmoMetodo = p.metodo;
+              tr.innerHTML =
+                '<td style="padding:8px 10px;font-weight:700;">' + esc(p.ref || ('FAT-' + (pos + 1))) + '</td>' +
+                '<td style="padding:8px 10px;font-weight:700;">' + esc(p.membro) + '</td>' +
+                '<td style="padding:8px 10px;">' + esc(formatarCVE(p.valor)) + '</td>' +
+                '<td style="padding:8px 10px;color:#15803d;font-weight:700;">' + esc(p.estado || 'Pago') + '</td>' +
+                '<td style="padding:8px 10px;white-space:nowrap;">' +
+                  '<button type="button" class="kosmo-editar-recibo-btn" style="padding:4px 9px;border-radius:6px;border:0;background:#2563eb;color:#fff;font-size:0.76rem;font-weight:700;cursor:pointer;">✏️ Editar</button>' +
+                '</td>';
+              tbodyCtrl.appendChild(tr);
+            });
+          }
         }
       }
 
-      const tbodyArq = area.querySelector('table tbody');
-      if (tbodyArq) {
-        const vazias = Array.from(tbodyArq.querySelectorAll('tr')).filter((r) => {
-          const t = normStr(r.innerText || '');
-          return t.includes('nenhum registo encontrado na pasta pagamentos') || t.includes('sem registos nesta pasta');
-        });
-        if (vazias.length) {
-          vazias.forEach((r) => r.remove());
-          lista.forEach((p, idx) => {
-            const tr = document.createElement('tr');
-            tr.dataset.kosmoMembro = p.membro;
-            tr.dataset.kosmoValor = p.valor;
-            tr.dataset.kosmoData = p.data;
-            tr.dataset.kosmoMetodo = p.metodo;
-            tr.innerHTML =
-              '<td style="padding:8px 10px;">' + esc(p.data) + '</td>' +
-              '<td style="padding:8px 10px;font-weight:800;">' + esc(p.membro) + ' (' + esc(p.ref || ('FAT-' + (idx + 1))) + ')</td>' +
-              '<td style="padding:8px 10px;">Fatura / Mensalidade (' + esc(p.metodo) + ')</td>' +
-              '<td style="padding:8px 10px;font-weight:700;">' + esc(formatarCVE(p.valor)) + '</td>' +
-              '<td style="padding:8px 10px;white-space:nowrap;"></td>' +
-              '<td style="padding:8px 10px;white-space:nowrap;"></td>';
-            tbodyArq.appendChild(tr);
+      // 2. Central de Arquivos: atualiza contador da pasta Pagamentos & Faturas sem piscar
+      if (naCentral) {
+        const btnPag = Array.from(area.querySelectorAll('button, a, [role="tab"]')).find((el) =>
+          /^pagamentos\s*&\s*faturas/i.test(normStr(el.textContent || ''))
+        );
+        if (btnPag) {
+          const numEl = Array.from(btnPag.querySelectorAll('span')).find((s) => /^\s*\d+\s*$/.test(s.textContent || ''));
+          if (numEl) {
+            const atualNum = Number(numEl.textContent.trim());
+            const alvoStr = String(lista.length);
+            if (atualNum < lista.length && numEl.textContent !== alvoStr) {
+              numEl.textContent = alvoStr;
+            }
+          }
+        }
+
+        const tbodyArq = area.querySelector('table tbody');
+        if (tbodyArq) {
+          const vazias = Array.from(tbodyArq.querySelectorAll('tr')).filter((r) => {
+            const t = normStr(r.innerText || '');
+            return t.includes('nenhum registo encontrado na pasta pagamentos') || t.includes('sem registos nesta pasta');
           });
+          if (vazias.length) {
+            vazias.forEach((r) => r.remove());
+            lista.forEach((p, idx) => {
+              const tr = document.createElement('tr');
+              tr.dataset.kosmoMembro = p.membro;
+              tr.dataset.kosmoValor = p.valor;
+              tr.dataset.kosmoData = p.data;
+              tr.dataset.kosmoMetodo = p.metodo;
+              tr.innerHTML =
+                '<td style="padding:8px 10px;">' + esc(p.data) + '</td>' +
+                '<td style="padding:8px 10px;font-weight:800;">' + esc(p.membro) + ' (' + esc(p.ref || ('FAT-' + (idx + 1))) + ')</td>' +
+                '<td style="padding:8px 10px;">Fatura / Mensalidade (' + esc(p.metodo) + ')</td>' +
+                '<td style="padding:8px 10px;font-weight:700;">' + esc(formatarCVE(p.valor)) + '</td>' +
+                '<td style="padding:8px 10px;white-space:nowrap;"></td>' +
+                '<td style="padding:8px 10px;white-space:nowrap;"></td>';
+              tbodyArq.appendChild(tr);
+            });
+          }
         }
       }
+
+      ultimoHashEstado = JSON.stringify(lista) + '|' + (naCentral ? '1' : '0') + '|' + area.querySelectorAll('table tbody tr').length;
+    } finally {
+      setTimeout(() => { emAtualizacaoInterna = false; }, 120);
     }
   }
-
-  // Interceta localStorage.setItem para manter pagamentos sincronizados em kosmo_data
-  const setItemOrig = localStorage.setItem.bind(localStorage);
-  localStorage.setItem = function(chave, valor) {
-    setItemOrig(chave, valor);
-    if (!emAtualizacaoInterna && chave === 'kosmo_data') {
-      const lista = lerPagamentos();
-      if (lista.length) {
-        setTimeout(() => salvarPagamentos(lista), 30);
-      }
-    }
-  };
 
   document.addEventListener('click', (ev) => {
     const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
@@ -14081,28 +14003,30 @@ document.addEventListener('DOMContentLoaded', function() {
         cap.ref = 'FAT-' + (lista.length + 1);
         lista.push(cap);
         salvarPagamentos(lista);
-        setTimeout(renderizarPagamentosNasTabelas, 120);
+        ultimoHashEstado = '';
+        setTimeout(renderizarSemTremer, 150);
       }
     }
   }, true);
 
-  function agendar() {
-    if (rafLock) return;
-    rafLock = requestAnimationFrame(() => {
-      rafLock = null;
-      renderizarPagamentosNasTabelas();
-    });
+  function agendarDebounced() {
+    if (emAtualizacaoInterna) return;
+    if (timerSync) clearTimeout(timerSync);
+    timerSync = setTimeout(renderizarSemTremer, 220);
   }
 
-  const obs = new MutationObserver(() => agendar());
+  const obs = new MutationObserver(() => agendarDebounced());
   if (document.body) {
     obs.observe(document.body, { childList: true, subtree: true });
   }
-  setInterval(renderizarPagamentosNasTabelas, 1500);
+  setInterval(() => {
+    if (!emAtualizacaoInterna) renderizarSemTremer();
+  }, 2500);
+
   if (document.readyState !== 'loading') {
-    setTimeout(renderizarPagamentosNasTabelas, 250);
+    setTimeout(renderizarSemTremer, 300);
   } else {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(renderizarPagamentosNasTabelas, 250));
+    document.addEventListener('DOMContentLoaded', () => setTimeout(renderizarSemTremer, 300));
   }
 })();
 </script>
