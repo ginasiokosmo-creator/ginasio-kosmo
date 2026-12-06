@@ -1969,8 +1969,7 @@
         : (Array.isArray(window.pendingRegistrations) ? window.pendingRegistrations : []);
       const p = lista.find(x => String(x.id) === String(id));
       if (!p) return;
-      const w = window.open('', 'ContratoKOSMO', 'width=960,height=1000,scrollbars=yes');
-      if (!w) return;
+      const w = null;
 
       const esc = (v) => String(v === undefined || v === null || v === '' ? '---' : v)
         .replace(/&/g, '&amp;')
@@ -2067,9 +2066,16 @@
         '</div>' +
         '</div></body></html>';
 
-      w.document.open();
-      w.document.write(htmlFicha);
-      w.document.close();
+      if (typeof window.kosmoMostrarHtmlFichaContrato === 'function') {
+        window.kosmoMostrarHtmlFichaContrato(htmlFicha, p);
+        return;
+      }
+      const wPop = window.open('', 'ContratoKOSMO', 'width=960,height=1000,scrollbars=yes');
+      if (wPop) {
+        wPop.document.open();
+        wPop.document.write(htmlFicha);
+        wPop.document.close();
+      }
     }
 
     function getRegistrationUrl() {
@@ -13480,7 +13486,112 @@ document.addEventListener('DOMContentLoaded', function() {
     return modal;
   }
 
+  
+  function obterListaPendentes() {
+    const out = [];
+    const vistos = new Set();
+    function add(item) {
+      if (!item || typeof item !== 'object') return;
+      const chave = String(item.id || '') + '|' + normStr(item.name || item.nome || '') + '|' + String(item.subDate || item.date || '');
+      if (vistos.has(chave)) return;
+      vistos.add(chave);
+      out.push(item);
+    }
+    try { if (typeof pendingRegistrations !== 'undefined' && Array.isArray(pendingRegistrations)) pendingRegistrations.forEach(add); } catch (_) {}
+    if (Array.isArray(window.pendingRegistrations)) window.pendingRegistrations.forEach(add);
+    try {
+      const sp = localStorage.getItem('kosmo_safe_pendings');
+      if (sp) {
+        const arr = JSON.parse(sp);
+        if (Array.isArray(arr)) arr.forEach(add);
+      }
+    } catch (_) {}
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
+        if (raiz && Array.isArray(raiz.pendingRegistrations)) raiz.pendingRegistrations.forEach(add);
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  function resolverPendenteDaLinha(tr) {
+    if (!tr) return null;
+    const pendentes = obterListaPendentes();
+    if (!pendentes.length) return null;
+
+    const btnFicha = tr.querySelector('button[onclick*="printPendingContract"]');
+    if (btnFicha) {
+      const mId = (btnFicha.getAttribute('onclick') || '').match(/printPendingContract\(\s*['"]?([^'")\s]+)['"]?\s*\)/);
+      if (mId) {
+        const enc = pendentes.find((p) => String(p.id) === String(mId[1]));
+        if (enc) return enc;
+      }
+    }
+
+    const estaNaTabelaPendentes = !!tr.closest('#pending-table-body, #view-pending, #view-pendentes') || !!btnFicha;
+    const centralView = document.getElementById('kosmo-central-admin-view');
+    const estaNaPastaPendentesCentral = !!(centralView && tr.closest('#kosmo-central-admin-view') && /inscri[cç][oõ]es\s+pendentes/i.test(centralView.innerText || ''));
+
+    if (!estaNaTabelaPendentes && !estaNaPastaPendentesCentral) return null;
+
+    const tds = Array.from(tr.querySelectorAll('td')).map((td) => {
+      const c = td.cloneNode(true);
+      c.querySelectorAll('button, a, .kosmo-olho-ver-btn, .kosmo-share-group, .kosmo-emissor-badge').forEach((b) => b.remove());
+      return (c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim();
+    });
+
+    const candidatosTexto = tds.map((t) => normStr(t)).filter(Boolean);
+    for (const p of pendentes) {
+      const nomeP = normStr(p.name || p.nome || '');
+      if (nomeP && candidatosTexto.some((ct) => ct === nomeP || ct.includes(nomeP))) {
+        return p;
+      }
+    }
+
+    const tbody = tr.parentElement;
+    if (tbody) {
+      const idx = Array.from(tbody.querySelectorAll('tr')).indexOf(tr);
+      if (idx >= 0 && pendentes[idx]) return pendentes[idx];
+    }
+    return pendentes[0] || null;
+  }
+
+  window.kosmoMostrarHtmlFichaContrato = function(htmlFicha, p) {
+    const modal = garantirModalVisualizacao();
+    const formatosBox = document.getElementById('kosmo-olho-formatos');
+    if (formatosBox) formatosBox.style.display = 'none';
+
+    const nomeCliente = (p && (p.name || p.nome)) ? String(p.name || p.nome) : 'Cliente';
+    document.getElementById('kosmo-olho-titulo').textContent = 'Ficha Completa de Inscrição & Contrato · ' + nomeCliente;
+
+    const matchBody = String(htmlFicha || '').match(/<div class="sheet">([\s\S]*?)<\/div>\s*<\/body>/i);
+    const matchStyle = String(htmlFicha || '').match(/<style>([\s\S]*?)<\/style>/i);
+    const estiloLimpo = matchStyle ? matchStyle[1].replace(/body\{[^}]*\}/g, '') : '';
+    const conteudoFicha = matchBody ? ('<div class="sheet">' + matchBody[1] + '</div>') : String(htmlFicha || '');
+
+    const corpo = document.getElementById('kosmo-olho-corpo');
+    corpo.innerHTML =
+      '<style>' + estiloLimpo + ' #kosmo-olho-corpo .actions{display:none!important;} #kosmo-olho-corpo .sheet{box-shadow:none;border:none;padding:4px;}</style>' +
+      conteudoFicha;
+
+    const dlg = modal.firstElementChild;
+    if (dlg) dlg.style.maxWidth = '880px';
+    modal.style.display = 'flex';
+  };
+
   window.kosmoAbrirVisualizacaoLinha = function(tr) {
+    const pendenteEnc = resolverPendenteDaLinha(tr);
+    if (pendenteEnc && typeof window.printPendingContract === 'function') {
+      window.printPendingContract(pendenteEnc.id);
+      return;
+    }
+    const formatosBoxRestaurar = document.getElementById('kosmo-olho-formatos');
+    if (formatosBoxRestaurar) formatosBoxRestaurar.style.display = 'flex';
+    const dlgRestaurar = document.getElementById('kosmo-modal-olho-ver')?.firstElementChild;
+    if (dlgRestaurar) dlgRestaurar.style.maxWidth = '700px';
     if (!tr || linhaEhVaziaOuAviso(tr)) return;
     const modal = garantirModalVisualizacao();
     const logoUrl = obterLogoUrl();
@@ -13545,6 +13656,7 @@ document.addEventListener('DOMContentLoaded', function() {
       if (!ultimaTd) return;
       ultimaTd.style.whiteSpace = 'nowrap';
 
+      if (tr.querySelector('button[onclick*="printPendingContract"]')) { tr.querySelectorAll('.kosmo-olho-ver-btn').forEach((el) => el.remove()); return; }
       const olhos = Array.from(ultimaTd.querySelectorAll('.kosmo-olho-ver-btn'));
       olhos.slice(1).forEach((el) => el.remove());
 
