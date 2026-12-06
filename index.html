@@ -13690,6 +13690,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
 
 
+
 <script id="kosmo-persistencia-pagamentos-arquivos-v1">
 (function() {
   const CHAVE_ESPELHO = 'kosmo_pagamentos_persistidos_v1';
@@ -13790,6 +13791,15 @@ document.addEventListener('DOMContentLoaded', function() {
       }
     } catch (_) {}
 
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
+        if (raiz && Array.isArray(raiz.payments)) raiz.payments.forEach(add);
+      }
+    } catch (_) {}
+
     if (!lista.length) {
       lerDaTabelaHistorico().forEach(add);
     }
@@ -13810,12 +13820,27 @@ document.addEventListener('DOMContentLoaded', function() {
       localStorage.setItem('kosmo_safe_pay', JSON.stringify(lista));
       localStorage.setItem(CHAVE_ESPELHO, JSON.stringify(lista));
     } catch (_) {}
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        if (kd && typeof kd === 'object') {
+          if (kd.payload && typeof kd.payload === 'object') kd.payload.payments = lista.slice();
+          else kd.payments = lista.slice();
+          localStorage.setItem('kosmo_data', JSON.stringify(kd));
+        }
+      }
+    } catch (_) {}
   }
 
   function atualizarVisibilidadeCentralArquivos() {
     const panel = document.getElementById('kosmo-central-arquivos-panel');
     if (!panel) return;
-    panel.style.display = vistaCentralAtiva ? '' : 'none';
+    if (vistaCentralAtiva) {
+      panel.style.setProperty('display', 'block', 'important');
+    } else {
+      panel.style.setProperty('display', 'none', 'important');
+    }
   }
 
   function atualizarControloTotal(lista) {
@@ -13853,7 +13878,7 @@ document.addEventListener('DOMContentLoaded', function() {
       }
       atualizarVisibilidadeCentralArquivos();
     } finally {
-      setTimeout(() => { ocupada = false; }, 100);
+      setTimeout(() => { ocupada = false; }, 120);
     }
   }
 
@@ -13861,7 +13886,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const origRenderPayments = window.renderPayments;
     window.renderPayments = function(...args) {
       const res = origRenderPayments.apply(this, args);
-      setTimeout(atualizarTudo, 40);
+      setTimeout(atualizarTudo, 50);
       return res;
     };
   }
@@ -13870,7 +13895,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const origRecordPayment = window.recordPayment;
     window.recordPayment = async function(...args) {
       const res = await origRecordPayment.apply(this, args);
-      setTimeout(atualizarTudo, 80);
+      setTimeout(atualizarTudo, 90);
       return res;
     };
   }
