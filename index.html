@@ -1436,6 +1436,11 @@
             }
             if (Array.isArray(p.pendingRegistrations) && p.pendingRegistrations.length > 0) {
               pendingRegistrations = mesclarPorIdOuCodigo(pendingRegistrations, p.pendingRegistrations, true);
+              window.pendingRegistrations = pendingRegistrations;
+              try { localStorage.setItem('kosmo_safe_pendings', JSON.stringify(pendingRegistrations)); } catch (_) {}
+              try { if (typeof renderPendingBadge === 'function') renderPendingBadge(); } catch (_) {}
+              try { if (typeof renderPendings === 'function') renderPendings(); } catch (_) {}
+              try { if (typeof renderizarCentralArquivos === 'function') renderizarCentralArquivos(); } catch (_) {}
             }
             if (Array.isArray(p.plans) && p.plans.length > 0) {
               plans = mesclarPorIdOuCodigo(plans, p.plans, true);
@@ -1480,6 +1485,76 @@
         }
       }, 1000);
     }
+
+    
+    window.kosmoComprimirAnexoLeve = function(src, maxDim = 720, qualidade = 0.62) {
+      if (typeof src !== 'string') return '';
+      const limpo = src.trim();
+      if (!limpo) return '';
+      if (limpo.startsWith('data:application/pdf')) {
+        return limpo.length > 260000 ? '' : limpo;
+      }
+      if (!limpo.startsWith('data:image/')) {
+        return limpo.length > 140000 ? '' : limpo;
+      }
+      if (limpo.length <= 95000) return limpo;
+      try {
+        if (typeof document === 'undefined') return limpo.length > 140000 ? '' : limpo;
+        const img = new Image();
+        img.src = limpo;
+        if (!img.complete || !img.naturalWidth || !img.naturalHeight) {
+          return limpo.length > 140000 ? '' : limpo;
+        }
+        let w = img.naturalWidth;
+        let h = img.naturalHeight;
+        if (w > maxDim || h > maxDim) {
+          if (w >= h) {
+            h = Math.round((h * maxDim) / w);
+            w = maxDim;
+          } else {
+            w = Math.round((w * maxDim) / h);
+            h = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, w);
+        canvas.height = Math.max(1, h);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return limpo;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        let out = canvas.toDataURL('image/jpeg', qualidade);
+        if (out.length > 110000) {
+          out = canvas.toDataURL('image/jpeg', 0.45);
+        }
+        return out.length > 150000 ? '' : out;
+      } catch (_) {
+        return limpo.length > 140000 ? '' : limpo;
+      }
+    };
+
+    window.kosmoPrepararPendentesParaNuvem = function(lista) {
+      if (!Array.isArray(lista)) return [];
+      const fnComp = window.kosmoComprimirAnexoLeve;
+      return lista.map((item) => {
+        if (!item || typeof item !== 'object') return item;
+        const copia = { ...item };
+        if (typeof copia.photo === 'string' && copia.photo.length > 0) {
+          copia.photo = fnComp ? fnComp(copia.photo, 640, 0.58) : copia.photo;
+        }
+        if (typeof copia.docId === 'string' && copia.docId.length > 0) {
+          copia.docId = fnComp ? fnComp(copia.docId, 760, 0.56) : copia.docId;
+        }
+        if (typeof copia.studentDoc === 'string' && copia.studentDoc.length > 0) {
+          copia.studentDoc = fnComp ? fnComp(copia.studentDoc, 760, 0.56) : copia.studentDoc;
+        }
+        if (typeof copia.signature === 'string' && copia.signature.length > 0) {
+          copia.signature = fnComp ? fnComp(copia.signature, 520, 0.65) : copia.signature;
+        }
+        return copia;
+      });
+    };
 
     async function saveAll(skipCloud = false) {
       localStorage.setItem('kosmo_safe_m', JSON.stringify(members));
@@ -1537,7 +1612,9 @@
                 return copia;
               })
             : [];
-          const payload = { members: membersLeves, pendingRegistrations, plans, products, payments, expenses, salaries, maints, punches, staffs: staffsLeves, turnos };
+          window.pendingRegistrations = pendingRegistrations;
+          const pendingLeves = typeof window.kosmoPrepararPendentesParaNuvem === 'function' ? window.kosmoPrepararPendentesParaNuvem(pendingRegistrations) : pendingRegistrations;
+          const payload = { members: membersLeves, pendingRegistrations: pendingLeves, plans, products, payments, expenses, salaries, maints, punches, staffs: staffsLeves, turnos };
           const resKosmo = await supabaseClient.from('kosmo_data').upsert({ id: 'main_state', payload, updated_at: new Date().toISOString() });
           if (resKosmo && resKosmo.error) {
             console.warn("Aviso upsert kosmo_data:", resKosmo.error.message || resKosmo.error);
