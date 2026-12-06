@@ -1626,11 +1626,18 @@
             }
           } catch (_) {}
           window.staffs = staffs;
+          const compFotoMembro = typeof window.kosmoComprimirAnexoLeve === 'function'
+            ? (src) => window.kosmoComprimirAnexoLeve(src, 360, 0.62)
+            : (src) => (typeof src === 'string' && src.length > 65000 ? '' : src);
           const membersLeves = Array.isArray(members)
             ? members.map(m => {
                 if (!m || typeof m !== 'object') return m;
                 const copia = { ...m };
-                if (typeof copia.photo === 'string' && copia.photo.length > 65000) copia.photo = '';
+                if (typeof copia.photo === 'string' && copia.photo.length > 0) {
+                  copia.photo = compFotoMembro(copia.photo);
+                }
+                if (typeof copia.docId === 'string' && copia.docId.length > 65000) copia.docId = '';
+                if (typeof copia.studentDoc === 'string' && copia.studentDoc.length > 65000) copia.studentDoc = '';
                 return copia;
               })
             : [];
@@ -1638,7 +1645,9 @@
             ? staffs.map(s => {
                 if (!s || typeof s !== 'object') return s;
                 const copia = { ...s };
-                if (typeof copia.photo === 'string' && copia.photo.length > 65000) copia.photo = '';
+                if (typeof copia.photo === 'string' && copia.photo.length > 0) {
+                  copia.photo = compFotoMembro(copia.photo);
+                }
                 return copia;
               })
             : [];
