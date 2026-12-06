@@ -2180,16 +2180,7 @@
           '<div class="doc-title">Assinatura Digital do Inscrito</div>' +
           renderAssinatura(p.signature) +
         '</div>' +
-        '</div>
-<script id="kosmo-estabilizacao-final-v1">
-(function() {
-  if (window.__kosmoEstabilizacaoFinalInstalada) return;
-  window.__kosmoEstabilizacaoFinalInstalada = true;
-
-  function kosmoUsuarioDigitando() {
-    const el = document.activeElement;
-    if (!el) return false;
-    const tag = (el.tagName || '').toUpperCase();
+        '</div> <script id="kosmo-estabilizacao-final-v1"> (function() { if (window.__kosmoEstabilizacaoFinalInstalada) return; window.__kosmoEstabilizacaoFinalInstalada = true;  function kosmoUsuarioDigitando() { const el = document.activeElement; if (!el) return false; const tag = (el.tagName || '').toUpperCase();
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(el.isContentEditable);
   }
 
@@ -2276,8 +2267,7 @@
     setTimeout(sincronizarPendentesOnlineSeguro, 200);
   }
   setInterval(sincronizarPendentesOnlineSeguro, 2500);
-})();
-</script>
+})();</script>
 
 </body></html>';
 
@@ -4078,8 +4068,7 @@ window.atualizarPendentesManual = async function(ev) {
       btn.innerHTML = textoOriginal;
     }
   }, 350);
-};
-</script>
+};</script>
 
 <script>
 window.kosmoImgFallback = function(img) {
@@ -4091,8 +4080,7 @@ window.kosmoImgFallback = function(img) {
   img.dataset.kosmoSvgApplied = '1';
   img.onerror = null;
   img.src = "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='90' viewBox='0 0 320 90'%3E%3Crect width='320' height='90' rx='10' fill='%23ffffff'/%3E%3Crect x='10' y='12' width='66' height='66' rx='10' fill='%23c92a2a'/%3E%3Ctext x='43' y='55' text-anchor='middle' fill='%23ffffff' font-family='Arial,sans-serif' font-size='28' font-weight='900'%3EGK%3C/text%3E%3Ctext x='90' y='44' fill='%23111417' font-family='Arial,sans-serif' font-size='21' font-weight='900'%3EGIN%C3%81SIO KOSMO%3C/text%3E%3Ctext x='90' y='68' fill='%23c92a2a' font-family='Arial,sans-serif' font-size='12' font-weight='700'%3EPRAIA %C2%B7 TERRA BRANCA%3C/text%3E%3C/svg%3E";
-};
-</script>
+};</script>
 
 <script>
 (function() {
@@ -4433,8 +4421,7 @@ window.kosmoImgFallback = function(img) {
     enhancePaymentsAdminControls();
     renderStaffDelegationMatrix();
   }, 1500);
-})();
-</script>
+})();</script>
 
 <script>
 (function() {
@@ -4831,8 +4818,7 @@ window.kosmoImgFallback = function(img) {
   }
 
   setInterval(renderCentralArquivos, 1500);
-})();
-</script>
+})();</script>
 
 <script>
 (function() {
@@ -5365,8 +5351,7 @@ window.kosmoImgFallback = function(img) {
 
   window.kosmoRefreshCentralNow = renderUnifiedAdminFiles;
   setInterval(renderUnifiedAdminFiles, 1500);
-})();
-</script>
+})();</script>
 
 <script>
 (function() {
@@ -5608,8 +5593,7 @@ window.kosmoImgFallback = function(img) {
     injectExpenseClipButton();
     syncSalariesIntoCentral();
   }, 1500);
-})();
-</script>
+})();</script>
 
 <script>
 (function() {
@@ -5926,8 +5910,7 @@ window.kosmoImgFallback = function(img) {
     renderLojaSalesPanel();
     injectSalesFolderIntoCentral();
   }, 1500);
-})();
-</script>
+})();</script>
 
 <script>
 (function() {
@@ -6153,8 +6136,7 @@ if (statusEl && !silent) {
     } catch (_) {}
   })();
   setTimeout(function() { kosmoPullCloudNow(true); }, 1800);
-})();
-</script>
+})();</script>
 
 <script>
 (function() {
@@ -6226,8 +6208,7 @@ if (statusEl && !silent) {
       }
     }
   }, 1500);
-})();
-</script>
+})();</script>
 
 <script>
 (function() {
@@ -6255,8 +6236,7 @@ if (statusEl && !silent) {
       });
     }
   }, 1000);
-})();
-</script>
+})();</script>
 
 <script>
 window.kosmoApplyMembersNow = function(arr) {
@@ -6308,8 +6288,7 @@ document.addEventListener('click', function(ev) {
   if (navBtn && (navBtn.getAttribute('onclick') || '').includes("'membros'")) {
     setTimeout(function() { window.kosmoApplyMembersNow(); }, 80);
   }
-}, true);
-</script>
+}, true);</script>
 
 <script>
 (function() {
@@ -6346,8 +6325,7 @@ document.addEventListener('click', function(ev) {
       return res;
     };
   }
-})();
-</script>
+})();</script>
 
 
 
@@ -6470,8 +6448,7 @@ document.addEventListener('click', function(ev) {
   } else {
     setTimeout(runInitialStabilize, 350);
   }
-})();
-</script>
+})();</script>
 <script>
 // <!-- KOSMO_MANUTENCAO_SYNC_AND_ACTIONS -->
 (function() {
@@ -6669,8 +6646,7 @@ document.addEventListener('click', function(ev) {
 
   setTimeout(renderMaintenancePanel, 400);
   setInterval(renderMaintenancePanel, 2000);
-})();
-</script>
+})();</script>
 <script>
 // <!-- KOSMO_CHAT_FEED_ONLINE_PANEL -->
 (function() {
@@ -6947,8 +6923,7 @@ document.addEventListener('click', function(ev) {
       window.kosmoOpenChatFeed();
     }
   }, true);
-})();
-</script>
+})();</script>
 <script>
 // <!-- KOSMO_SAFE_STORAGE_QUOTA_GUARD -->
 (function() {
@@ -7009,8 +6984,7 @@ document.addEventListener('click', function(ev) {
       }
     };
   }
-})();
-</script>
+})();</script>
 <script>
 // <!-- KOSMO_ADMIN_STAFF_FULL_CONTROL -->
 (function() {
@@ -7543,8 +7517,7 @@ document.addEventListener('click', function(ev) {
         };
       }
 
-    })();
-</script>
+    })();</script>
 <script>
 // <!-- KOSMO_LOJA_SUBMENU_VIEWS -->
 (function() {
@@ -8498,8 +8471,7 @@ document.addEventListener('click', function(ev) {
       setTimeout(purgeBadEntriesEverywhere, 250);
       setInterval(purgeBadEntriesEverywhere, 1000);
 
-    })();
-</script>
+    })();</script>
 <script>
 // <!-- KOSMO_TOTEM_OVAL_60S_SYNC -->
 (function() {
@@ -9644,8 +9616,7 @@ document.addEventListener('DOMContentLoaded', function() {
     renderizarCartaoECheckinsStaff();
     atualizarTabelaCheckinsPorPeriodo();
   }, 2000);
-})();
-</script>
+})();</script>
 
 <script id="kosmo-staff-cards-admin-v1">
 (function() {
@@ -9902,8 +9873,7 @@ document.addEventListener('DOMContentLoaded', function() {
   }, 400);
 
   setInterval(renderStaffCardsAdmin, 1500);
-})();
-</script>
+})();</script>
 
 <script id="kosmo-enter-teclado-acesso-v2">
 (function() {
@@ -9967,8 +9937,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   const mo = new MutationObserver(ligarEnterNosCamposDeAcesso);
   mo.observe(document.documentElement, { childList: true, subtree: true });
-})();
-</script>
+})();</script>
 
 <script id="kosmo-staff-photo-fix-v1">
 (function() {
@@ -10072,8 +10041,7 @@ document.addEventListener('DOMContentLoaded', function() {
       }
     }, 120);
   }, true);
-})();
-</script>
+})();</script>
 
 <script id="kosmo-staff-photo-stable-preview-v2">
 (function() {
@@ -10313,8 +10281,7 @@ document.addEventListener('DOMContentLoaded', function() {
     obs.observe(document.body, { childList: true, subtree: true });
   }
   setInterval(aplicarFotosNosCartoesVisiveis, 2500);
-})();
-</script>
+})();</script>
 
 <script id="kosmo-staff-permissions-enforcer-v1">
 (function() {
@@ -10469,8 +10436,7 @@ document.addEventListener('DOMContentLoaded', function() {
     obs.observe(document.body, { childList: true, subtree: true });
   }
   setInterval(aplicarPermissoesStaff, 2000);
-})();
-</script>
+})();</script>
 
 <script id="kosmo-auto-qr-codes-members-staff-v1">
 (function() {
@@ -10584,8 +10550,7 @@ document.addEventListener('DOMContentLoaded', function() {
     obs.observe(document.body, { childList: true, subtree: true });
   }
   setInterval(aplicarCodigosAutomaticosSemAlterarGymmer, 2500);
-})();
-</script>
+})();</script>
 
 
 
@@ -10721,8 +10686,7 @@ document.addEventListener('DOMContentLoaded', function() {
     obs.observe(document.body, { childList: true, subtree: true });
   }
   setInterval(renderCode128RealNosCartoesStaff, 2000);
-})();
-</script>
+})();</script>
 
 <script id="kosmo-index-pica-ponto-sync-v1">
 (function() {
@@ -10777,8 +10741,7 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   setInterval(sincronizarPicaPontoNaVista, 1500);
-})();
-</script>
+})();</script>
 
 <script id="kosmo-staff-fecho-conta-v1">
 (function() {
@@ -11333,8 +11296,7 @@ document.addEventListener('DOMContentLoaded', function() {
     setTimeout(montarSecaoFechoConta, 300);
   }
   setInterval(renderizarListaFechos, 3000);
-})();
-</script>
+})();</script>
 
 <script id="kosmo-fecho-vista-turno-v1">
 (function() {
@@ -11381,8 +11343,7 @@ document.addEventListener('DOMContentLoaded', function() {
   } else {
     document.addEventListener('DOMContentLoaded', () => setTimeout(atualizarVisibilidadeFecho, 200));
   }
-})();
-</script>
+})();</script>
 
 <script id="kosmo-strict-staff-acl-v1">
 (function() {
@@ -11595,8 +11556,7 @@ document.addEventListener('DOMContentLoaded', function() {
   } else {
     document.addEventListener('DOMContentLoaded', () => setTimeout(aplicarSegurancaEstritaMenu, 200));
   }
-})();
-</script>
+})();</script>
 
 <script id="kosmo-recibo-cliente-formatos-v1">
 (function() {
@@ -11786,8 +11746,7 @@ document.addEventListener('DOMContentLoaded', function() {
   } else {
     document.addEventListener('DOMContentLoaded', () => setTimeout(injetarBotoesFormatoRecibo, 250));
   }
-})();
-</script>
+})();</script>
 
 <script id="kosmo-admin-central-arquivos-tab-v1">
 (function() {
@@ -12421,8 +12380,7 @@ document.addEventListener('DOMContentLoaded', function() {
   } else {
     document.addEventListener('DOMContentLoaded', () => setTimeout(() => { esconderCentralAntigaEmOutrasAbas(); garantirBotaoMenuAdmin(); }, 250));
   }
-})();
-</script>
+})();</script>
 
 <script id="kosmo-pica-ponto-pagamentos-fix-v3">
 (function() {
@@ -12651,8 +12609,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     return win;
   };
-})();
-</script>
+})();</script>
 
 
 <script id="kosmo-cargos-ginasio-cartao-v2">
@@ -12893,8 +12850,7 @@ document.addEventListener('DOMContentLoaded', function() {
   } else {
     document.addEventListener('DOMContentLoaded', () => setTimeout(() => { popularSelectsCargos(); sincronizarVisualCartoesETabelas(); }, 200));
   }
-})();
-</script>
+})();</script>
 
 <script id="kosmo-suprime-alerta-codigo-v1">
 (function() {
@@ -12926,8 +12882,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     return origAlert(msg);
   };
-})();
-</script>
+})();</script>
 
 <script id="kosmo-pendentes-em-membros-ativos-v1">
 (function() {
@@ -13141,8 +13096,7 @@ document.addEventListener('DOMContentLoaded', function() {
   } else {
     document.addEventListener('DOMContentLoaded', () => setTimeout(renderizarPainelPendentesEmAtivos, 250));
   }
-})();
-</script>
+})();</script>
 
 
 <script id="kosmo-central-arquivos-envio-admin-v1">
@@ -13352,8 +13306,7 @@ document.addEventListener('DOMContentLoaded', function() {
   } else {
     document.addEventListener('DOMContentLoaded', () => setTimeout(sincronizarControlesCentralAdmin, 200));
   }
-})();
-</script>
+})();</script>
 
 
 <script id="kosmo-funcionario-emissor-arquivo-v1">
@@ -13502,8 +13455,7 @@ document.addEventListener('DOMContentLoaded', function() {
   } else {
     document.addEventListener('DOMContentLoaded', () => setTimeout(anotarEmissorAoLadoDoArquivo, 250));
   }
-})();
-</script>
+})();</script>
 
 
 <script id="kosmo-olho-ver-documentos-v1">
@@ -14135,8 +14087,7 @@ document.addEventListener('DOMContentLoaded', function() {
   } else {
     document.addEventListener('DOMContentLoaded', () => setTimeout(sincronizarOlhosEmLinhasValidas, 200));
   }
-})();
-</script>
+})();</script>
 
 
 <script id="kosmo-ocultar-faixa-arquivos-fora-aba-v1">
@@ -14225,8 +14176,7 @@ document.addEventListener('DOMContentLoaded', function() {
   } else {
     document.addEventListener('DOMContentLoaded', () => setTimeout(atualizarVisibilidadeFaixaArquivos, 200));
   }
-})();
-</script>
+})();</script>
 
 
 
@@ -14461,7 +14411,6 @@ document.addEventListener('DOMContentLoaded', function() {
   }, true);
 
   setTimeout(atualizarTudo, 250);
-})();
-</script>
+})();</script>
 </body>
 </html>
