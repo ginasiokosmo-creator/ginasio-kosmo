@@ -13684,12 +13684,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
 
 
+
 <script id="kosmo-persistencia-pagamentos-arquivos-v1">
 (function() {
   const CHAVE_PAG = 'kosmo_pagamentos_persistidos_v1';
-  let timerExec = null;
-  let bloqueioSync = false;
-  let ultimaAssinatura = '';
+  let ocupado = false;
+  let ultimoApl = 0;
 
   function esc(v) {
     return String(v || '')
@@ -13733,43 +13733,34 @@ document.addEventListener('DOMContentLoaded', function() {
     return true;
   }
 
-  function lerTodosPagamentos() {
+  function lerLista() {
     const lista = [];
-
-    function pushItem(rawItem) {
-      if (!rawItem || typeof rawItem !== 'object') return;
-      const nomeRaw = rawItem.memberName || rawItem.clientName || rawItem.membro || rawItem.cliente || rawItem.name || rawItem.nome || '';
+    function add(raw) {
+      if (!raw || typeof raw !== 'object') return;
+      const nomeRaw = raw.memberName || raw.clientName || raw.membro || raw.cliente || raw.name || raw.nome || '';
       const nome = String(nomeRaw).replace(/\s*\([^)]*\)\s*$/, '').trim();
       if (!nomeValido(nome)) return;
-
-      const data = String(rawItem.date || rawItem.data || new Date().toLocaleDateString('pt-PT')).trim();
-      const valRaw = String(rawItem.amount || rawItem.valor || rawItem.total || '0').trim();
-      const digits = valRaw.replace(/[^\d]/g, '');
-
-      const duplicado = lista.some((x) =>
-        norm(x.membro) === norm(nome) &&
-        x.data === data &&
-        String(x.valor || '').replace(/[^\d]/g, '') === digits
-      );
-      if (!duplicado) {
-        lista.push({
-          ref: String(rawItem.ref || rawItem.id || rawItem.invoiceId || ('FAT-' + (lista.length + 1))),
-          data: data,
-          mes: String(rawItem.month || rawItem.mes || ''),
-          membro: nome,
-          valor: valRaw,
-          metodo: String(rawItem.method || rawItem.metodo || 'Numerário'),
-          estado: String(rawItem.status || rawItem.estado || 'Pago'),
-          emitidoPor: String(rawItem.emitidoPor || 'Silvio Cabral (ADMIN)')
-        });
-      }
+      const data = String(raw.date || raw.data || new Date().toLocaleDateString('pt-PT')).trim();
+      const valRaw = String(raw.amount || raw.valor || raw.total || '0').trim();
+      const dig = valRaw.replace(/[^\d]/g, '');
+      if (lista.some((x) => norm(x.membro) === norm(nome) && x.data === data && String(x.valor || '').replace(/[^\d]/g, '') === dig)) return;
+      lista.push({
+        ref: String(raw.ref || raw.id || raw.invoiceId || ('FAT-' + (lista.length + 1))),
+        data: data,
+        mes: String(raw.month || raw.mes || ''),
+        membro: nome,
+        valor: valRaw,
+        metodo: String(raw.method || raw.metodo || 'Numerário'),
+        estado: String(raw.status || raw.estado || 'Pago'),
+        emitidoPor: String(raw.emitidoPor || 'Silvio Cabral (ADMIN)')
+      });
     }
 
     try {
-      const esp = localStorage.getItem(CHAVE_PAG);
-      if (esp) {
-        const parsed = JSON.parse(esp);
-        if (Array.isArray(parsed)) parsed.forEach(pushItem);
+      const r = localStorage.getItem(CHAVE_PAG);
+      if (r) {
+        const p = JSON.parse(r);
+        if (Array.isArray(p)) p.forEach(add);
       }
     } catch (_) {}
 
@@ -13779,8 +13770,8 @@ document.addEventListener('DOMContentLoaded', function() {
         const kd = JSON.parse(kdRaw);
         const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
         if (raiz && typeof raiz === 'object') {
-          ['payments', 'pagamentos', 'invoices', 'faturas', 'archivos', 'arquivosPagamentos'].forEach((k) => {
-            if (Array.isArray(raiz[k])) raiz[k].forEach(pushItem);
+          ['payments', 'pagamentos', 'invoices', 'faturas'].forEach((k) => {
+            if (Array.isArray(raiz[k])) raiz[k].forEach(add);
           });
         }
       }
@@ -13789,13 +13780,10 @@ document.addEventListener('DOMContentLoaded', function() {
     return lista;
   }
 
-  function gravarTodosPagamentos(lista) {
+  function guardarLista(lista) {
     const validos = (Array.isArray(lista) ? lista : []).filter((x) => x && nomeValido(x.membro));
-    bloqueioSync = true;
-    try {
-      localStorage.setItem(CHAVE_PAG, JSON.stringify(validos));
-    } catch (_) {}
-
+    ocupado = true;
+    try { localStorage.setItem(CHAVE_PAG, JSON.stringify(validos)); } catch (_) {}
     try {
       const kdRaw = localStorage.getItem('kosmo_data');
       if (kdRaw) {
@@ -13817,14 +13805,12 @@ document.addEventListener('DOMContentLoaded', function() {
         }
       }
     } catch (_) {}
-    ultimaAssinatura = '';
-    setTimeout(() => { bloqueioSync = false; }, 120);
+    setTimeout(() => { ocupado = false; }, 100);
   }
 
-  function capturarDoFormulario() {
+  function capturarForm() {
     const selects = Array.from(document.querySelectorAll('select')).filter((s) => s.offsetParent !== null);
     const inputs = Array.from(document.querySelectorAll('input')).filter((i) => i.offsetParent !== null);
-
     let membro = '';
     for (const sel of selects) {
       if (!sel.selectedOptions || !sel.selectedOptions[0]) continue;
@@ -13832,39 +13818,27 @@ document.addEventListener('DOMContentLoaded', function() {
       if (!txt || /^--\s*selecione/i.test(norm(txt))) continue;
       if (/numerario|dinheiro|transferencia|vinti4|cartao/i.test(norm(txt))) continue;
       const cand = txt.replace(/\s*\([^)]*\)\s*$/, '').trim();
-      if (nomeValido(cand)) {
-        membro = cand;
-        break;
-      }
+      if (nomeValido(cand)) { membro = cand; break; }
     }
-
     let valor = '';
     for (const inp of inputs) {
       const meta = norm((inp.id || '') + ' ' + (inp.name || '') + ' ' + (inp.placeholder || ''));
-      if (/valor|ecv|cve|montante|preco/.test(meta) && String(inp.value || '').trim()) {
-        valor = String(inp.value).trim();
-        break;
-      }
+      if (/valor|ecv|cve|montante|preco/.test(meta) && String(inp.value || '').trim()) { valor = String(inp.value).trim(); break; }
     }
     if (!valor) {
       const num = inputs.find((i) => i.type === 'number' && String(i.value || '').trim());
       if (num) valor = String(num.value).trim();
     }
-
     let metodo = 'Numerário';
     for (const sel of selects) {
       if (!sel.selectedOptions || !sel.selectedOptions[0]) continue;
       const txt = sel.selectedOptions[0].textContent.trim();
-      if (/numerario|dinheiro|transferencia|vinti4|cartao/i.test(norm(txt))) {
-        metodo = txt.split('/')[0].trim() || txt;
-        break;
-      }
+      if (/numerario|dinheiro|transferencia|vinti4|cartao/i.test(norm(txt))) { metodo = txt.split('/')[0].trim() || txt; break; }
     }
-
     if (!nomeValido(membro) && !valor) return null;
     const agora = new Date();
     const mesExt = agora.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
-    const atual = lerTodosPagamentos();
+    const atual = lerLista();
     return {
       ref: 'FAT-' + (atual.length + 1),
       data: agora.toLocaleDateString('pt-PT'),
@@ -13877,64 +13851,20 @@ document.addEventListener('DOMContentLoaded', function() {
     };
   }
 
-  function absorverLinhasVisiveis() {
-    const lista = lerTodosPagamentos();
-    let alterou = false;
+  function aplicarUmaVez() {
+    if (ocupado) return;
+    const agoraMs = Date.now();
+    if (agoraMs - ultimoApl < 500) return;
 
-    document.querySelectorAll('table tbody tr').forEach((tr) => {
-      const tds = Array.from(tr.querySelectorAll('td')).map((td) => {
-        const c = td.cloneNode(true);
-        c.querySelectorAll('button, a, .kosmo-olho-ver-btn, .kosmo-share-group, .kosmo-emissor-badge').forEach((b) => b.remove());
-        return (c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim();
-      });
+    const lista = lerLista();
+    if (!lista.length) return;
 
-      if (tds.length >= 3 && /^\d{2}\/\d{2}\/\d{4}$/.test(tds[0])) {
-        const nome = tds[1].replace(/\s*\([^)]*\)\s*$/, '').trim();
-        if (!nomeValido(nome)) return;
-        const val = tds[2];
-        const existe = lista.some((x) =>
-          norm(x.membro) === norm(nome) &&
-          x.data === tds[0] &&
-          String(x.valor || '').replace(/[^\d]/g, '') === val.replace(/[^\d]/g, '')
-        );
-        if (!existe) {
-          const agora = new Date();
-          const mesExt = agora.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
-          lista.push({
-            ref: 'FAT-' + (lista.length + 1),
-            data: tds[0],
-            mes: mesExt.charAt(0).toUpperCase() + mesExt.slice(1),
-            membro: nome,
-            valor: val,
-            metodo: tds[3] || 'Numerário',
-            estado: 'Pago',
-            emitidoPor: 'Silvio Cabral (ADMIN)'
-          });
-          alterou = true;
-        }
-      }
-    });
-
-    if (alterou) gravarTodosPagamentos(lista);
-    return lista;
-  }
-
-  function sincronizarUmaVez() {
-    if (bloqueioSync) return;
     const area = document.querySelector('main, .main-content, #app') || document.body;
     if (!area) return;
 
-    const lista = absorverLinhasVisiveis();
-    if (!lista.length) return;
-
-    const txtArea = norm(area.innerText || '');
-    const naCentral = txtArea.includes('central de arquivos do administrador');
-    const sig = JSON.stringify(lista) + '|' + (naCentral ? '1' : '0') + '|' + area.querySelectorAll('table tbody tr').length;
-    if (sig === ultimaAssinatura) return;
-
-    bloqueioSync = true;
+    ocupado = true;
+    ultimoApl = agoraMs;
     try {
-      // 1. Controlo Total de Pagamentos & Faturas
       const cabCtrl = Array.from(area.querySelectorAll('h2, h3, h4, div')).find((el) =>
         /controlo\s+total\s+de\s+pagamentos\s*&\s*faturas/i.test((el.textContent || '').trim())
       );
@@ -13969,8 +13899,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
       }
 
-      // 2. Central de Arquivos: pasta Pagamentos & Faturas
-      if (naCentral) {
+      if (norm(area.innerText || '').includes('central de arquivos do administrador')) {
         const btnPag = Array.from(area.querySelectorAll('button, a, [role="tab"]')).find((el) =>
           /^pagamentos\s*&\s*faturas/i.test(norm(el.textContent || ''))
         );
@@ -13980,7 +13909,6 @@ document.addEventListener('DOMContentLoaded', function() {
             numSpan.textContent = String(lista.length);
           }
         }
-
         const tbodyArq = area.querySelector('table tbody');
         if (tbodyArq) {
           const vazias = Array.from(tbodyArq.querySelectorAll('tr')).filter((r) => {
@@ -14007,44 +13935,34 @@ document.addEventListener('DOMContentLoaded', function() {
           }
         }
       }
-
-      ultimaAssinatura = JSON.stringify(lista) + '|' + (naCentral ? '1' : '0') + '|' + area.querySelectorAll('table tbody tr').length;
     } finally {
-      setTimeout(() => { bloqueioSync = false; }, 140);
+      setTimeout(() => { ocupado = false; }, 200);
     }
   }
 
   document.addEventListener('click', (ev) => {
-    const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
-    if (!btn) return;
-    const rot = norm(btn.innerText || btn.textContent || '');
+    if (ocupado) return;
+    const el = ev.target && ev.target.closest ? ev.target.closest('button, a') : null;
+    if (!el) return;
+    const rot = norm(el.innerText || el.textContent || '');
     if (/emitir\s+recibo|registar\s+pagamento|guardar\s+pagamento|confirmar\s+pagamento/.test(rot)) {
-      const cap = capturarDoFormulario();
+      const cap = capturarForm();
       if (cap) {
-        const lista = lerTodosPagamentos();
+        const lista = lerLista();
         cap.ref = 'FAT-' + (lista.length + 1);
         lista.push(cap);
-        gravarTodosPagamentos(lista);
-        setTimeout(sincronizarUmaVez, 160);
+        guardarLista(lista);
+        setTimeout(aplicarUmaVez, 250);
       }
+    } else if (el.closest('aside, nav') || /pagamentos|arquivos|faturas/.test(rot)) {
+      setTimeout(aplicarUmaVez, 350);
     }
   }, true);
 
-  function agendar() {
-    if (bloqueioSync) return;
-    if (timerExec) clearTimeout(timerExec);
-    timerExec = setTimeout(sincronizarUmaVez, 260);
-  }
-
-  const obs = new MutationObserver(() => agendar());
-  if (document.body) {
-    obs.observe(document.body, { childList: true, subtree: true });
-  }
-
   if (document.readyState !== 'loading') {
-    setTimeout(sincronizarUmaVez, 350);
+    setTimeout(aplicarUmaVez, 400);
   } else {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(sincronizarUmaVez, 350));
+    document.addEventListener('DOMContentLoaded', () => setTimeout(aplicarUmaVez, 400));
   }
 })();
 </script>
