@@ -3621,11 +3621,44 @@
     }
 
     async function deleteMember(memberId) {
-      const m = encontrarMembroPorId(memberId);
+      const m = typeof encontrarMembroPorId === 'function'
+        ? encontrarMembroPorId(memberId)
+        : (Array.isArray(members) ? members.find(item => String(item.id) === String(memberId)) : null);
       const label = m && m.name ? `"${m.name}"` : 'este membro';
       if (!confirm(`Tem certeza que deseja eliminar ${label}?`)) return;
-      members = members.filter(item => String(item.id) !== String(memberId));
+
+      const alvo = m || { id: memberId };
+      if (typeof window.kosmoMarcarExcluido === 'function') {
+        try { window.kosmoMarcarExcluido('membros', alvo); } catch (_) {}
+        try { window.kosmoMarcarExcluido('geral', alvo); } catch (_) {}
+      }
+
+      members = (Array.isArray(members) ? members : []).filter(item => {
+        if (!item) return false;
+        if (String(item.id) === String(memberId)) return false;
+        if (typeof window.kosmoEstaExcluido === 'function') {
+          if (window.kosmoEstaExcluido('membros', item) || window.kosmoEstaExcluido('geral', item)) return false;
+        }
+        return true;
+      });
       window.members = members;
+
+      try {
+        const refId = String(memberId || '').trim().toLowerCase();
+        const refCod = String((m && (m.barcode || m.codigo)) || '').trim().toLowerCase();
+        const refNome = String((m && m.name) || '').trim().toLowerCase();
+        document.querySelectorAll('[data-member-id], [data-id], [class*="cartao" i], [class*="card" i], tr').forEach((el) => {
+          const dId = String((el.dataset && (el.dataset.memberId || el.dataset.id)) || '').trim().toLowerCase();
+          const txt = String(el.textContent || '').toLowerCase();
+          const bateId = refId && dId === refId;
+          const bateCod = refCod && txt.includes(refCod);
+          const bateNome = refNome && refNome.length >= 4 && txt.includes(refNome) && !el.closest('#members-table-body');
+          if (bateId || bateCod || bateNome) {
+            try { el.remove(); } catch (_) { el.style.display = 'none'; }
+          }
+        });
+      } catch (_) {}
+
       await saveAll();
       renderAll();
       populateSelects();
