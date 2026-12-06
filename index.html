@@ -13688,6 +13688,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
 
 
+
 <script id="kosmo-persistencia-pagamentos-arquivos-v1">
 (function() {
   const CHAVE_ESPELHO = 'kosmo_pagamentos_persistidos_v1';
@@ -13753,6 +13754,9 @@ document.addEventListener('DOMContentLoaded', function() {
       if (!existe) lista.push(p);
     }
 
+    if (Array.isArray(window.payments)) window.payments.forEach(add);
+    if (Array.isArray(window.pagamentos)) window.pagamentos.forEach(add);
+
     try {
       const sp = localStorage.getItem('kosmo_safe_pay');
       if (sp) {
@@ -13785,14 +13789,18 @@ document.addEventListener('DOMContentLoaded', function() {
     return lista;
   }
 
-  function gravarGuardados(lista) {
+  function aplicarGlobais(lista) {
     const limpa = (Array.isArray(lista) ? lista : [])
       .map((item, i) => normalizarPagamento(item, i))
       .filter(Boolean);
 
-    travado = true;
-    try { localStorage.setItem('kosmo_safe_pay', JSON.stringify(limpa)); } catch (_) {}
-    try { localStorage.setItem(CHAVE_ESPELHO, JSON.stringify(limpa)); } catch (_) {}
+    if (!Array.isArray(window.payments)) window.payments = [];
+    window.payments.length = 0;
+    limpa.forEach((p) => window.payments.push(p));
+
+    if (!Array.isArray(window.pagamentos)) window.pagamentos = [];
+    window.pagamentos.length = 0;
+    limpa.forEach((p) => window.pagamentos.push(p));
 
     try {
       if (typeof payments !== 'undefined' && Array.isArray(payments)) {
@@ -13801,13 +13809,14 @@ document.addEventListener('DOMContentLoaded', function() {
       }
     } catch (_) {}
 
-    try {
-      if (Array.isArray(window.payments)) {
-        window.payments.length = 0;
-        limpa.forEach((p) => window.payments.push(p));
-      }
-    } catch (_) {}
+    return limpa;
+  }
 
+  function gravarGuardados(lista) {
+    const limpa = aplicarGlobais(lista);
+    travado = true;
+    try { localStorage.setItem('kosmo_safe_pay', JSON.stringify(limpa)); } catch (_) {}
+    try { localStorage.setItem(CHAVE_ESPELHO, JSON.stringify(limpa)); } catch (_) {}
     setTimeout(() => { travado = false; }, 120);
   }
 
@@ -13841,15 +13850,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
     travado = true;
     try {
+      const limpa = aplicarGlobais(guardados);
       try {
-        if (typeof payments !== 'undefined' && Array.isArray(payments) && payments.length === 0) {
-          guardados.forEach((p) => payments.push(p));
-        }
-      } catch (_) {}
-
-      try {
-        localStorage.setItem('kosmo_safe_pay', JSON.stringify(guardados));
-        localStorage.setItem(CHAVE_ESPELHO, JSON.stringify(guardados));
+        localStorage.setItem('kosmo_safe_pay', JSON.stringify(limpa));
+        localStorage.setItem(CHAVE_ESPELHO, JSON.stringify(limpa));
       } catch (_) {}
 
       if (typeof window.renderPayments === 'function') {
@@ -13901,14 +13905,17 @@ document.addEventListener('DOMContentLoaded', function() {
         setTimeout(reidratarUmaVez, 220);
       }
     } else if (el.closest('aside, nav') || /pagamentos|arquivos|faturas/.test(rot)) {
-      setTimeout(reidratarUmaVez, 300);
+      setTimeout(reidratarUmaVez, 250);
     }
   }, true);
 
+  // Popula window.payments logo ao iniciar o script
+  aplicarGlobais(lerGuardados());
+
   if (document.readyState !== 'loading') {
-    setTimeout(reidratarUmaVez, 350);
+    setTimeout(reidratarUmaVez, 300);
   } else {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(reidratarUmaVez, 350));
+    document.addEventListener('DOMContentLoaded', () => setTimeout(reidratarUmaVez, 300));
   }
 })();
 </script>
