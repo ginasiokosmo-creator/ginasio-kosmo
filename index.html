@@ -1394,62 +1394,95 @@
             const tblRes = await supabaseClient.from('kosmo_membros').select('*');
             if (!tblRes.error && Array.isArray(tblRes.data)) data = tblRes.data;
           } catch (_) {}
-          let stateRow = null;
+
+          let payloadKosmo = null;
+          let payloadApp = null;
           try {
             const stRes = await supabaseClient
               .from('kosmo_data')
               .select('payload')
               .eq('id', 'main_state')
               .maybeSingle();
-            if (stRes && stRes.data) stateRow = stRes.data;
+            if (stRes && stRes.data && stRes.data.payload && typeof stRes.data.payload === 'object') {
+              payloadKosmo = stRes.data.payload;
+            }
           } catch (_) {}
-          if (!stateRow || !stateRow.payload || !Array.isArray(stateRow.payload.members) || stateRow.payload.members.length === 0) {
-            try {
-              const appRes = await supabaseClient
-                .from('app_data')
-                .select('payload')
-                .eq('id', 'main_state')
-                .maybeSingle();
-              if (appRes && appRes.data && appRes.data.payload && Array.isArray(appRes.data.payload.members) && appRes.data.payload.members.length > 0) {
-                stateRow = Object.assign({}, stateRow || {}, {
-                  payload: Object.assign({}, (stateRow && stateRow.payload) || {}, appRes.data.payload)
-                });
-              }
-            } catch (_) {}
-          }
 
-          if (stateRow && stateRow.payload && typeof stateRow.payload === 'object') {
-            const p = stateRow.payload;
+          try {
+            const appRes = await supabaseClient
+              .from('app_data')
+              .select('payload')
+              .eq('id', 'main_state')
+              .maybeSingle();
+            if (appRes && appRes.data && appRes.data.payload && typeof appRes.data.payload === 'object') {
+              payloadApp = appRes.data.payload;
+            }
+          } catch (_) {}
+
+          const p = Object.assign({}, payloadApp || {}, payloadKosmo || {});
+          const mergeFn = (typeof mesclarPorIdOuCodigo === 'function')
+            ? mesclarPorIdOuCodigo
+            : (atual, novo) => Array.isArray(novo) && novo.length ? novo : atual;
+
+          if (Object.keys(p).length > 0) {
             if (Array.isArray(p.members) && p.members.length > 0) {
-              members = typeof mesclarPorIdOuCodigo === 'function'
-                ? mesclarPorIdOuCodigo(members, p.members, true)
-                : p.members;
+              members = mergeFn(members, p.members, true);
               window.members = members;
               try { localStorage.setItem('kosmo_safe_m', JSON.stringify(members)); } catch (_) {}
             }
             if (Array.isArray(p.staffs) && p.staffs.length > 0) {
-              staffs = typeof mesclarPorIdOuCodigo === 'function'
-                ? mesclarPorIdOuCodigo(staffs, p.staffs, true)
-                : p.staffs;
+              staffs = mergeFn(staffs, p.staffs, true);
               window.staffs = staffs;
               try { localStorage.setItem('kosmo_safe_st', JSON.stringify(staffs)); } catch (_) {}
             }
             if (Array.isArray(p.pendingRegistrations) && p.pendingRegistrations.length > 0) {
-              pendingRegistrations = mesclarPorIdOuCodigo(pendingRegistrations, p.pendingRegistrations, true);
+              pendingRegistrations = mergeFn(pendingRegistrations, p.pendingRegistrations, true);
               window.pendingRegistrations = pendingRegistrations;
               try { localStorage.setItem('kosmo_safe_pendings', JSON.stringify(pendingRegistrations)); } catch (_) {}
-              try { if (typeof renderPendingBadge === 'function') renderPendingBadge(); } catch (_) {}
-              try { if (typeof renderPendings === 'function') renderPendings(); } catch (_) {}
-              try { if (typeof renderizarCentralArquivos === 'function') renderizarCentralArquivos(); } catch (_) {}
             }
             if (Array.isArray(p.plans) && p.plans.length > 0) {
-              plans = mesclarPorIdOuCodigo(plans, p.plans, true);
+              plans = mergeFn(plans, p.plans, true);
               window.plans = plans;
+              try { localStorage.setItem('kosmo_safe_p', JSON.stringify(plans)); } catch (_) {}
             }
             if (Array.isArray(p.products) && p.products.length > 0) {
-              products = mesclarPorIdOuCodigo(products, p.products, true);
+              products = mergeFn(products, p.products, true);
               window.products = products;
+              try { localStorage.setItem('kosmo_safe_pr', JSON.stringify(products)); } catch (_) {}
             }
+            if (Array.isArray(p.payments) && p.payments.length > 0) {
+              try { payments = mergeFn(payments, p.payments, true); } catch (_) {}
+              window.payments = Array.isArray(payments) ? payments : p.payments;
+              try { localStorage.setItem('kosmo_safe_pay', JSON.stringify(window.payments)); } catch (_) {}
+            }
+            if (Array.isArray(p.expenses) && p.expenses.length > 0) {
+              try { expenses = mergeFn(expenses, p.expenses, true); } catch (_) {}
+              window.expenses = Array.isArray(expenses) ? expenses : p.expenses;
+              try { localStorage.setItem('kosmo_safe_exp', JSON.stringify(window.expenses)); } catch (_) {}
+            }
+            if (Array.isArray(p.salaries) && p.salaries.length > 0) {
+              try { salaries = mergeFn(salaries, p.salaries, true); } catch (_) {}
+              window.salaries = Array.isArray(salaries) ? salaries : p.salaries;
+              try { localStorage.setItem('kosmo_safe_sal', JSON.stringify(window.salaries)); } catch (_) {}
+            }
+            if (Array.isArray(p.turnos) && p.turnos.length > 0) {
+              try { turnos = mergeFn(turnos, p.turnos, true); } catch (_) {}
+              window.turnos = Array.isArray(turnos) ? turnos : p.turnos;
+              try { localStorage.setItem('kosmo_safe_turnos', JSON.stringify(window.turnos)); } catch (_) {}
+            }
+            if (Array.isArray(p.shiftClosings) && p.shiftClosings.length > 0) {
+              try { shiftClosings = mergeFn(shiftClosings, p.shiftClosings, true); } catch (_) {}
+              window.shiftClosings = Array.isArray(shiftClosings) ? shiftClosings : p.shiftClosings;
+              try { localStorage.setItem('kosmo_shift_closings_v1', JSON.stringify(window.shiftClosings)); } catch (_) {}
+            }
+            if (Array.isArray(p.punches) && p.punches.length > 0) {
+              try { punches = mergeFn(punches, p.punches, true); } catch (_) {}
+              window.punches = Array.isArray(punches) ? punches : p.punches;
+              try { localStorage.setItem('kosmo_punches', JSON.stringify(window.punches)); } catch (_) {}
+            }
+            try {
+              localStorage.setItem('kosmo_data', JSON.stringify({ id: 'main_state', payload: p, updated_at: new Date().toISOString() }));
+            } catch (_) {}
           }
 
           if (data && data.length > 0) {
@@ -1467,23 +1500,20 @@
               docId: m.docId || '',
               studentDoc: m.studentDoc || ''
             }));
-            members = typeof mesclarPorIdOuCodigo === 'function'
-              ? mesclarPorIdOuCodigo(members, mappedTbl, true)
-              : (mappedTbl.length >= members.length ? mappedTbl : members);
-            window.members = members;
-            saveAll(true);
-            renderAll();
-          }
-          if (Array.isArray(members) && members.length > 0) {
+            members = mergeFn(members, mappedTbl, true);
             window.members = members;
             try { localStorage.setItem('kosmo_safe_m', JSON.stringify(members)); } catch (_) {}
-            renderAll();
           }
+
+          try { if (typeof renderAll === 'function') renderAll(); } catch (_) {}
+          try { if (typeof renderPendingBadge === 'function') renderPendingBadge(); } catch (_) {}
+          try { if (typeof renderPendings === 'function') renderPendings(); } catch (_) {}
+          try { if (typeof renderizarCentralArquivos === 'function') renderizarCentralArquivos(); } catch (_) {}
           updateCloudBadge(false);
         } catch (err) {
           updateCloudBadge(false);
         }
-      }, 1000);
+      }, 600);
     }
 
     
