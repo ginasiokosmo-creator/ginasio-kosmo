@@ -13689,10 +13689,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
 
 
+
 <script id="kosmo-persistencia-pagamentos-arquivos-v1">
 (function() {
   const CHAVE_ESPELHO = 'kosmo_pagamentos_persistidos_v1';
-  let travado = false;
+  let ocupada = false;
+  let vistaCentralAtiva = false;
 
   function norm(v) {
     return String(v || '')
@@ -13702,221 +13704,190 @@ document.addEventListener('DOMContentLoaded', function() {
       .trim();
   }
 
-  function nomeValido(nome) {
-    const n = norm(nome);
-    if (!n) return false;
-    if (/^--\s*selecione/.test(n) || /selecione\s+o\s+membro/.test(n)) return false;
-    if (n === 'membro / cliente' || n === 'membro/cliente' || n === 'cliente' || n === 'membro') return false;
-    if (/^fat-\d+$/i.test(n) || /^registo(\s*#?\s*\d*)?$/i.test(n)) return false;
-    if (n.includes('silvio cabraladmin') || n.includes('sem pagamentos') || n.includes('nenhum registo')) return false;
-    return true;
+  function fmtValor(v) {
+    const n = Number(String(v != null ? v : 0).replace(/[^0-9.-]+/g, '') || 0);
+    if (!Number.isFinite(n)) return '0,00 CVE';
+    return n.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' CVE';
   }
 
-  function normalizarPagamento(raw, idx) {
-    if (!raw || typeof raw !== 'object') return null;
-    const nomeRaw = raw.memberName || raw.member || raw.clientName || raw.cliente || raw.name || raw.nome || '';
-    const membro = String(nomeRaw).replace(/\s*\([^)]*\)\s*$/, '').trim();
-    if (!nomeValido(membro)) return null;
-
-    const valNum = Number(String(raw.amount != null ? raw.amount : (raw.valor != null ? raw.valor : 0)).replace(/[^0-9.-]+/g, '') || 0);
-    const data = String(raw.date || raw.data || new Date().toLocaleDateString('pt-PT')).trim();
-    const metodo = String(raw.method || raw.metodo || 'Numerário').trim();
-    const id = raw.id || (Date.now() + (idx || 0));
-
-    return {
-      id: id,
-      ref: String(raw.ref || raw.invoice || ('FAT-' + ((idx || 0) + 1))),
-      date: data,
-      data: data,
-      member: membro,
-      memberName: membro,
-      cliente: membro,
-      amount: Number.isFinite(valNum) ? valNum : 0,
-      valor: Number.isFinite(valNum) ? valNum : 0,
-      method: metodo,
-      metodo: metodo,
-      invoice: String(raw.invoice || raw.plan || ('Fatura · ' + metodo)),
-      status: String(raw.status || 'Pago'),
-      emitidoPor: String(raw.emitidoPor || 'Silvio Cabral (ADMIN)')
-    };
+  function lerDaTabelaHistorico() {
+    const tbody = document.getElementById('payments-table-body');
+    if (!tbody) return [];
+    const itens = [];
+    Array.from(tbody.querySelectorAll('tr')).forEach((tr, i) => {
+      const tds = tr.querySelectorAll('td');
+      if (tds.length < 3) return;
+      const data = (tds[0].textContent || '').trim();
+      const membroRaw = (tds[1].textContent || '').trim();
+      const membro = membroRaw.split('Emitido por')[0].trim() || membroRaw;
+      const valorNum = Number(String(tds[2].textContent || '0').replace(/[^\d,.-]/g, '').replace(',', '.') || 0);
+      const metodo = tds[3] ? (tds[3].textContent || 'Pago').trim() : 'Numerário';
+      if (membro) {
+        itens.push({
+          id: Date.now() + i,
+          ref: 'FAT-' + (i + 1),
+          date: data || new Date().toLocaleDateString('pt-PT'),
+          member: membro,
+          memberName: membro,
+          cliente: membro,
+          amount: Number.isFinite(valorNum) ? valorNum : 0,
+          method: metodo,
+          status: 'Pago'
+        });
+      }
+    });
+    return itens;
   }
 
-  function lerGuardados() {
+  function obterTodosPagamentos() {
     const lista = [];
     function add(item, i) {
-      const p = normalizarPagamento(item, i);
-      if (!p) return;
+      if (!item || typeof item !== 'object') return;
+      const membro = String(item.memberName || item.member || item.cliente || item.name || '').trim();
+      if (!membro) return;
+      const amt = Number(String(item.amount != null ? item.amount : (item.valor != null ? item.valor : 0)).replace(/[^0-9.-]+/g, '') || 0);
+      const dt = String(item.date || item.data || new Date().toLocaleDateString('pt-PT')).trim();
       const existe = lista.some((x) =>
-        norm(x.member) === norm(p.member) &&
-        x.date === p.date &&
-        Number(x.amount) === Number(p.amount)
+        norm(x.memberName) === norm(membro) &&
+        x.date === dt &&
+        Number(x.amount) === Number(amt)
       );
-      if (!existe) lista.push(p);
+      if (!existe) {
+        lista.push({
+          id: item.id || (Date.now() + i),
+          ref: String(item.ref || item.invoice || ('FAT-' + (lista.length + 1))),
+          date: dt,
+          member: membro,
+          memberName: membro,
+          cliente: membro,
+          amount: Number.isFinite(amt) ? amt : 0,
+          method: String(item.method || item.metodo || 'Numerário'),
+          invoice: String(item.invoice || ('FAT-' + (lista.length + 1))),
+          status: String(item.status || 'Pago')
+        });
+      }
     }
 
+    try {
+      if (typeof payments !== 'undefined' && Array.isArray(payments)) payments.forEach(add);
+    } catch (_) {}
     if (Array.isArray(window.payments)) window.payments.forEach(add);
     if (Array.isArray(window.pagamentos)) window.pagamentos.forEach(add);
 
     try {
       const sp = localStorage.getItem('kosmo_safe_pay');
       if (sp) {
-        const arr = JSON.parse(sp);
-        if (Array.isArray(arr)) arr.forEach(add);
+        const p = JSON.parse(sp);
+        if (Array.isArray(p)) p.forEach(add);
       }
     } catch (_) {}
 
     try {
       const esp = localStorage.getItem(CHAVE_ESPELHO);
       if (esp) {
-        const arr = JSON.parse(esp);
-        if (Array.isArray(arr)) arr.forEach(add);
+        const p = JSON.parse(esp);
+        if (Array.isArray(p)) p.forEach(add);
       }
     } catch (_) {}
 
-    try {
-      const kdRaw = localStorage.getItem('kosmo_data');
-      if (kdRaw) {
-        const kd = JSON.parse(kdRaw);
-        const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
-        if (raiz && typeof raiz === 'object') {
-          ['payments', 'pagamentos', 'invoices', 'faturas'].forEach((k) => {
-            if (Array.isArray(raiz[k])) raiz[k].forEach(add);
-          });
-        }
-      }
-    } catch (_) {}
+    if (!lista.length) {
+      lerDaTabelaHistorico().forEach(add);
+    }
 
     return lista;
   }
 
-  function aplicarGlobais(lista) {
-    const limpa = (Array.isArray(lista) ? lista : [])
-      .map((item, i) => normalizarPagamento(item, i))
-      .filter(Boolean);
-
-    if (!Array.isArray(window.payments)) window.payments = [];
-    window.payments.length = 0;
-    limpa.forEach((p) => window.payments.push(p));
-
-    if (!Array.isArray(window.pagamentos)) window.pagamentos = [];
-    window.pagamentos.length = 0;
-    limpa.forEach((p) => window.pagamentos.push(p));
-
+  function sincronizarGlobaisEStorage(lista) {
+    window.payments = lista.slice();
+    window.pagamentos = lista.slice();
     try {
       if (typeof payments !== 'undefined' && Array.isArray(payments)) {
         payments.length = 0;
-        limpa.forEach((p) => payments.push(p));
+        lista.forEach((x) => payments.push(x));
       }
     } catch (_) {}
-
-    return limpa;
-  }
-
-  function gravarGuardados(lista) {
-    const limpa = aplicarGlobais(lista);
-    travado = true;
-    try { localStorage.setItem('kosmo_safe_pay', JSON.stringify(limpa)); } catch (_) {}
-    try { localStorage.setItem(CHAVE_ESPELHO, JSON.stringify(limpa)); } catch (_) {}
-    setTimeout(() => { travado = false; }, 120);
-  }
-
-  function capturarFormularioPagamento() {
-    const elMembro = document.getElementById('pay-member');
-    const elValor = document.getElementById('pay-amount');
-    const elMetodo = document.getElementById('pay-method');
-
-    let membro = elMembro ? String(elMembro.value || '').replace(/\s*\([^)]*\)\s*$/, '').trim() : '';
-    let valor = elValor ? Number(String(elValor.value || '0').replace(/[^0-9.-]+/g, '') || 0) : 0;
-    let metodo = elMetodo ? String(elMetodo.value || 'Numerário').trim() : 'Numerário';
-
-    if (!nomeValido(membro) && (!Number.isFinite(valor) || valor <= 0)) return null;
-
-    return normalizarPagamento({
-      id: Date.now(),
-      date: new Date().toLocaleDateString('pt-PT'),
-      member: membro || 'Membro KOSMO',
-      memberName: membro || 'Membro KOSMO',
-      amount: Number.isFinite(valor) ? valor : 0,
-      method: metodo,
-      status: 'Pago',
-      emitidoPor: 'Silvio Cabral (ADMIN)'
-    }, 0);
-  }
-
-  function reidratarUmaVez() {
-    if (travado) return;
-    const guardados = lerGuardados();
-    if (!guardados.length) return;
-
-    travado = true;
     try {
-      const limpa = aplicarGlobais(guardados);
-      try {
-        localStorage.setItem('kosmo_safe_pay', JSON.stringify(limpa));
-        localStorage.setItem(CHAVE_ESPELHO, JSON.stringify(limpa));
-      } catch (_) {}
+      localStorage.setItem('kosmo_safe_pay', JSON.stringify(lista));
+      localStorage.setItem(CHAVE_ESPELHO, JSON.stringify(lista));
+    } catch (_) {}
+  }
 
-      if (typeof window.renderPayments === 'function') {
-        window.renderPayments();
-      } else if (typeof renderPayments === 'function') {
-        renderPayments();
+  function atualizarVisibilidadeCentralArquivos() {
+    const panel = document.getElementById('kosmo-central-arquivos-panel');
+    if (!panel) return;
+    panel.style.display = vistaCentralAtiva ? '' : 'none';
+  }
+
+  function atualizarControloTotal(lista) {
+    const panel = document.getElementById('kosmo-admin-payments-editor');
+    if (!panel) return;
+    const tbody = panel.querySelector('tbody');
+    if (!tbody) return;
+    if (!lista.length) {
+      tbody.innerHTML = '<tr><td colspan="5" style="padding:10px;color:#6c757d;font-size:0.85rem;">Sem pagamentos ou faturas registados até ao momento.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = lista.map((p, idx) => `
+      <tr>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${p.ref || ('FAT-' + (idx + 1))}</td>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${p.memberName}</td>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${fmtValor(p.amount)}</td>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;">${p.status || 'Pago'}</td>
+        <td style="padding:8px;border-bottom:1px solid #f1f3f5;font-size:0.82rem;white-space:nowrap;">
+          <button type="button" class="btn-sm btn-blue" onclick="kosmoAdminEditPayment(${idx})">✏️ Editar</button>
+          <button type="button" class="btn-sm btn-red" onclick="kosmoAdminDeletePayment(${idx})">🗑️ Remover</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function atualizarTudo() {
+    if (ocupada) return;
+    ocupada = true;
+    try {
+      const lista = obterTodosPagamentos();
+      sincronizarGlobaisEStorage(lista);
+      atualizarControloTotal(lista);
+      if (vistaCentralAtiva && typeof window.renderCentralArquivos === 'function') {
+        window.renderCentralArquivos();
       }
+      atualizarVisibilidadeCentralArquivos();
     } finally {
-      setTimeout(() => { travado = false; }, 150);
+      setTimeout(() => { ocupada = false; }, 100);
     }
   }
 
+  if (typeof window.renderPayments === 'function') {
+    const origRenderPayments = window.renderPayments;
+    window.renderPayments = function(...args) {
+      const res = origRenderPayments.apply(this, args);
+      setTimeout(atualizarTudo, 40);
+      return res;
+    };
+  }
+
   if (typeof window.recordPayment === 'function') {
-    const origRecord = window.recordPayment;
+    const origRecordPayment = window.recordPayment;
     window.recordPayment = async function(...args) {
-      const cap = capturarFormularioPagamento();
-      const res = await origRecord.apply(this, args);
-      const lista = lerGuardados();
-      if (cap) {
-        const jaTem = lista.some((x) =>
-          norm(x.member) === norm(cap.member) &&
-          x.date === cap.date &&
-          Number(x.amount) === Number(cap.amount)
-        );
-        if (!jaTem) lista.unshift(cap);
-      }
-      gravarGuardados(lista);
-      setTimeout(reidratarUmaVez, 180);
+      const res = await origRecordPayment.apply(this, args);
+      setTimeout(atualizarTudo, 80);
       return res;
     };
   }
 
   document.addEventListener('click', (ev) => {
-    if (travado) return;
-    const el = ev.target && ev.target.closest ? ev.target.closest('button, a') : null;
+    const el = ev.target && ev.target.closest ? ev.target.closest('button, a, [role="tab"]') : null;
     if (!el) return;
-    const rot = norm(el.innerText || el.textContent || '');
-    if (/emitir\s+recibo|registar\s+pagamento/.test(rot)) {
-      const cap = capturarFormularioPagamento();
-      if (cap) {
-        const lista = lerGuardados();
-        const jaTem = lista.some((x) =>
-          norm(x.member) === norm(cap.member) &&
-          x.date === cap.date &&
-          Number(x.amount) === Number(cap.amount)
-        );
-        if (!jaTem) lista.unshift(cap);
-        gravarGuardados(lista);
-        setTimeout(reidratarUmaVez, 220);
-      }
-    } else if (el.closest('aside, nav') || /pagamentos|arquivos|faturas/.test(rot)) {
-      setTimeout(reidratarUmaVez, 250);
+    const texto = norm(el.innerText || el.textContent || '');
+    if (el.closest('aside, nav')) {
+      vistaCentralAtiva = texto.includes('central de arquivos');
+      setTimeout(atualizarTudo, 80);
+    } else if (/emitir\s+recibo|registar\s+pagamento|pagamentos|arquivos|faturas/.test(texto)) {
+      setTimeout(atualizarTudo, 120);
     }
   }, true);
 
-  // Popula window.payments logo ao iniciar o script
-  aplicarGlobais(lerGuardados());
-
-  if (document.readyState !== 'loading') {
-    setTimeout(reidratarUmaVez, 300);
-  } else {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(reidratarUmaVez, 300));
-  }
+  setTimeout(atualizarTudo, 250);
 })();
 </script>
 </body>
