@@ -3016,18 +3016,87 @@
       };
     }
 
+    
+    const KOSMO_TOMBSTONES_KEY = 'kosmo_deleted_tombstones_v1';
+
+    function kosmoCarregarTombstones() {
+      try {
+        const raw = localStorage.getItem(KOSMO_TOMBSTONES_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function kosmoChaveItem(item) {
+      if (!item || typeof item !== 'object') return '';
+      const id = String(item.id ?? '').trim();
+      const bc = String(item.barcode || item.codigo || item.ref || item.invoice || '').trim().toLowerCase();
+      const nome = String(item.name || item.nome || item.memberName || item.member || item.description || item.descricao || '').trim().toLowerCase();
+      const data = String(item.date || item.dataPt || item.data || '').trim().toLowerCase();
+      const val = String(item.amount ?? item.value ?? item.valor ?? item.total ?? '').trim();
+      if (id) return 'id:' + id;
+      if (bc) return 'bc:' + bc;
+      return 'sig:' + [nome, data, val].filter(Boolean).join('|');
+    }
+
+    window.kosmoMarcarExcluido = function(colecao, item) {
+      try {
+        const lista = kosmoCarregarTombstones();
+        const k = kosmoChaveItem(item);
+        const entry = { col: String(colecao || 'geral'), key: k, ts: Date.now() };
+        if (k && !lista.some(x => x && x.col === entry.col && x.key === entry.key)) {
+          lista.push(entry);
+          if (lista.length > 2000) lista.splice(0, lista.length - 2000);
+          localStorage.setItem(KOSMO_TOMBSTONES_KEY, JSON.stringify(lista));
+        }
+      } catch (_) {}
+    };
+
+    window.kosmoEstaExcluido = function(colecao, item) {
+      try {
+        const k = kosmoChaveItem(item);
+        if (!k) return false;
+        const lista = kosmoCarregarTombstones();
+        return lista.some(x => x && x.col === String(colecao || 'geral') && x.key === k);
+      } catch (_) {
+        return false;
+      }
+    };
+
+    window.kosmoDeduplicarStaffs = function(lista) {
+      if (!Array.isArray(lista)) return [];
+      const vistos = new Set();
+      const out = [];
+      lista.forEach(st => {
+        if (!st || typeof st !== 'object') return;
+        const u = String(st.user || st.username || st.email || '').trim().toLowerCase();
+        const c = String(st.code || st.codigo || '').trim().toLowerCase();
+        const n = String(st.name || st.nome || '').trim().toLowerCase();
+        const sig = u ? ('u:' + u) : (c ? ('c:' + c) : (n ? ('n:' + n) : ('id:' + String(st.id || Math.random()))));
+        if (vistos.has(sig)) return;
+        vistos.add(sig);
+        out.push(st);
+      });
+      return out;
+    };
+
     function mesclarPorIdOuCodigo(listaAtual, listaNova, mesclar) {
       const atual = Array.isArray(listaAtual) ? listaAtual : [];
       const novos = Array.isArray(listaNova) ? listaNova : [];
       if (!mesclar) {
-        return novos.map(item => ({
-          ...item,
-          barcode: String(item.barcode || item.codigo || item.id || '').trim() || gerarCodigoBarrasUnicoKosmo(novos)
-        }));
+        return novos
+          .filter(item => !(typeof window.kosmoEstaExcluido === 'function' && window.kosmoEstaExcluido('geral', item)))
+          .map(item => ({
+            ...item,
+            barcode: String(item.barcode || item.codigo || item.id || '').trim() || gerarCodigoBarrasUnicoKosmo(novos)
+          }));
       }
 
-      const resultado = [...atual];
+      const resultado = atual.filter(item => !(typeof window.kosmoEstaExcluido === 'function' && window.kosmoEstaExcluido('geral', item)));
       novos.forEach(item => {
+        if (typeof window.kosmoEstaExcluido === 'function' && window.kosmoEstaExcluido('geral', item)) return;
         const idx = resultado.findIndex(x =>
           (x.id && item.id && String(x.id) === String(item.id)) ||
           (x.barcode && item.barcode && String(x.barcode).trim().toLowerCase() === String(item.barcode).trim().toLowerCase())
@@ -7117,8 +7186,10 @@ document.addEventListener('click', function(ev) {
     const ok = confirm('Tem a certeza de que deseja apagar o colaborador "' + (st.name || st.user) + '"?');
     if (!ok) return;
 
+    if (typeof window.kosmoMarcarExcluido === 'function') window.kosmoMarcarExcluido('geral', st);
     list.splice(idx, 1);
-    await saveStaffChanges(list);
+    const limpaStaff = typeof window.kosmoDeduplicarStaffs === 'function' ? window.kosmoDeduplicarStaffs(list) : list;
+    await saveStaffChanges(limpaStaff);
   };
 
   function findStaffSection() {
@@ -11790,8 +11861,10 @@ document.addEventListener('DOMContentLoaded', function() {
     const norm = normalizarRegisto(lista[idx], idx);
     if (!confirm('Eliminar permanentemente "' + norm.titulo + '" da pasta ' + pasta.titulo + '?')) return;
 
+    if (typeof window.kosmoMarcarExcluido === 'function') window.kosmoMarcarExcluido('geral', lista[idx]);
     lista.splice(idx, 1);
     salvarColecaoPasta(pasta, lista);
+    try { if (typeof saveAll === 'function') saveAll(); } catch (_) {}
     renderizarCentralArquivos();
   };
 
