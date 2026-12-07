@@ -6117,21 +6117,54 @@ window.kosmoImgFallback = function(img) {
           return base;
         };
 
-    if (Array.isArray(p.members)) window.members = mergeFn(window.members, p.members, true);
+    const _naoExcluido = (cat, item) => {
+      if (!item) return false;
+      if (typeof window.kosmoEstaExcluido === 'function') {
+        try {
+          if (window.kosmoEstaExcluido(cat, item) || window.kosmoEstaExcluido('arquivos', item) || window.kosmoEstaExcluido('geral', item)) return false;
+        } catch (_) {}
+      }
+      return true;
+    };
+
+    if (Array.isArray(p.members)) {
+      const _limposMem = p.members.filter(x => _naoExcluido('membros', x));
+      window.members = mergeFn(window.members, _limposMem, true).filter(x => _naoExcluido('membros', x));
+      try { if (typeof members !== 'undefined') members = window.members; } catch (_) {}
+      try { localStorage.setItem('kosmo_safe_m', JSON.stringify(window.members)); } catch (_) {}
+    }
     if (Array.isArray(p.pendingRegistrations)) {
-      window.pendingRegistrations = mergeFn(window.pendingRegistrations, p.pendingRegistrations, true);
+      const _limposPend = p.pendingRegistrations.filter(x => _naoExcluido('pendentes', x));
+      window.pendingRegistrations = mergeFn(window.pendingRegistrations, _limposPend, true).filter(x => _naoExcluido('pendentes', x));
+      try { if (typeof pendingRegistrations !== 'undefined') pendingRegistrations = window.pendingRegistrations; } catch (_) {}
       try { localStorage.setItem('kosmo_safe_pendings', JSON.stringify(window.pendingRegistrations)); } catch (e) {}
     }
     if (Array.isArray(p.plans)) window.plans = mergeFn(window.plans, p.plans, true);
     if (Array.isArray(p.products)) window.products = mergeFn(window.products, p.products, true);
     if (Array.isArray(p.payments)) {
-      const _limposCloudPay = p.payments.filter(item => !(typeof window.kosmoEstaExcluido === 'function' && (window.kosmoEstaExcluido('pagamentos', item) || window.kosmoEstaExcluido('geral', item))));
-      window.payments = mergeFn(window.payments, _limposCloudPay, true).filter(item => !(typeof window.kosmoEstaExcluido === 'function' && (window.kosmoEstaExcluido('pagamentos', item) || window.kosmoEstaExcluido('geral', item))));
+      const _limposCloudPay = p.payments.filter(item => _naoExcluido('pagamentos', item));
+      window.payments = mergeFn(window.payments, _limposCloudPay, true).filter(item => _naoExcluido('pagamentos', item));
       try { localStorage.setItem('kosmo_safe_payments', JSON.stringify(window.payments)); } catch (_) {}
     }
     if (Array.isArray(p.expenses)) {
-      window.expenses = mergeFn(window.expenses, p.expenses, true);
+      const _limposExp = p.expenses.filter(item => _naoExcluido('despesas', item));
+      window.expenses = mergeFn(window.expenses, _limposExp, true).filter(item => _naoExcluido('despesas', item));
       try { localStorage.setItem('kosmo_safe_expenses', JSON.stringify(window.expenses)); } catch (e) {}
+    }
+    if (Array.isArray(p.salaries)) {
+      const _limposSal = p.salaries.filter(item => _naoExcluido('salarios', item));
+      window.salaries = mergeFn(window.salaries, _limposSal, true).filter(item => _naoExcluido('salarios', item));
+      try { localStorage.setItem('kosmo_safe_salaries', JSON.stringify(window.salaries)); } catch (_) {}
+    }
+    if (Array.isArray(p.turnReports)) {
+      const _limposTurn = p.turnReports.filter(item => _naoExcluido('turnos', item));
+      window.turnReports = mergeFn(window.turnReports, _limposTurn, true).filter(item => _naoExcluido('turnos', item));
+      try { localStorage.setItem('kosmo_safe_turn_reports', JSON.stringify(window.turnReports)); } catch (_) {}
+    }
+    if (Array.isArray(p.sales)) {
+      const _limposSales = p.sales.filter(item => _naoExcluido('vendas', item));
+      window.kosmoSales = mergeFn(window.kosmoSales, _limposSales, true).filter(item => _naoExcluido('vendas', item));
+      try { localStorage.setItem('kosmo_safe_sales', JSON.stringify(window.kosmoSales)); } catch (_) {}
     }
     if (Array.isArray(p.salaries)) {
       window.salaries = mergeFn(window.salaries, p.salaries, true);
@@ -12164,7 +12197,31 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     lista.splice(idx, 1);
     salvarColecaoPasta(pasta, lista);
-    try { if (typeof saveAll === 'function') saveAll(); } catch (_) {}
+    try {
+      const mapaChaves = {
+        pendingRegistrations: 'kosmo_safe_pendings',
+        expenses: 'kosmo_safe_exp',
+        salaries: 'kosmo_safe_sal',
+        turnReports: 'kosmo_safe_turn_reports',
+        sales: 'kosmo_safe_sales',
+        members: 'kosmo_safe_m'
+      };
+      const ch = mapaChaves[pasta.id];
+      if (ch) {
+        const atual = JSON.parse(localStorage.getItem(ch) || '[]');
+        if (Array.isArray(atual)) {
+          const idAlvo = _arqRem && _arqRem.id != null ? String(_arqRem.id) : '';
+          const filtrada = atual.filter(it => {
+            if (!it) return false;
+            if (idAlvo && String(it.id) === idAlvo) return false;
+            if (typeof window.kosmoEstaExcluido === 'function' && (window.kosmoEstaExcluido('arquivos', it) || window.kosmoEstaExcluido('geral', it))) return false;
+            return true;
+          });
+          localStorage.setItem(ch, JSON.stringify(filtrada));
+        }
+      }
+    } catch (_) {}
+    try { if (typeof saveAll === 'function') saveAll(false); } catch (_) {}
     renderizarCentralArquivos();
   };
 
