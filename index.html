@@ -2571,7 +2571,20 @@
         if (el) el.value = '';
       });
 
-      await saveAll();
+      try { localStorage.setItem('kosmo_safe_m', JSON.stringify(members)); } catch (_) {}
+      try {
+        const kdRaw = localStorage.getItem('kosmo_data');
+        if (kdRaw) {
+          const kd = JSON.parse(kdRaw);
+          if (kd && typeof kd === 'object') {
+            if (kd.payload && typeof kd.payload === 'object') kd.payload.members = members.slice();
+            else kd.members = members.slice();
+            localStorage.setItem('kosmo_data', JSON.stringify(kd));
+          }
+        }
+      } catch (_) {}
+
+      await saveAll(false);
       renderAll();
       populateSelects();
     }
@@ -3251,19 +3264,29 @@
 
     window.kosmoDeduplicarStaffs = function(lista) {
       if (!Array.isArray(lista)) return [];
-      const vistos = new Set();
-      const out = [];
+      const mapa = new Map();
+      const score = (s) => {
+        let pts = 0;
+        if (String(s.nif || '').trim()) pts += 4;
+        if (String(s.photo || s.foto || s.avatar || '').trim()) pts += 4;
+        if (String(s.phone || s.telefone || s.tel || '').trim()) pts += 2;
+        if (String(s.admission || s.ingresso || '').trim()) pts += 2;
+        if (String(s.barcode || s.codigoStaff || s.code || '').trim()) pts += 1;
+        return pts;
+      };
       lista.forEach(st => {
         if (!st || typeof st !== 'object') return;
-        const u = String(st.user || st.username || st.email || '').trim().toLowerCase();
-        const c = String(st.code || st.codigo || '').trim().toLowerCase();
+        if (typeof window.kosmoEstaExcluido === 'function' && (window.kosmoEstaExcluido('staffs', st) || window.kosmoEstaExcluido('geral', st))) return;
         const n = String(st.name || st.nome || '').trim().toLowerCase();
-        const sig = u ? ('u:' + u) : (c ? ('c:' + c) : (n ? ('n:' + n) : ('id:' + String(st.id || Math.random()))));
-        if (vistos.has(sig)) return;
-        vistos.add(sig);
-        out.push(st);
+        const u = String(st.user || st.username || st.email || '').trim().toLowerCase();
+        const sig = n ? ('n:' + n) : (u ? ('u:' + u) : ('id:' + String(st.id || Math.random())));
+        if (!mapa.has(sig)) {
+          mapa.set(sig, st);
+        } else if (score(st) > score(mapa.get(sig))) {
+          mapa.set(sig, st);
+        }
       });
-      return out;
+      return Array.from(mapa.values());
     };
 
     function mesclarPorIdOuCodigo(listaAtual, listaNova, mesclar) {
@@ -14155,31 +14178,122 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!tr || linhaEhVaziaOuAviso(tr)) return;
     const modal = garantirModalVisualizacao();
     const logoUrl = obterLogoUrl();
+
+    const tabela = tr.closest('table');
+    const headers = tabela
+      ? Array.from(tabela.querySelectorAll('thead th')).map(th => (th.innerText || th.textContent || '').replace(/\s+/g, ' ').trim())
+      : [];
+
     const tds = Array.from(tr.querySelectorAll('td')).map((td) => {
       const c = td.cloneNode(true);
       c.querySelectorAll('button, a, .kosmo-olho-ver-btn, .kosmo-share-group, .kosmo-emissor-badge').forEach((b) => b.remove());
       return (c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim();
-    }).filter(Boolean);
+    });
 
-    const clienteNome = tr.dataset.kosmoMembro || (tds[1] && !/numerario|transferencia|vinti4|cartao/i.test(normStr(tds[1])) ? tds[1] : 'Cliente Ginásio KOSMO');
-    const valorRaw = tr.dataset.kosmoValor || tds[2] || '0';
-    const horaAgora = new Date().toLocaleTimeString('pt-PT', {hour:'2-digit',minute:'2-digit'});
-    const dataBase = tr.dataset.kosmoData || tds[0] || new Date().toLocaleDateString('pt-PT');
-    const dataRaw = /\d{2}:\d{2}/.test(dataBase) ? dataBase : (dataBase + ' · ' + horaAgora);
-    const metodoRaw = tr.dataset.kosmoMetodo || tds[3] || 'Numerário · Pago';
-    const mesExt = new Date().toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
-    const mesRef = mesExt.charAt(0).toUpperCase() + mesExt.slice(1);
+    const secEl = tr.closest('section, div[id^="view-"], .card');
+    const secTxt = normStr((secEl && secEl.id ? secEl.id + ' ' : '') + headers.join(' '));
+    const rowTxt = normStr(tds.join(' '));
 
-    const carimboHtml = logoUrl
+    let tituloDoc = 'Recibo de Pagamento · Ginásio KOSMO';
+    let mostrarCarimboPago = true;
+    let carimboTexto = 'PAGO · GINÁSIO KOSMO';
+    let linhasCampos = [];
+
+    const mkRow = (rotulo, valor, destaque, editavel) =>
+      '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;">' +
+        '<span style="font-weight:700;color:#334155;">' + esc(rotulo) + ':</span>' +
+        '<span style="' + (destaque || 'font-weight:700;color:#0f172a;') + '"' + (editavel ? ' contenteditable="true"' : '') + '>' + esc(valor || '-') + '</span>' +
+      '</div>';
+
+    if (secTxt.includes('ponto') || headers.some(h => /entrada|sa[ií]da|ponto/i.test(h)) || /\b(entrada|saida)\b/.test(rowTxt)) {
+      tituloDoc = 'Comprovativo de Pica Ponto · Ginásio KOSMO';
+      mostrarCarimboPago = false;
+      const dataHora = tds[0] || new Date().toLocaleString('pt-PT');
+      const colab = tds[1] || tr.dataset.kosmoMembro || 'Colaborador';
+      const tipoMov = tds[2] || 'Registo de Ponto';
+      linhasCampos = [
+        mkRow('Colaborador', colab, 'font-weight:800;color:#0f172a;'),
+        mkRow('Data / Hora do Registo', dataHora, 'font-weight:600;color:#0f172a;'),
+        mkRow('Tipo de Movimento', tipoMov, 'font-weight:800;color:#1d4ed8;')
+      ];
+    } else if (secTxt.includes('turno') || headers.some(h => /turno|abertura|fecho|caixa/i.test(h))) {
+      tituloDoc = 'Relatório de Turno · Ginásio KOSMO';
+      mostrarCarimboPago = false;
+      headers.forEach((h, idx) => {
+        if (!h || /a[cç][oõ]es/i.test(h)) return;
+        if (tds[idx]) linhasCampos.push(mkRow(h, tds[idx], idx === 0 ? 'font-weight:800;color:#0f172a;' : 'font-weight:600;color:#0f172a;', true));
+      });
+      if (!linhasCampos.length) {
+        tds.filter(Boolean).forEach((v, i) => linhasCampos.push(mkRow('Campo ' + (i + 1), v)));
+      }
+    } else if (secTxt.includes('loja') || secTxt.includes('venda') || secTxt.includes('pos') || headers.some(h => /produto|artigo|qtd|quantidade/i.test(h))) {
+      tituloDoc = 'Recibo de Venda (Loja / POS) · Ginásio KOSMO';
+      carimboTexto = 'PAGO · LOJA KOSMO';
+      const dataVenda = tds[0] || new Date().toLocaleDateString('pt-PT');
+      const produto = tds[1] || 'Artigo Loja KOSMO';
+      const qtdOuMetodo = tds[2] || '1 un.';
+      const totalVenda = tr.dataset.kosmoValor || tds[3] || tds[2] || '0';
+      const metodoVenda = tds[4] || tr.dataset.kosmoMetodo || 'Numerário · Pago';
+      linhasCampos = [
+        mkRow('Artigo / Produto', produto, 'font-weight:800;color:#0f172a;'),
+        mkRow('Data da Venda', dataVenda, 'font-weight:600;color:#0f172a;'),
+        mkRow('Quantidade / Detalhe', qtdOuMetodo, 'font-weight:600;color:#0f172a;', true),
+        mkRow('Método de Pagamento', metodoVenda, 'font-weight:700;color:#15803d;'),
+        mkRow('Total Pago', formatarCVE(totalVenda), 'font-weight:900;color:#7f1d1d;font-size:1.15rem;')
+      ];
+    } else if (secTxt.includes('despesa') || secTxt.includes('conta') || headers.some(h => /despesa|fornecedor|categoria/i.test(h))) {
+      tituloDoc = 'Comprovativo de Despesa · Ginásio KOSMO';
+      carimboTexto = 'DESPESA REGISTADA';
+      headers.forEach((h, idx) => {
+        if (!h || /a[cç][oõ]es/i.test(h)) return;
+        const val = tds[idx];
+        if (!val) return;
+        const ehVal = /valor|total|montante|cve/i.test(h);
+        linhasCampos.push(mkRow(h, ehVal ? formatarCVE(val) : val, ehVal ? 'font-weight:900;color:#7f1d1d;font-size:1.1rem;' : 'font-weight:700;color:#0f172a;', true));
+      });
+    } else if (secTxt.includes('salario') || headers.some(h => /sal[aá]rio|vencimento|subs[ií]dio/i.test(h))) {
+      tituloDoc = 'Recibo de Vencimento / Salário · Ginásio KOSMO';
+      carimboTexto = 'PAGO · SALÁRIOS KOSMO';
+      headers.forEach((h, idx) => {
+        if (!h || /a[cç][oõ]es/i.test(h)) return;
+        const val = tds[idx];
+        if (!val) return;
+        const ehVal = /valor|sal[aá]rio|total|l[ií]quido/i.test(h);
+        linhasCampos.push(mkRow(h, ehVal ? formatarCVE(val) : val, ehVal ? 'font-weight:900;color:#7f1d1d;font-size:1.1rem;' : 'font-weight:700;color:#0f172a;', true));
+      });
+    } else if (secTxt.includes('manut') || headers.some(h => /equipamento|problema|prioridade/i.test(h))) {
+      tituloDoc = 'Reporte de Manutenção · Ginásio KOSMO';
+      mostrarCarimboPago = false;
+      headers.forEach((h, idx) => {
+        if (!h || /a[cç][oõ]es/i.test(h)) return;
+        if (tds[idx]) linhasCampos.push(mkRow(h, tds[idx], 'font-weight:700;color:#0f172a;', true));
+      });
+    } else {
+      const clienteNome = tr.dataset.kosmoMembro || (tds[1] && !/numerario|transferencia|vinti4|cartao/i.test(normStr(tds[1])) ? tds[1] : 'Cliente Ginásio KOSMO');
+      const valorRaw = tr.dataset.kosmoValor || tds[2] || '0';
+      const dataBase = tr.dataset.kosmoData || tds[0] || new Date().toLocaleDateString('pt-PT');
+      const metodoRaw = tr.dataset.kosmoMetodo || tds[3] || 'Numerário · Pago';
+      const mesExt = new Date().toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+      const mesRef = mesExt.charAt(0).toUpperCase() + mesExt.slice(1);
+      linhasCampos = [
+        mkRow('Nome Completo do Cliente', clienteNome, 'font-weight:800;color:#0f172a;'),
+        mkRow('Referência / Mês', mesRef, 'font-weight:700;color:#0f172a;', true),
+        mkRow('Data / Ref. Fatura', dataBase, 'font-weight:600;color:#0f172a;'),
+        mkRow('Estado / Método', metodoRaw, 'font-weight:700;color:#15803d;'),
+        mkRow('Valor Pago', formatarCVE(valorRaw), 'font-weight:900;color:#7f1d1d;font-size:1.15rem;')
+      ];
+    }
+
+    const carimboHtml = (logoUrl && mostrarCarimboPago)
       ? '<div style="margin-top:16px;display:flex;justify-content:flex-end;">' +
           '<div style="transform:rotate(-10deg);border:2.5px solid rgba(127,29,29,0.78);color:rgba(127,29,29,0.9);border-radius:10px;padding:6px 11px;text-align:center;background:#fff;">' +
             '<img src="' + esc(logoUrl) + '" style="width:38px;height:38px;object-fit:contain;display:block;margin:0 auto 2px;">' +
-            '<span style="font-size:10.5px;font-weight:900;letter-spacing:0.06em;">PAGO · GINÁSIO KOSMO</span>' +
+            '<span style="font-size:10.5px;font-weight:900;letter-spacing:0.06em;">' + esc(carimboTexto) + '</span>' +
           '</div>' +
         '</div>'
       : '';
 
-    document.getElementById('kosmo-olho-titulo').textContent = 'Recibo / Documento · Ginásio KOSMO';
+    document.getElementById('kosmo-olho-titulo').textContent = tituloDoc;
     document.getElementById('kosmo-olho-corpo').innerHTML =
       '<div style="border-bottom:2.5px solid #7f1d1d;padding-bottom:10px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
         '<div>' +
@@ -14189,11 +14303,7 @@ document.addEventListener('DOMContentLoaded', function() {
         '<div style="font-size:0.8rem;color:#475569;"><strong>Emitido:</strong> ' + new Date().toLocaleDateString('pt-PT') + '</div>' +
       '</div>' +
       '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:15px;">' +
-        '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;"><span style="font-weight:700;color:#334155;">Nome Completo do Cliente:</span><span style="font-weight:800;color:#0f172a;">' + esc(clienteNome) + '</span></div>' +
-        '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;"><span style="font-weight:700;color:#334155;">Mês Referente ao Pagamento:</span><span style="font-weight:700;color:#0f172a;" contenteditable="true">' + esc(mesRef) + '</span></div>' +
-        '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;"><span style="font-weight:700;color:#334155;">Data / Hora do Pagamento:</span><span style="font-weight:600;color:#0f172a;">' + esc(dataRaw) + '</span></div>' +
-        '<div style="display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px dashed #cbd5e1;"><span style="font-weight:700;color:#334155;">Estado / Método:</span><span style="font-weight:700;color:#15803d;">' + esc(metodoRaw) + '</span></div>' +
-        '<div style="display:flex;justify-content:space-between;gap:14px;padding:12px 0;"><span style="font-weight:800;color:#0f172a;">Valor Pago:</span><span style="font-weight:900;color:#7f1d1d;font-size:1.15rem;">' + esc(formatarCVE(valorRaw)) + '</span></div>' +
+        linhasCampos.join('') +
         carimboHtml +
       '</div>';
 
