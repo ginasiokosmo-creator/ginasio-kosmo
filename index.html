@@ -2706,7 +2706,21 @@
         '<p><strong>Problema:</strong> ' + safe(item.issue) + '</p>' +
         '<p><strong>Prioridade:</strong> ' + safe(item.priority) + '</p>' +
         '<p><strong>Estado:</strong> ' + safe(item.status) + '</p>' +
-        '</body></html>'
+        '
+<script id="kosmo-estabilidade-cartoes-ecrã-v2">
+(function() {
+  if (window.__kosmoEstabilidadeCartoesEcrãV2) return;
+  window.__kosmoEstabilidadeCartoesEcrãV2 = true;
+
+  const origSetInterval = window.setInterval.bind(window);
+  window.setInterval = function(fn, ms, ...args) {
+    const safeMs = (typeof ms === 'number' && ms > 0 && ms < 3000) ? 3000 : ms;
+    return origSetInterval(fn, safeMs, ...args);
+  };
+})();
+</script>
+
+</body></html>'
       );
       w.document.close();
     };
@@ -9924,9 +9938,27 @@ document.addEventListener('DOMContentLoaded', function() {
     if (idx < 0) return;
     const nome = lista[idx].name || lista[idx].nome || 'Colaborador';
     if (!confirm('Excluir o cartão atribuído a "' + nome + '"?')) return;
-    lista[idx] = { ...lista[idx], barcode: '', codigoStaff: '' };
+    const excluidoRef = { ...lista[idx] };
+    if (typeof window.kosmoMarcarExcluido === 'function') {
+      try { window.kosmoMarcarExcluido('staff_cards', excluidoRef); } catch (_) {}
+      try { window.kosmoMarcarExcluido('staffs', excluidoRef); } catch (_) {}
+      try { window.kosmoMarcarExcluido('geral', excluidoRef); } catch (_) {}
+    }
+    lista[idx] = { ...lista[idx], barcode: '', codigoStaff: '', code: '', qrCode: '', cardDeleted: true };
     try { if (typeof staffs !== 'undefined') staffs = lista; } catch (_) {}
     window.staffs = lista;
+    try { localStorage.setItem('kosmo_safe_st', JSON.stringify(lista)); } catch (_) {}
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        if (kd && typeof kd === 'object') {
+          if (kd.payload && typeof kd.payload === 'object') kd.payload.staffs = lista.slice();
+          else kd.staffs = lista.slice();
+          localStorage.setItem('kosmo_data', JSON.stringify(kd));
+        }
+      }
+    } catch (_) {}
     if (typeof saveAll === 'function') {
       try { await saveAll(); } catch (_) {}
     }
@@ -9954,7 +9986,8 @@ document.addEventListener('DOMContentLoaded', function() {
       return;
     }
 
-    grid.innerHTML = lista.map(s => (
+    const visiveisCards = lista.filter(s => s && !s.cardDeleted && String(s.barcode || s.codigoStaff || s.code || '').trim() !== '');
+    const novoGridHtml = visiveisCards.map(s => (
       '<div style="display:flex;flex-direction:column;gap:10px;">' +
         buildStaffCardHtml(s) +
         '<div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;">' +
@@ -9965,6 +9998,7 @@ document.addEventListener('DOMContentLoaded', function() {
         '</div>' +
       '</div>'
     )).join('');
+    if (grid.innerHTML !== novoGridHtml) grid.innerHTML = novoGridHtml;
   }
 
   const origRenderStaffs = typeof window.renderStaffs === 'function' ? window.renderStaffs : null;
