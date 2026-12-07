@@ -7425,7 +7425,8 @@ document.addEventListener('click', function(ev) {
       sec.appendChild(box);
     }
 
-    box.innerHTML = `
+    if (box.contains(document.activeElement)) return;
+    const proximoHtml = `
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
         <h3 style="margin:0;font-size:1rem;">🛡️ Controlo de Staff, Passwords e Funções Permitidas (${list.length})</h3>
         <span style="font-size:0.78rem;color:#64748b;">Defina exatamente que funções cada colaborador pode usar</span>
@@ -7468,6 +7469,7 @@ document.addEventListener('click', function(ev) {
         </table>
       </div>
     `;
+    if (box.innerHTML !== proximoHtml) box.innerHTML = proximoHtml;
   }
 
   setTimeout(renderStaffControlTable, 500);
