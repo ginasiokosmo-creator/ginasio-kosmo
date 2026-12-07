@@ -10127,10 +10127,10 @@ document.addEventListener('DOMContentLoaded', function() {
       '<div style="display:flex;flex-direction:column;gap:10px;">' +
         buildStaffCardHtml(s) +
         '<div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;">' +
-          '<button type="button" class="btn-sm btn-blue" onclick=\"verCartaoStaffAdmin('\'' + escHtml(s.id) + '\'')\">Ver Cartão</button>' +
-          '<button type="button" class="btn-sm btn-green" onclick=\"imprimirCartaoStaffIndividualAdmin('\'' + escHtml(s.id) + '\'')\">Imprimir Cartão</button>' +
-          '<button type="button" class="btn-sm" style="background:#b45309;color:#fff;" onclick="if(typeof openEditStaff==='function')openEditStaff('\'' + escHtml(s.id) + '\'')">Editar Cartão</button>' +
-          '<button type="button" class="btn-sm" style="background:#dc2626;color:#fff;" onclick=\"excluirCartaoStaffAdmin('\'' + escHtml(s.id) + '\'')\">Excluir Cartão</button>' +
+          '<button type="button" class="btn-sm btn-blue" onclick=\"verCartaoStaffAdmin(\'\" + escHtml(s.id) + \\"\')\">Ver Cartão</button>' +
+          '<button type="button" class="btn-sm btn-green" onclick=\"imprimirCartaoStaffIndividualAdmin(\'\" + escHtml(s.id) + \\"\')\">Imprimir Cartão</button>' +
+          '<button type="button" class="btn-sm" style="background:#b45309;color:#fff;" onclick="if(typeof openEditStaff==='function')openEditStaff(\'\" + escHtml(s.id) + \\"\')">Editar Cartão</button>' +
+          '<button type="button" class="btn-sm" style="background:#dc2626;color:#fff;" onclick=\"excluirCartaoStaffAdmin(\'\" + escHtml(s.id) + \\"\')\">Excluir Cartão</button>' +
         '</div>' +
       '</div>'
     )).join('');
