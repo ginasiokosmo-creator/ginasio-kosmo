@@ -4385,6 +4385,9 @@ window.kosmoImgFallback = function(img) {
       paySec.appendChild(panel);
     }
 
+    if (typeof window.kosmoEstaExcluido === 'function') {
+      window.payments = window.payments.filter(item => !(window.kosmoEstaExcluido('pagamentos', item) || window.kosmoEstaExcluido('geral', item)));
+    }
     const bodyRows = window.payments.map((p, idx) => {
       const idVal = p && p.id != null ? p.id : idx;
       const membro = (p && (p.memberName || p.name || p.cliente)) || 'Membro / Cliente';
@@ -6098,7 +6101,11 @@ window.kosmoImgFallback = function(img) {
     }
     if (Array.isArray(p.plans)) window.plans = mergeFn(window.plans, p.plans, true);
     if (Array.isArray(p.products)) window.products = mergeFn(window.products, p.products, true);
-    if (Array.isArray(p.payments)) window.payments = mergeFn(window.payments, p.payments, true);
+    if (Array.isArray(p.payments)) {
+      const _limposCloudPay = p.payments.filter(item => !(typeof window.kosmoEstaExcluido === 'function' && (window.kosmoEstaExcluido('pagamentos', item) || window.kosmoEstaExcluido('geral', item))));
+      window.payments = mergeFn(window.payments, _limposCloudPay, true).filter(item => !(typeof window.kosmoEstaExcluido === 'function' && (window.kosmoEstaExcluido('pagamentos', item) || window.kosmoEstaExcluido('geral', item))));
+      try { localStorage.setItem('kosmo_safe_payments', JSON.stringify(window.payments)); } catch (_) {}
+    }
     if (Array.isArray(p.expenses)) {
       window.expenses = mergeFn(window.expenses, p.expenses, true);
       try { localStorage.setItem('kosmo_safe_expenses', JSON.stringify(window.expenses)); } catch (e) {}
@@ -12122,7 +12129,14 @@ document.addEventListener('DOMContentLoaded', function() {
     const norm = normalizarRegisto(lista[idx], idx);
     if (!confirm('Eliminar permanentemente "' + norm.titulo + '" da pasta ' + pasta.titulo + '?')) return;
 
-    if (typeof window.kosmoMarcarExcluido === 'function') window.kosmoMarcarExcluido('geral', lista[idx]);
+    const _arqRem = lista[idx];
+    if (_arqRem && typeof window.kosmoMarcarExcluido === 'function') {
+      try { window.kosmoMarcarExcluido('arquivos', _arqRem); } catch (_) {}
+      try { window.kosmoMarcarExcluido('geral', _arqRem); } catch (_) {}
+      if (_arqRem.id != null) {
+        try { window.kosmoMarcarExcluido('arquivos', { id: _arqRem.id }); window.kosmoMarcarExcluido('geral', { id: _arqRem.id }); } catch (_) {}
+      }
+    }
     lista.splice(idx, 1);
     salvarColecaoPasta(pasta, lista);
     try { if (typeof saveAll === 'function') saveAll(); } catch (_) {}
