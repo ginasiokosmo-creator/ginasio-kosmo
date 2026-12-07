@@ -1420,6 +1420,20 @@
           } catch (_) {}
 
           const p = Object.assign({}, payloadApp || {}, payloadKosmo || {});
+          const _filtrarAtivosNuvem = (cat, arr) => {
+            if (!Array.isArray(arr)) return [];
+            return arr.filter((it) => {
+              if (!it || typeof it !== 'object') return false;
+              if (typeof window.kosmoContemLixoOuImproprio === 'function' && window.kosmoContemLixoOuImproprio(it)) return false;
+              if (typeof window.kosmoEstaExcluido === 'function') {
+                if (window.kosmoEstaExcluido(cat, it) || window.kosmoEstaExcluido('arquivos', it) || window.kosmoEstaExcluido('geral', it)) return false;
+              }
+              return true;
+            });
+          };
+          ['members', 'staffs', 'pendingRegistrations', 'payments', 'expenses', 'salaries', 'turnos', 'shiftClosings', 'punches'].forEach((k) => {
+            if (Array.isArray(p[k])) p[k] = _filtrarAtivosNuvem(k, p[k]);
+          });
           const mergeFn = (typeof mesclarPorIdOuCodigo === 'function')
             ? mesclarPorIdOuCodigo
             : (atual, novo) => Array.isArray(novo) && novo.length ? novo : atual;
@@ -1567,22 +1581,20 @@
     window.kosmoPrepararPendentesParaNuvem = function(lista) {
       if (!Array.isArray(lista)) return [];
       const fnComp = window.kosmoComprimirAnexoLeve;
-      return lista.map((item) => {
+      const limitar = (val, dim, q) => {
+        if (typeof val !== 'string' || !val) return '';
+        const res = fnComp ? fnComp(val, dim, q) : val;
+        return (typeof res === 'string' && res.length <= 42000) ? res : '';
+      };
+      return lista.slice(0, 60).map((item) => {
         if (!item || typeof item !== 'object') return item;
-        const copia = { ...item };
-        if (typeof copia.photo === 'string' && copia.photo.length > 0) {
-          copia.photo = fnComp ? fnComp(copia.photo, 640, 0.58) : copia.photo;
-        }
-        if (typeof copia.docId === 'string' && copia.docId.length > 0) {
-          copia.docId = fnComp ? fnComp(copia.docId, 760, 0.56) : copia.docId;
-        }
-        if (typeof copia.studentDoc === 'string' && copia.studentDoc.length > 0) {
-          copia.studentDoc = fnComp ? fnComp(copia.studentDoc, 760, 0.56) : copia.studentDoc;
-        }
-        if (typeof copia.signature === 'string' && copia.signature.length > 0) {
-          copia.signature = fnComp ? fnComp(copia.signature, 520, 0.65) : copia.signature;
-        }
-        return copia;
+        return {
+          ...item,
+          photo: limitar(item.photo, 320, 0.50),
+          docId: limitar(item.docId, 420, 0.48),
+          studentDoc: limitar(item.studentDoc, 420, 0.48),
+          signature: limitar(item.signature, 300, 0.55)
+        };
       });
     };
 
@@ -1956,14 +1968,27 @@
         } catch (_) {}
 
         try {
-          if (typeof saveAll === 'function') {
-            await Promise.race([
-              saveAll(),
-              new Promise(resolve => setTimeout(resolve, 4000))
-            ]);
+          if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+            const { data: stRow } = await supabaseClient
+              .from('kosmo_data')
+              .select('payload')
+              .eq('id', 'main_state')
+              .maybeSingle();
+            const basePayload = (stRow && stRow.payload && typeof stRow.payload === 'object') ? { ...stRow.payload } : {};
+            const pendentesNuvem = Array.isArray(basePayload.pendingRegistrations) ? basePayload.pendingRegistrations : [];
+            const leves = typeof window.kosmoPrepararPendentesParaNuvem === 'function'
+              ? window.kosmoPrepararPendentesParaNuvem([novaInscricao, ...pendentesNuvem])
+              : [novaInscricao, ...pendentesNuvem];
+            basePayload.pendingRegistrations = leves;
+            basePayload.updatedAt = new Date().toISOString();
+            await supabaseClient
+              .from('kosmo_data')
+              .upsert({ id: 'main_state', payload: basePayload, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+          } else if (typeof saveAll === 'function') {
+            await Promise.race([saveAll(), new Promise(resolve => setTimeout(resolve, 4000))]);
           }
         } catch (saveErr) {
-          console.warn('Aviso ao sincronizar inscrição:', saveErr);
+          console.warn('Aviso ao sincronizar inscrição na nuvem:', saveErr);
         }
 
         try { if (formEl && typeof formEl.reset === 'function') formEl.reset(); } catch (_) {}
@@ -2181,7 +2206,13 @@
           renderAssinatura(p.signature) +
         '</div>' +
         '</div>' +
-        '</div>';
+        '</body></html>';
+      if (typeof window.kosmoMostrarHtmlFichaContrato === 'function') {
+        window.kosmoMostrarHtmlFichaContrato(htmlFicha, p);
+      } else {
+        const win = window.open('', '_blank', 'width=880,height=760');
+        if (win) { win.document.open(); win.document.write(htmlFicha); win.document.close(); }
+      }
     }
     </script>
 <script id="kosmo-estabilizacao-final-v1"> (function() { if (window.__kosmoEstabilizacaoFinalInstalada) return; window.__kosmoEstabilizacaoFinalInstalada = true;  function kosmoUsuarioDigitando() { const el = document.activeElement; if (!el) return false; const tag = (el.tagName || '').toUpperCase();
@@ -4571,7 +4602,7 @@ window.kosmoImgFallback = function(img) {
       const current = Object.assign({}, DEFAULT_PERMS, window.kosmoStaffPermissions[nome] || {});
       const checks = permDefs.map(([key, label]) => `
         <label style="display:inline-flex;align-items:center;gap:4px;margin-right:10px;font-size:0.78rem;cursor:pointer;">
-          <input type="checkbox" ${current[key] ? 'checked' : ''} onchange="kosmoToggleStaffPerm('${nome.replace(/'/g, "\'")}', '${key}', this.checked)">
+          <input type="checkbox" ${current[key] ? 'checked' : ''} onchange="kosmoToggleStaffPerm('${nome.replace(/'/g, "\\'")}', '${key}', this.checked)">
           ${label}
         </label>
       `).join('');
@@ -6207,18 +6238,7 @@ window.kosmoImgFallback = function(img) {
       window.kosmoSales = mergeFn(window.kosmoSales, _limposSales, true).filter(item => _naoExcluido('vendas', item));
       try { localStorage.setItem('kosmo_safe_sales', JSON.stringify(window.kosmoSales)); } catch (_) {}
     }
-    if (Array.isArray(p.salaries)) {
-      window.salaries = mergeFn(window.salaries, p.salaries, true);
-      try { localStorage.setItem('kosmo_safe_salaries', JSON.stringify(window.salaries)); } catch (e) {}
-    }
-    if (Array.isArray(p.turnReports)) {
-      window.turnReports = mergeFn(window.turnReports, p.turnReports, true);
-      try { localStorage.setItem('kosmo_safe_turn_reports', JSON.stringify(window.turnReports)); } catch (e) {}
-    }
-    if (Array.isArray(p.sales)) {
-      window.kosmoSales = mergeFn(window.kosmoSales, p.sales, true);
-      try { localStorage.setItem('kosmo_safe_sales', JSON.stringify(window.kosmoSales)); } catch (e) {}
-    }
+
     if (Array.isArray(p.sentMessages)) {
       window.kosmoSentMessages = mergeFn(window.kosmoSentMessages, p.sentMessages, true);
       try { localStorage.setItem('kosmo_safe_sent_messages', JSON.stringify(window.kosmoSentMessages)); } catch (e) {}
