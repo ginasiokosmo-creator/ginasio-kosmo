@@ -2813,13 +2813,24 @@
     }
 
     function openEditStaff(id) {
-      const st = staffs.find(s => String(s.id) === String(id));
-      if (!st) return;
-      document.getElementById('edit-st-id').value = st.id;
-      document.getElementById('edit-st-name').value = st.name || '';
-      document.getElementById('edit-st-user').value = st.user || st.username || '';
-      document.getElementById('edit-st-pass').value = st.pass || st.code || '';
-      document.getElementById('edit-st-role').value = st.role || 'rececao';
+      const listaRef = Array.isArray(window.staffs) && window.staffs.length
+        ? window.staffs
+        : (typeof staffs !== 'undefined' && Array.isArray(staffs) ? staffs : []);
+      const st = listaRef.find(s => s && String(s.id) === String(id));
+      if (!st) {
+        alert('Colaborador não encontrado para edição.');
+        return;
+      }
+      const setVal = (elId, val) => {
+        const el = document.getElementById(elId);
+        if (el) el.value = val;
+      };
+      setVal('edit-st-id', st.id != null ? String(st.id) : '');
+      setVal('edit-st-name', st.name || st.nome || '');
+      setVal('edit-st-user', st.user || st.username || '');
+      setVal('edit-st-pass', st.pass || st.password || st.code || '');
+      setVal('edit-st-role', st.role || 'rececao');
+
       const admEl = document.getElementById('edit-st-admission-date');
       const nifEl = document.getElementById('edit-st-nif');
       const phEl = document.getElementById('edit-st-phone');
@@ -2829,44 +2840,60 @@
       const ntEl = document.getElementById('edit-st-notes');
       const fInp = document.getElementById('edit-st-photo');
       const prev = document.getElementById('edit-st-photo-preview');
-      if (admEl) admEl.value = st.admissionDate || st.dataIngresso || '';
+
+      if (admEl) admEl.value = st.admissionDate || st.dataIngresso || st.ingresso || '';
       if (nifEl) nifEl.value = st.nif || '';
-      if (phEl) phEl.value = st.phone || '';
-      if (addrEl) addrEl.value = st.address || '';
-      if (shEl) shEl.value = st.shift || '';
+      if (phEl) phEl.value = st.phone || st.telefone || '';
+      if (addrEl) addrEl.value = st.address || st.morada || '';
+      if (shEl) shEl.value = st.shift || st.turno || '';
       if (bcEl) bcEl.value = st.barcode || st.codigoStaff || '';
-      if (ntEl) ntEl.value = st.notes || '';
+      if (ntEl) ntEl.value = st.notes || st.obs || '';
       if (fInp) fInp.value = '';
       if (prev) {
-        if (st.photo) { prev.src = st.photo; prev.style.display = 'inline-block'; }
+        const fotoAtual = st.photo || st.foto || st.avatar || '';
+        if (fotoAtual) { prev.src = fotoAtual; prev.style.display = 'inline-block'; }
         else { prev.src = ''; prev.style.display = 'none'; }
       }
-      document.getElementById('modal-edit-staff').style.display = 'flex';
+      const modalEdit = document.getElementById('modal-edit-staff');
+      if (modalEdit) modalEdit.style.display = 'flex';
     }
 
     async function saveStaffEdit(e) {
-      e.preventDefault();
-      const id = document.getElementById('edit-st-id').value;
-      const idx = staffs.findIndex(s => String(s.id) === String(id));
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      const id = document.getElementById('edit-st-id')?.value || '';
+      const listaRef = Array.isArray(window.staffs) && window.staffs.length
+        ? window.staffs
+        : (typeof staffs !== 'undefined' && Array.isArray(staffs) ? staffs : []);
+      const idx = listaRef.findIndex(s => s && String(s.id) === String(id));
       if (idx < 0) return;
-      const novaFoto = await lerFicheiroImagemStaff(document.getElementById('edit-st-photo'));
-      const admissionDate = document.getElementById('edit-st-admission-date')?.value || staffs[idx].admissionDate || '';
+
+      let novaFoto = '';
+      try {
+        if (typeof lerFicheiroImagemStaff === 'function') {
+          novaFoto = await lerFicheiroImagemStaff(document.getElementById('edit-st-photo'));
+        }
+      } catch (_) {}
+
+      const atual = listaRef[idx];
+      const admissionDate = document.getElementById('edit-st-admission-date')?.value || atual.admissionDate || atual.dataIngresso || '';
       const nif = (document.getElementById('edit-st-nif')?.value || '').trim();
       const phone = (document.getElementById('edit-st-phone')?.value || '').trim();
       const address = (document.getElementById('edit-st-address')?.value || '').trim();
       const shift = (document.getElementById('edit-st-shift')?.value || '').trim();
       const barcode = (document.getElementById('edit-st-barcode')?.value || '').trim();
       const notes = (document.getElementById('edit-st-notes')?.value || '').trim();
-      staffs[idx] = {
-        ...staffs[idx],
-        name: document.getElementById('edit-st-name').value.trim(),
-        user: document.getElementById('edit-st-user').value.trim(),
-        username: document.getElementById('edit-st-user').value.trim(),
-        pass: document.getElementById('edit-st-pass').value.trim(),
-        code: document.getElementById('edit-st-pass').value.trim(),
-        role: document.getElementById('edit-st-role').value,
+      const novoNome = (document.getElementById('edit-st-name')?.value || atual.name || '').trim();
+      const novoUser = (document.getElementById('edit-st-user')?.value || atual.user || atual.username || '').trim();
+      const novaPass = document.getElementById('edit-st-pass')?.value;
+      const novoRole = document.getElementById('edit-st-role')?.value || atual.role || 'rececao';
+
+      const atualizado = {
+        ...atual,
+        name: novoNome,
+        user: novoUser,
+        username: novoUser,
+        role: novoRole,
         admissionDate,
-        dataIngresso: admissionDate,
         nif,
         phone,
         address,
@@ -2874,12 +2901,26 @@
         barcode,
         codigoStaff: barcode,
         notes,
-        photo: novaFoto || staffs[idx].photo || ''
+        photo: novaFoto || atual.photo || atual.foto || '',
+        cardDeleted: barcode ? false : Boolean(atual.cardDeleted),
+        cardRemoved: barcode ? false : Boolean(atual.cardRemoved)
       };
-      closeModal('modal-edit-staff');
-      await saveAll();
-      renderStaffs();
-      populateSelects();
+      if (novaPass !== undefined && String(novaPass).trim() !== '') {
+        atualizado.pass = String(novaPass).trim();
+        atualizado.password = String(novaPass).trim();
+      }
+
+      listaRef[idx] = atualizado;
+      try { if (typeof staffs !== 'undefined' && Array.isArray(staffs)) staffs[idx] = atualizado; } catch (_) {}
+      window.staffs = listaRef;
+      try { localStorage.setItem('kosmo_safe_st', JSON.stringify(listaRef)); } catch (_) {}
+
+      const modalEdit = document.getElementById('modal-edit-staff');
+      if (modalEdit) modalEdit.style.display = 'none';
+
+      try { if (typeof saveAll === 'function') await saveAll(false); } catch (_) {}
+      try { if (typeof renderStaffs === 'function') renderStaffs(); } catch (_) {}
+      try { if (typeof window.renderStaffCardsAdmin === 'function') window.renderStaffCardsAdmin(); } catch (_) {}
     }
 
     async function salvarRelatorioTurno() {
@@ -10001,19 +10042,28 @@ document.addEventListener('DOMContentLoaded', function() {
 
   window.excluirCartaoStaffAdmin = async function(id) {
     if (!isCurrentUserAdminKosmo()) { alert('Apenas o Administrador pode excluir os cartões dos staffs.'); return; }
-    const lista = Array.isArray(window.staffs) ? window.staffs : (typeof staffs !== 'undefined' ? staffs : []);
-    const idx = lista.findIndex(x => String(x.id) === String(id));
+    const lista = Array.isArray(window.staffs) && window.staffs.length
+      ? window.staffs.slice()
+      : (typeof staffs !== 'undefined' && Array.isArray(staffs) ? staffs.slice() : []);
+    const idx = lista.findIndex(x => x && String(x.id) === String(id));
     if (idx < 0) return;
     const nome = lista[idx].name || lista[idx].nome || 'Colaborador';
     if (!confirm('Excluir o cartão atribuído a "' + nome + '"?')) return;
     const excluidoRef = { ...lista[idx] };
     if (typeof window.kosmoMarcarExcluido === 'function') {
       try { window.kosmoMarcarExcluido('staff_cards', excluidoRef); } catch (_) {}
-      try { window.kosmoMarcarExcluido('staffs', excluidoRef); } catch (_) {}
       try { window.kosmoMarcarExcluido('geral', excluidoRef); } catch (_) {}
     }
-    lista[idx] = { ...lista[idx], barcode: '', codigoStaff: '', code: '', qrCode: '', cardDeleted: true };
-    try { if (typeof staffs !== 'undefined') staffs = lista; } catch (_) {}
+    lista[idx] = {
+      ...lista[idx],
+      barcode: '',
+      codigoStaff: '',
+      code: '',
+      qrCode: '',
+      cardDeleted: true,
+      cardRemoved: true
+    };
+    try { if (typeof staffs !== 'undefined' && Array.isArray(staffs)) { staffs.length = 0; lista.forEach(item => staffs.push(item)); } } catch (_) {}
     window.staffs = lista;
     try { localStorage.setItem('kosmo_safe_st', JSON.stringify(lista)); } catch (_) {}
     try {
@@ -10028,7 +10078,7 @@ document.addEventListener('DOMContentLoaded', function() {
       }
     } catch (_) {}
     if (typeof saveAll === 'function') {
-      try { await saveAll(); } catch (_) {}
+      try { await saveAll(false); } catch (_) {}
     }
     if (typeof renderStaffs === 'function') {
       try { renderStaffs(); } catch (_) {}
@@ -10048,21 +10098,39 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     cardBox.style.display = 'block';
-    const lista = Array.isArray(window.staffs) ? window.staffs : (typeof staffs !== 'undefined' ? staffs : []);
-    if (!Array.isArray(lista) || lista.length === 0) {
+    const wList = Array.isArray(window.staffs) ? window.staffs : [];
+    const lList = (typeof staffs !== 'undefined' && Array.isArray(staffs)) ? staffs : [];
+    const baseLista = wList.length >= lList.length ? wList : lList;
+    if (!Array.isArray(baseLista) || baseLista.length === 0) {
       grid.innerHTML = '<p style="color:#64748b;font-size:0.9rem;">Nenhum colaborador registado.</p>';
       return;
     }
 
-    const visiveisCards = lista.filter(s => s && !s.cardDeleted && String(s.barcode || s.codigoStaff || s.code || '').trim() !== '');
+    const visiveisCards = baseLista
+      .map((s, i) => (s && typeof s === 'object' ? { ...s, id: s.id != null ? s.id : ('st_' + i) } : null))
+      .filter(s => {
+        if (!s || s.cardDeleted || s.cardRemoved) return false;
+        if (typeof window.kosmoEstaExcluido === 'function') {
+          try {
+            if (window.kosmoEstaExcluido('staff_cards', s) || window.kosmoEstaExcluido('staffs', s) || window.kosmoEstaExcluido('geral', s)) return false;
+          } catch (_) {}
+        }
+        return true;
+      });
+
+    if (!visiveisCards.length) {
+      grid.innerHTML = '<p style="color:#64748b;font-size:0.9rem;">Nenhum cartão de staff ativo no momento.</p>';
+      return;
+    }
+
     const novoGridHtml = visiveisCards.map(s => (
       '<div style="display:flex;flex-direction:column;gap:10px;">' +
         buildStaffCardHtml(s) +
         '<div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;">' +
-          '<button type="button" class="btn-sm btn-blue" onclick="verCartaoStaffAdmin(\'' + escHtml(s.id) + '\')">Ver Cartão</button>' +
-          '<button type="button" class="btn-sm btn-green" onclick="imprimirCartaoStaffIndividualAdmin(\'' + escHtml(s.id) + '\')">Imprimir Cartão</button>' +
-          '<button type="button" class="btn-sm" style="background:#b45309;color:#fff;" onclick="if(typeof openEditStaff===\'function\')openEditStaff(\'' + escHtml(s.id) + '\')">Editar Cartão</button>' +
-          '<button type="button" class="btn-sm" style="background:#dc2626;color:#fff;" onclick="excluirCartaoStaffAdmin(\'' + escHtml(s.id) + '\')">Excluir Cartão</button>' +
+          '<button type="button" class="btn-sm btn-blue" onclick="verCartaoStaffAdmin('' + escHtml(s.id) + '')">Ver Cartão</button>' +
+          '<button type="button" class="btn-sm btn-green" onclick="imprimirCartaoStaffIndividualAdmin('' + escHtml(s.id) + '')">Imprimir Cartão</button>' +
+          '<button type="button" class="btn-sm" style="background:#b45309;color:#fff;" onclick="if(typeof openEditStaff==='function')openEditStaff('' + escHtml(s.id) + '')">Editar Cartão</button>' +
+          '<button type="button" class="btn-sm" style="background:#dc2626;color:#fff;" onclick="excluirCartaoStaffAdmin('' + escHtml(s.id) + '')">Excluir Cartão</button>' +
         '</div>' +
       '</div>'
     )).join('');
