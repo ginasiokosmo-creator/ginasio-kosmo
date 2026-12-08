@@ -973,25 +973,74 @@
 
       <!-- 4. CHECK-INS -->
       <section id="view-checkins" class="view-section">
-        <div class="card">
-          <h2>Terminal de Entrada (Leitor de Código de Barras)</h2>
-          <div style="max-width: 450px; margin: 0 auto 15px;">
-            <input type="text" id="chk-input" placeholder="Passe o cartão no leitor..." onkeydown="onScan(event)" style="font-size:1.15rem; text-align:center; border:2px solid var(--primary); font-weight:bold;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+          <div>
+            <h2 style="border:none;padding:0;margin:0;font-size:1.65rem;font-weight:800;letter-spacing:-0.02em;">CHECK-INS</h2>
+            <p style="margin:2px 0 0;color:#64748b;font-size:0.9rem;">Leitura de cartões e histórico de acessos</p>
           </div>
-          <div class="totem-view">
-            <div id="totem-standby">
-              <img src="logo.jpg.jpg" alt="Ginásio KOSMO" style="max-width:340px; width:80%; height:auto; margin-bottom:12px; object-fit:contain;" onerror="kosmoImgFallback(this)">
-              <h2 style="border:none; padding:0; font-size:1.35rem; color:#212529;">AGUARDANDO LEITURA DE CARTÃO</h2>
-              <p style="color:#6c757d;">Passe o código de barras no scanner</p>
+          <button type="button" class="btn" style="background:#0f172a;color:#fff;" onclick="if(typeof abrirTotemKosmo==='function'){abrirTotemKosmo();}else{window.open('totem.html','_blank');}">🖥️ Abrir totem</button>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:14px;">
+          <div class="card" style="margin:0;padding:16px;border-radius:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <small style="color:#64748b;font-weight:700;letter-spacing:0.04em;">ENTRADAS HOJE</small>
+              <span style="width:30px;height:30px;border-radius:8px;background:#fee2e2;color:#b91c1c;display:inline-flex;align-items:center;justify-content:center;">📱</span>
+            </div>
+            <h3 id="kosmo-chk-entradas-hoje" style="margin:10px 0 0;font-size:1.5rem;font-weight:800;color:#0f172a;">0</h3>
+          </div>
+
+          <div class="card" style="margin:0;padding:16px;border-radius:12px;">
+            <small style="color:#64748b;font-weight:700;letter-spacing:0.04em;">AUTORIZADOS</small>
+            <h3 id="kosmo-chk-autorizados-hoje" style="margin:10px 0 0;font-size:1.5rem;font-weight:800;color:#0f172a;">0</h3>
+          </div>
+
+          <div class="card" style="margin:0;padding:16px;border-radius:12px;">
+            <small style="color:#64748b;font-weight:700;letter-spacing:0.04em;">EXPIRADOS</small>
+            <h3 id="kosmo-chk-expirados-hoje" style="margin:10px 0 0;font-size:1.5rem;font-weight:800;color:#0f172a;">0</h3>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:18px;padding:14px;border-radius:12px;">
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <input type="text" id="chk-input" placeholder="Introduza ou leia o código do cartão" onkeydown="onScan(event)" style="flex:1;min-width:220px;padding:10px 14px;border:1.5px solid #fca5a5;border-radius:8px;font-size:0.98rem;">
+            <button type="button" class="btn" onclick="if(typeof onScan==='function'){onScan({key:'Enter',code:'Enter',keyCode:13,which:13,target:document.getElementById('chk-input'),preventDefault:function(){}});}">Validar acesso</button>
+          </div>
+          <div class="totem-view" id="kosmo-chk-resultado-box" style="display:none;margin-top:12px;padding-top:12px;border-top:1px solid #e2e8f0;text-align:center;">
+            <div id="totem-standby" style="display:none;">
+              <img src="logo.jpg.jpg" alt="Ginásio KOSMO" style="max-width:120px;height:auto;" onerror="kosmoImgFallback(this)">
             </div>
             <div id="totem-active" style="display:none;">
-              <div id="chk-photo-container" style="margin-bottom: 10px;"></div>
-              <h1 id="chk-name" style="font-size:2rem; margin-bottom:4px; color:#111;"></h1>
-              <p id="chk-plan" style="color:#495057; font-size:1.1rem; font-weight:600;"></p>
-              <p id="chk-valid" style="color:#6c757d; font-size:0.95rem;"></p>
-              <div id="chk-badge" style="font-size:1.3rem; font-weight:bold; padding:8px 24px; border-radius:6px; margin-top:12px; display:inline-block; color:#fff;"></div>
+              <div id="chk-photo-container" style="margin-bottom:8px;"></div>
+              <h3 id="chk-name" style="margin:0 0 4px;font-size:1.35rem;color:#0f172a;"></h3>
+              <p id="chk-plan" style="margin:0 0 2px;color:#475569;font-weight:600;"></p>
+              <p id="chk-valid" style="margin:0 0 8px;color:#64748b;font-size:0.88rem;"></p>
+              <span id="chk-badge" style="display:inline-block;padding:5px 14px;border-radius:6px;font-weight:700;color:#fff;"></span>
             </div>
           </div>
+        </div>
+
+        <div style="margin-bottom:8px;">
+          <small style="color:#64748b;font-weight:700;letter-spacing:0.05em;">ÚLTIMOS ACESSOS</small>
+        </div>
+        <div class="card" style="padding:0;border-radius:12px;overflow:hidden;">
+          <table style="width:100%;border-collapse:collapse;">
+            <thead>
+              <tr>
+                <th style="text-align:left;padding:12px 16px;font-size:0.75rem;color:#64748b;">SÓCIO</th>
+                <th style="text-align:left;padding:12px 16px;font-size:0.75rem;color:#64748b;">PLANO</th>
+                <th style="text-align:left;padding:12px 16px;font-size:0.75rem;color:#64748b;">CÓDIGO</th>
+                <th style="text-align:left;padding:12px 16px;font-size:0.75rem;color:#64748b;">RESULTADO</th>
+                <th style="text-align:left;padding:12px 16px;font-size:0.75rem;color:#64748b;">ORIGEM</th>
+                <th style="text-align:left;padding:12px 16px;font-size:0.75rem;color:#64748b;">DATA</th>
+              </tr>
+            </thead>
+            <tbody id="kosmo-ultimos-acessos-body">
+              <tr>
+                <td colspan="6" style="text-align:center;padding:28px 16px;color:#64748b;font-size:0.9rem;">Ainda não há check-ins registados.</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </section>
 
@@ -3180,8 +3229,80 @@
         b.style.background = '#2b8a3e';
         b.innerText = 'ACESSO AUTORIZADO';
       }
+      if (typeof window.kosmoAtualizarPainelECheckins === 'function') {
+        try { window.kosmoAtualizarPainelECheckins(); } catch (_) {}
+      }
     }
     window.onScan = onScan;
+
+    window.kosmoAtualizarPainelECheckins = function() {
+      try {
+        const dataEl = document.getElementById('kosmo-painel-data-hoje');
+        if (dataEl) {
+          dataEl.textContent = new Date().toLocaleDateString('pt-PT', {
+            weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
+          });
+        }
+        const listaMembros = Array.isArray(members) ? members : (Array.isArray(window.members) ? window.members : []);
+        const ativos = listaMembros.filter(m => !m || !/inativ|suspens|cancel/i.test(String(m.status || m.estado || '')));
+        const kpiAtivos = document.getElementById('kosmo-kpi-socios-ativos');
+        const kpiAtivosSub = document.getElementById('kosmo-kpi-socios-sub');
+        if (kpiAtivos) kpiAtivos.textContent = String(ativos.length);
+        if (kpiAtivosSub) kpiAtivosSub.textContent = `${listaMembros.length} registados`;
+
+        const listaPag = Array.isArray(payments) ? payments : (Array.isArray(window.payments) ? window.payments : []);
+        const listaDesp = Array.isArray(expenses) ? expenses : (Array.isArray(window.expenses) ? window.expenses : []);
+        const mesAtual = new Date().toISOString().slice(0, 7);
+        const recMes = listaPag.filter(p => !p || !p.date || String(p.date).startsWith(mesAtual)).reduce((acc, p) => acc + (Number(p.amount ?? p.value ?? 0) || 0), 0);
+        const despMes = listaDesp.filter(d => !d || !d.date || String(d.date).startsWith(mesAtual)).reduce((acc, d) => acc + (Number(d.amount ?? d.value ?? 0) || 0), 0);
+        const saldoMes = recMes - despMes;
+
+        const kpiRec = document.getElementById('kosmo-kpi-receita-mes');
+        const kpiDesp = document.getElementById('kosmo-kpi-despesas-mes');
+        const kpiSaldo = document.getElementById('kosmo-kpi-saldo-mes');
+        if (kpiRec) kpiRec.textContent = `${recMes.toLocaleString('pt-PT')} CVE`;
+        if (kpiDesp) kpiDesp.textContent = `${despMes.toLocaleString('pt-PT')} CVE`;
+        if (kpiSaldo) kpiSaldo.textContent = `${saldoMes.toLocaleString('pt-PT')} CVE`;
+
+        const pendLista = Array.isArray(pendingRegistrations) ? pendingRegistrations : (Array.isArray(window.pendingRegistrations) ? window.pendingRegistrations : []);
+        const pendSub = document.getElementById('kosmo-kpi-pendentes-sub');
+        if (pendSub) pendSub.textContent = `${pendLista.length} inscrições pendentes`;
+
+        const chkLista = Array.isArray(window.checkins) ? window.checkins : [];
+        const hojeStr = new Date().toLocaleDateString('pt-PT');
+        const hojeChks = chkLista.filter(c => String(c.date || c.datetime || '').includes(hojeStr));
+        const autCount = hojeChks.filter(c => !/expir|negad|bloquead/i.test(String(c.status || c.result || ''))).length;
+        const expCount = hojeChks.filter(c => /expir/i.test(String(c.status || c.result || ''))).length;
+
+        const elEnt = document.getElementById('kosmo-chk-entradas-hoje');
+        const elAut = document.getElementById('kosmo-chk-autorizados-hoje');
+        const elExp = document.getElementById('kosmo-chk-expirados-hoje');
+        if (elEnt) elEnt.textContent = String(hojeChks.length);
+        if (elAut) elAut.textContent = String(autCount);
+        if (elExp) elExp.textContent = String(expCount);
+
+        const painelChk = document.getElementById('kosmo-painel-checkins-hoje');
+        if (painelChk) {
+          painelChk.textContent = hojeChks.length
+            ? `${hojeChks.length} entrada(s) registada(s) hoje.`
+            : 'Ainda não há entradas hoje.';
+        }
+
+        const tbodyAcessos = document.getElementById('kosmo-ultimos-acessos-body');
+        if (tbodyAcessos && chkLista.length > 0) {
+          tbodyAcessos.innerHTML = chkLista.slice(0, 20).map(c => `
+            <tr>
+              <td style="padding:10px 16px;">${c.memberName || c.name || '-'}</td>
+              <td style="padding:10px 16px;">${c.plan || '-'}</td>
+              <td style="padding:10px 16px;">${c.code || '-'}</td>
+              <td style="padding:10px 16px;">${c.status || c.result || 'Autorizado'}</td>
+              <td style="padding:10px 16px;">${c.origin || 'Leitor'}</td>
+              <td style="padding:10px 16px;">${c.datetime || c.date || '-'}</td>
+            </tr>
+          `).join('');
+        }
+      } catch (_) {}
+    };
 
     function renderProducts() {
       const tbody = document.getElementById('product-table-body');
