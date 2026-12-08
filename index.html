@@ -1618,19 +1618,6 @@
         };
       });
     };
-      return lista.slice(0, 50).map((item) => {
-        if (!item || typeof item !== 'object') return item;
-        return {
-          ...item,
-          photo: prepararDoc(item.photo, 420, 0.62, 110000),
-          docId: prepararDoc(item.docId, 560, 0.58, 140000),
-          studentDoc: prepararDoc(item.studentDoc, 560, 0.58, 140000),
-          signature: prepararDoc(item.signature, 380, 0.65, 80000)
-        };
-      });
-    };
-      });
-    };
 
     async function saveAll(skipCloud = false) {
       localStorage.setItem('kosmo_safe_m', JSON.stringify(members));
