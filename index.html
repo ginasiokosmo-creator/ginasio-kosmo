@@ -12561,11 +12561,26 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!confirm('Eliminar permanentemente "' + norm.titulo + '" da pasta ' + pasta.titulo + '?')) return;
 
     const _arqRem = lista[idx];
+    const mapaCategorias = {
+      payments: 'pagamentos',
+      expenses: 'despesas',
+      salaries: 'salarios',
+      turnReports: 'turnos',
+      sales: 'vendas',
+      members: 'membros',
+      pendingRegistrations: 'pendentes'
+    };
+    const catPasta = mapaCategorias[pasta.id] || pasta.id;
     if (_arqRem && typeof window.kosmoMarcarExcluido === 'function') {
       try { window.kosmoMarcarExcluido('arquivos', _arqRem); } catch (_) {}
       try { window.kosmoMarcarExcluido('geral', _arqRem); } catch (_) {}
+      try { window.kosmoMarcarExcluido(catPasta, _arqRem); } catch (_) {}
       if (_arqRem.id != null) {
-        try { window.kosmoMarcarExcluido('arquivos', { id: _arqRem.id }); window.kosmoMarcarExcluido('geral', { id: _arqRem.id }); } catch (_) {}
+        try {
+          window.kosmoMarcarExcluido('arquivos', { id: _arqRem.id });
+          window.kosmoMarcarExcluido('geral', { id: _arqRem.id });
+          window.kosmoMarcarExcluido(catPasta, { id: _arqRem.id });
+        } catch (_) {}
       }
     }
     lista.splice(idx, 1);
@@ -12577,7 +12592,8 @@ document.addEventListener('DOMContentLoaded', function() {
         salaries: 'kosmo_safe_sal',
         turnReports: 'kosmo_safe_turn_reports',
         sales: 'kosmo_safe_sales',
-        members: 'kosmo_safe_m'
+        members: 'kosmo_safe_m',
+        payments: 'kosmo_safe_pay'
       };
       const ch = mapaChaves[pasta.id];
       if (ch) {
@@ -12587,14 +12603,23 @@ document.addEventListener('DOMContentLoaded', function() {
           const filtrada = atual.filter(it => {
             if (!it) return false;
             if (idAlvo && String(it.id) === idAlvo) return false;
-            if (typeof window.kosmoEstaExcluido === 'function' && (window.kosmoEstaExcluido('arquivos', it) || window.kosmoEstaExcluido('geral', it))) return false;
+            if (typeof window.kosmoEstaExcluido === 'function' && (
+              window.kosmoEstaExcluido('arquivos', it) ||
+              window.kosmoEstaExcluido('geral', it) ||
+              window.kosmoEstaExcluido(catPasta, it)
+            )) return false;
             return true;
           });
           localStorage.setItem(ch, JSON.stringify(filtrada));
         }
       }
     } catch (_) {}
-    try { if (typeof saveAll === 'function') saveAll(false); } catch (_) {}
+    try {
+      if (typeof saveAll === 'function') {
+        const r = saveAll(true);
+        if (r && typeof r.catch === 'function') r.catch(() => {});
+      }
+    } catch (_) {}
     renderizarCentralArquivos();
   };
 
