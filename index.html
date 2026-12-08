@@ -12581,9 +12581,10 @@ document.addEventListener('DOMContentLoaded', function() {
       '</div>' +
       '<script>window.onload=function(){setTimeout(function(){window.print();},150);};</' + 'script></body>' + '</html>';
 
-      window.kosmoMostrarHtmlFichaContrato(htmlDoc, { name: pasta.titulo + ' · ' + reg.titulo });
-      return;
-    }
+      if (typeof window.kosmoMostrarHtmlFichaContrato === 'function') {
+        window.kosmoMostrarHtmlFichaContrato(htmlDoc, { name: pasta.titulo + ' · ' + reg.titulo });
+        return;
+      }
 
     const w = window.open('', '_blank', 'width=820,height=700');
     if (!w) return;
