@@ -3666,6 +3666,58 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => setTimeout(inserirItensExtraSidebarKosmo, 120));
+
+    async function kosmoGarantirCargaUniversal() {
+      try {
+        const temMembros = Array.isArray(window.members) && window.members.length > 0;
+        const temSafeMembros = (() => {
+          try {
+            const raw = JSON.parse(localStorage.getItem('kosmo_safe_m') || '[]');
+            return Array.isArray(raw) && raw.length > 0;
+          } catch (_) { return false; }
+        })();
+
+        if (!temMembros && temSafeMembros) {
+          try {
+            window.members = JSON.parse(localStorage.getItem('kosmo_safe_m') || '[]');
+            if (typeof members !== 'undefined') {
+              members.length = 0;
+              window.members.forEach(m => members.push(m));
+            }
+          } catch (_) {}
+        }
+
+        if (typeof window.kosmoPullCloudNow === 'function') {
+          try { await window.kosmoPullCloudNow(true); } catch (_) {}
+        } else if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+          try {
+            const { data: row } = await supabaseClient
+              .from('kosmo_data')
+              .select('payload')
+              .eq('id', 'main_state')
+              .maybeSingle();
+            if (row && row.payload && typeof applyCloudPayloadLocally === 'function') {
+              applyCloudPayloadLocally(row.payload);
+            }
+          } catch (_) {}
+        }
+
+        if (typeof renderAll === 'function') {
+          try { renderAll(); } catch (_) {}
+        }
+        if (typeof updateDashboard === 'function') {
+          try { updateDashboard(); } catch (_) {}
+        }
+      } catch (_) {}
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      setTimeout(kosmoGarantirCargaUniversal, 180);
+      setTimeout(kosmoGarantirCargaUniversal, 1200);
+    });
+    window.addEventListener('load', () => {
+      setTimeout(kosmoGarantirCargaUniversal, 500);
+    });
     setTimeout(inserirItensExtraSidebarKosmo, 450);
   </script>
 
