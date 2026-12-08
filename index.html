@@ -15479,6 +15479,145 @@ document.addEventListener('DOMContentLoaded', function() {
   }, true);
 
   setTimeout(atualizarTudo, 250);
-})();</script>
+})();
+    const KOSMO_NOTIF_LOG_KEY = 'kosmo_auto_notif_sent_v1';
+
+    function kosmoObterLogNotifHoje() {
+      const hoje = new Date().toISOString().slice(0, 10);
+      try {
+        const raw = JSON.parse(localStorage.getItem(KOSMO_NOTIF_LOG_KEY) || '{}');
+        if (raw && raw.dia === hoje && Array.isArray(raw.enviados)) return raw;
+      } catch (_) {}
+      return { dia: hoje, enviados: [] };
+    }
+
+    function kosmoMarcarNotifEnviada(chave) {
+      const log = kosmoObterLogNotifHoje();
+      if (!log.enviados.includes(chave)) {
+        log.enviados.push(chave);
+        try { localStorage.setItem(KOSMO_NOTIF_LOG_KEY, JSON.stringify(log)); } catch (_) {}
+      }
+    }
+
+    function kosmoCalcularGruposMensalidade() {
+      const lista = Array.isArray(window.members) ? window.members : (typeof members !== 'undefined' && Array.isArray(members) ? members : []);
+      const listaPlanos = Array.isArray(window.plans) ? window.plans : (typeof plans !== 'undefined' && Array.isArray(plans) ? plans : []);
+      const hoje = new Date();
+      const aVencer5Dias = [];
+      const vencidos = [];
+
+      lista.forEach((m, idx) => {
+        if (!m || typeof m !== 'object') return;
+        const pl = listaPlanos.find(pr => pr && pr.name === m.plan);
+        const diasPlano = pl ? Number(pl.days || 30) : 30;
+        const base = new Date(m.date || m.joinDate || Date.now());
+        if (isNaN(base.getTime())) return;
+        const venc = new Date(base);
+        venc.setDate(venc.getDate() + diasPlano);
+        const diff = Math.ceil((venc - hoje) / (1000 * 60 * 60 * 24));
+        const telLimpo = String(m.phone || m.telemovel || '').replace(/[^0-9]/g, '');
+        const dataFmt = isNaN(venc.getTime()) ? '-' : venc.toLocaleDateString('pt-PT');
+
+        if (diff >= 1 && diff <= 5) {
+          aVencer5Dias.push({
+            idx, id: m.id || m.barcode || idx, nome: m.name || m.nome || 'Membro',
+            telefone: telLimpo, plano: m.plan || '-', diff, vencimento: dataFmt,
+            tipo: 'a_vencer_5_dias',
+            mensagem: `Olá ${m.name || m.nome || 'Membro'}, lembrete do Ginásio KOSMO: a sua mensalidade (${m.plan || 'Plano'}) vence em ${diff} dia(s) (${dataFmt}). Regularize a tempo para evitar interrupção.`
+          });
+        } else if (diff <= 0 && diff >= -5) {
+          const diasVencido = Math.abs(diff);
+          vencidos.push({
+            idx, id: m.id || m.barcode || idx, nome: m.name || m.nome || 'Membro',
+            telefone: telLimpo, plano: m.plan || '-', diff, diasVencido, vencimento: dataFmt,
+            tipo: 'vencido',
+            mensagem: `Olá ${m.name || m.nome || 'Membro'}, aviso do Ginásio KOSMO: a sua mensalidade (${m.plan || 'Plano'}) encontra-se vencida há ${diasVencido} dia(s) (vencimento: ${dataFmt}). Regularize para manter o acesso ativo.`
+          });
+        }
+      });
+      return { aVencer5Dias, vencidos };
+    }
+
+    function kosmoDispararNotificacaoItem(item) {
+      if (!item) return;
+      kosmoMarcarNotifEnviada(`${item.tipo}:${item.id}`);
+      if (item.telefone) {
+        window.open(`https://wa.me/${item.telefone}?text=${encodeURIComponent(item.mensagem)}`, '_blank', 'noopener,noreferrer');
+      }
+      kosmoRenderPainelNotificacoesAuto();
+    }
+
+    function kosmoDispararFilaAutomatica(grupoTipo) {
+      const { aVencer5Dias, vencidos } = kosmoCalcularGruposMensalidade();
+      const log = kosmoObterLogNotifHoje();
+      const alvo = (grupoTipo === 'vencido' ? vencidos : aVencer5Dias).filter(it => !log.enviados.includes(`${it.tipo}:${it.id}`));
+      if (!alvo.length) {
+        alert(grupoTipo === 'vencido' ? 'Todas as notificações de vencidos (até 5 dias após vencer) de hoje já foram processadas.' : 'Todas as notificações de 5 dias antes de vencer de hoje já foram processadas.');
+        return;
+      }
+      const primeiro = alvo[0];
+      kosmoDispararNotificacaoItem(primeiro);
+      if (alvo.length > 1) alert(`Notificação preparada para ${primeiro.nome}. Restam ${alvo.length - 1} pendente(s) neste grupo.`);
+    }
+
+    function kosmoRenderPainelNotificacoesAuto() {
+      const secaoMembros = document.getElementById('view-membros');
+      if (!secaoMembros) return;
+      const { aVencer5Dias, vencidos } = kosmoCalcularGruposMensalidade();
+      const log = kosmoObterLogNotifHoje();
+      let box = document.getElementById('kosmo-auto-notif-5d-venc');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'kosmo-auto-notif-5d-venc';
+        box.className = 'card';
+        box.style.cssText = 'margin-top:16px;border-left:4px solid #e03131;';
+        const strip = secaoMembros.querySelector('.summary-strip');
+        (strip && strip.parentElement === secaoMembros) ? strip.insertAdjacentElement('afterend', box) : secaoMembros.prepend(box);
+      }
+      const pendentes5 = aVencer5Dias.filter(x => !log.enviados.includes(`${x.tipo}:${x.id}`)).length;
+      const pendentesVenc = vencidos.filter(x => !log.enviados.includes(`${x.tipo}:${x.id}`)).length;
+      const renderLinha = (it) => {
+        const jaFoi = log.enviados.includes(`${it.tipo}:${it.id}`);
+        const estadoTxt = it.tipo === 'vencido' ? `Vencido há ${it.diasVencido || 0}d (${it.vencimento})` : `Vence em ${it.diff}d (${it.vencimento})`;
+        const safeObj = encodeURIComponent(JSON.stringify(it));
+        return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;border-bottom:1px solid #f1f5f9;font-size:0.84rem;">
+          <div><strong>${String(it.nome).replace(/</g,'&lt;')}</strong> · <span style="color:#475569;">${estadoTxt}</span> · <span style="color:#334155;">${it.telefone || 'Sem nº'}</span></div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span style="padding:2px 8px;border-radius:999px;font-size:0.75rem;font-weight:700;background:${jaFoi ? '#dcfce7' : '#fee2e2'};color:${jaFoi ? '#166534' : '#991b1b'};">${jaFoi ? 'Notificado hoje' : 'Ativo / Pendente'}</span>
+            <button type="button" class="btn-sm" style="background:#25d366;color:#fff;border:none;padding:4px 9px;border-radius:5px;cursor:pointer;font-weight:700;" onclick="kosmoDispararNotificacaoItem(JSON.parse(decodeURIComponent('${safeObj}')))">Enviar Notificação</button>
+          </div>
+        </div>`;
+      };
+      box.innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px;">
+          <div>
+            <h3 style="margin:0;font-size:1rem;color:#0f172a;">Notificações Automáticas Ativas · 5 Dias Antes a 5 Dias Após Vencer</h3>
+            <small style="color:#64748b;">Inicia a 5 dias antes de vencer, segue nos dias seguintes até regularizar e para após 5 dias vencida.</small>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn-sm" style="background:#d97706;color:#fff;border:none;padding:6px 11px;border-radius:6px;cursor:pointer;font-weight:700;" onclick="kosmoDispararFilaAutomatica('a_vencer_5_dias')">5 Dias Antes (${aVencer5Dias.length} · ${pendentes5} pendentes)</button>
+            <button type="button" class="btn-sm" style="background:#dc2626;color:#fff;border:none;padding:6px 11px;border-radius:6px;cursor:pointer;font-weight:700;" onclick="kosmoDispararFilaAutomatica('vencido')">Vencidos até 5d (${vencidos.length} · ${pendentesVenc} pendentes)</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;">
+          <div style="border:1px solid #fed7aa;border-radius:8px;background:#fffbeb;overflow:hidden;">
+            <div style="padding:7px 10px;background:#fef3c7;font-weight:800;font-size:0.84rem;color:#92400e;">A Vencer (1 a 5 Dias Antes): ${aVencer5Dias.length}</div>
+            ${aVencer5Dias.length ? aVencer5Dias.slice(0, 8).map(renderLinha).join('') : '<div style="padding:10px;font-size:0.82rem;color:#64748b;">Nenhum membro entre 1 e 5 dias antes de vencer.</div>'}
+          </div>
+          <div style="border:1px solid #fecaca;border-radius:8px;background:#fef2f2;overflow:hidden;">
+            <div style="padding:7px 10px;background:#fee2e2;font-weight:800;font-size:0.84rem;color:#991b1b;">Vencidos (0 a 5 Dias Após Vencer): ${vencidos.length}</div>
+            ${vencidos.length ? vencidos.slice(0, 8).map(renderLinha).join('') : '<div style="padding:10px;font-size:0.82rem;color:#64748b;">Nenhum membro na janela de 0 a 5 dias vencido.</div>'}
+          </div>
+        </div>
+      `;
+    }
+
+    function kosmoNotificacoesMensalidadeAuto() { try { kosmoRenderPainelNotificacoesAuto(); } catch (_) {} }
+    document.addEventListener('DOMContentLoaded', () => {
+      setTimeout(kosmoNotificacoesMensalidadeAuto, 600);
+      setInterval(kosmoNotificacoesMensalidadeAuto, 15000);
+    });
+
+</script>
 </body>
 </html>
