@@ -3105,21 +3105,52 @@
     }
 
     async function salvarRelatorioTurno() {
-      const item = {
-        id: Date.now(),
-        data: new Date().toLocaleDateString('pt-PT'),
-        sai: document.getElementById('turno-sai')?.value || '-',
-        entra: document.getElementById('turno-entra')?.value || '-',
-        higiene: document.getElementById('turno-higiene')?.value || '-',
-        pesos: document.getElementById('turno-pesos')?.value || '-',
-        vendas: document.getElementById('turno-vendas-resumo')?.value || '-',
-        mensalidades: document.getElementById('turno-mensalidades-qtd')?.value || '0',
-        concordancia: document.getElementById('turno-concordancia')?.value || 'Concordo Plenamente'
-      };
-      turnos.unshift(item);
-      await saveAll();
-      renderTurnos();
-      alert('Relatório de turno guardado com sucesso!');
+      try {
+        if (!Array.isArray(turnos)) {
+          window.turnos = Array.isArray(window.turnReports) ? window.turnReports : [];
+          turnos = window.turnos;
+        }
+        const item = {
+          id: Date.now(),
+          data: new Date().toLocaleDateString('pt-PT'),
+          sai: document.getElementById('turno-sai')?.value || '-',
+          entra: document.getElementById('turno-entra')?.value || '-',
+          hEntrada: document.getElementById('turno-h-entrada')?.value || '',
+          hSaida: document.getElementById('turno-h-saida')?.value || '',
+          higiene: document.getElementById('turno-higiene')?.value || '-',
+          pesos: document.getElementById('turno-pesos')?.value || '-',
+          agua: document.getElementById('turno-agua')?.value || '',
+          energeticos: document.getElementById('turno-energeticos')?.value || '',
+          suplementos: document.getElementById('turno-suplementos')?.value || '',
+          vendas: document.getElementById('turno-vendas-resumo')?.value || '-',
+          mensalidades: document.getElementById('turno-mensalidades-qtd')?.value || '0',
+          novasInscricoes: document.getElementById('turno-novas-inscricoes')?.value || '',
+          observacoes: document.getElementById('turno-observacoes')?.value || '',
+          concordancia: document.getElementById('turno-concordancia')?.value || 'Concordo Plenamente',
+          motivoDiscordancia: document.getElementById('turno-motivo-discordancia')?.value || ''
+        };
+
+        turnos.unshift(item);
+        window.turnReports = turnos;
+        try {
+          localStorage.setItem('kosmo_safe_turn_reports', JSON.stringify(turnos));
+        } catch (_) {}
+
+        if (typeof renderTurnos === 'function') {
+          try { renderTurnos(); } catch (_) {}
+        }
+
+        if (typeof saveAll === 'function') {
+          try { await saveAll(true); } catch (_) {
+            try { await saveAll(); } catch (__) {}
+          }
+        }
+
+        alert('Relatório de turno guardado com sucesso!');
+      } catch (err) {
+        console.error('Erro ao submeter relatório de turno:', err);
+        alert('Não foi possível submeter o relatório de turno: ' + (err && err.message ? err.message : err));
+      }
     }
 
     function renderTurnos() {
