@@ -3388,14 +3388,58 @@
           navigate('loja');
           const lojaSec = document.getElementById('view-loja');
           if (lojaSec) {
+            let navLoja = document.getElementById('kosmo-loja-subnav-organizada');
+            if (!navLoja) {
+              navLoja = document.createElement('div');
+              navLoja.id = 'kosmo-loja-subnav-organizada';
+              navLoja.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1;';
+              const tituloPasta = document.createElement('span');
+              tituloPasta.style.cssText = 'font-weight:700;font-size:0.85rem;color:#0f172a;margin-right:4px;';
+              tituloPasta.textContent = 'Pasta Loja & Stock:';
+              navLoja.appendChild(tituloPasta);
+
+              const subItens = ['POS (Carrinho)', 'Produtos (A a Z)', 'Categorias', 'Stock', 'Histórico de Vendas'];
+              subItens.forEach(itemNome => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.dataset.subRotulo = itemNome;
+                b.textContent = itemNome;
+                b.style.cssText = 'padding:6px 11px;border-radius:7px;border:1px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-weight:600;font-size:0.82rem;cursor:pointer;';
+                b.addEventListener('click', () => ativarSecaoKosmoPorRotulo(itemNome));
+                navLoja.appendChild(b);
+              });
+              lojaSec.insertBefore(navLoja, lojaSec.firstChild);
+            }
+
+            Array.from(navLoja.querySelectorAll('button[data-sub-rotulo]')).forEach(btn => {
+              const ativo = btn.dataset.subRotulo.toLowerCase() === low;
+              btn.style.background = ativo ? '#1d4ed8' : '#eff6ff';
+              btn.style.color = ativo ? '#ffffff' : '#1d4ed8';
+              btn.style.borderColor = ativo ? '#1d4ed8' : '#93c5fd';
+            });
+
             let banner = document.getElementById('kosmo-loja-submodo-banner');
             if (!banner) {
               banner = document.createElement('div');
               banner.id = 'kosmo-loja-submodo-banner';
-              banner.style.cssText = 'margin-bottom:12px;padding:10px 14px;border-radius:8px;background:#fff5f5;border-left:4px solid #e03131;font-weight:600;color:#212529;';
-              lojaSec.insertBefore(banner, lojaSec.firstChild);
+              banner.style.cssText = 'margin-bottom:12px;padding:10px 14px;border-radius:8px;background:#eff6ff;border-left:4px solid #1d4ed8;font-weight:600;color:#0f172a;';
+              navLoja.insertAdjacentElement('afterend', banner);
             }
-            banner.textContent = `Módulo Loja & Stock ativo: ${rotulo}`;
+            banner.textContent = `Loja — ${rotulo}`;
+
+            const blocos = Array.from(lojaSec.querySelectorAll('.card, section, div'));
+            const alvoBloco = blocos.find(el => {
+              const tx = (el.textContent || '').toLowerCase();
+              if (low.includes('histórico') || low.includes('historico') || low.includes('venda')) return tx.includes('histórico de vendas') || tx.includes('historico de vendas');
+              if (low.includes('categoria')) return tx.includes('categorias');
+              if (low.includes('stock')) return tx.includes('stock');
+              if (low.includes('produto')) return tx.includes('produtos (a a z)');
+              if (low.includes('pos') || low.includes('carrinho')) return tx.includes('pos') || tx.includes('carrinho');
+              return false;
+            });
+            if (alvoBloco && typeof alvoBloco.scrollIntoView === 'function') {
+              try { alvoBloco.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+            }
           }
           return;
         }
@@ -3426,7 +3470,7 @@
 
       const grupos = [
         {
-          titulo: 'LOJA & STOCK',
+          titulo: 'LOJA (LOJA & STOCK)',
           itens: ['POS (Carrinho)', 'Produtos (A a Z)', 'Categorias', 'Stock', 'Histórico de Vendas']
         },
         {
