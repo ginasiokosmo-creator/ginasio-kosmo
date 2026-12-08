@@ -12549,6 +12549,21 @@ document.addEventListener('DOMContentLoaded', function() {
     atualizado.updatedAt = new Date().toISOString();
     lista[idx] = atualizado;
     salvarColecaoPasta(pasta, lista);
+    try {
+      const remId = _arqRem && _arqRem.id != null ? String(_arqRem.id) : '';
+      const remTitulo = String((norm && norm.titulo) || (_arqRem && (_arqRem.titulo || _arqRem.name || _arqRem.nome)) || '').trim().toLowerCase();
+      ['payments', 'expenses', 'salaries', 'turnReports', 'sales', 'members', 'pendingRegistrations'].forEach(k => {
+        if (Array.isArray(window[k])) {
+          window[k] = window[k].filter(it => {
+            if (!it || typeof it !== 'object') return false;
+            if (remId && it.id != null && String(it.id) === remId) return false;
+            const tit = String(it.titulo || it.name || it.nome || it.descricao || it.description || '').trim().toLowerCase();
+            if (remTitulo && tit && tit === remTitulo) return false;
+            return true;
+          });
+        }
+      });
+    } catch (_) {}
     renderizarCentralArquivos();
   };
 
