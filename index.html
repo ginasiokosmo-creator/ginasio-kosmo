@@ -2228,7 +2228,6 @@
         '</div>' +
         '</div>' +
         '</div></body></html>';
-      if (typeof window.kosmoMostrarHtmlFichaContrato === 'function') {
         window.kosmoMostrarHtmlFichaContrato(htmlFicha, p);
       } else {
         const win = window.open('', '_blank', 'width=880,height=760');
@@ -2316,7 +2315,6 @@
 </script>
 
 </body></html>';
-      if (typeof window.kosmoMostrarHtmlFichaContrato === 'function') {
         window.kosmoMostrarHtmlFichaContrato(htmlFicha, p);
       } else {
         const win = window.open('', '_blank', 'width=880,height=760');
@@ -12582,7 +12580,6 @@ document.addEventListener('DOMContentLoaded', function() {
       '</div>' +
       '<script>window.onload=function(){setTimeout(function(){window.print();},150);};</' + 'script></body>' + '</html>';
 
-    if (typeof window.kosmoMostrarHtmlFichaContrato === 'function') {
       window.kosmoMostrarHtmlFichaContrato(htmlDoc, { name: pasta.titulo + ' · ' + reg.titulo });
       return;
     }
