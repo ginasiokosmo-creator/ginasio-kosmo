@@ -3450,8 +3450,124 @@
       }
     }
 
+    let __kosmoLojaMenuAberto = false;
+
+    function executarAcaoPastaLoja(rotulo) {
+      const low = String(rotulo || '').toLowerCase();
+      const lojaSec = document.getElementById('view-loja');
+      if (!lojaSec) return;
+
+      let painelAcao = document.getElementById('kosmo-loja-pasta-acoes');
+      if (!painelAcao) {
+        painelAcao = document.createElement('div');
+        painelAcao.id = 'kosmo-loja-pasta-acoes';
+        painelAcao.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;padding:10px 12px;border-radius:8px;background:#ffffff;border:1px solid #e2e8f0;';
+        const banner = document.getElementById('kosmo-loja-submodo-banner');
+        if (banner && banner.parentElement === lojaSec) {
+          banner.insertAdjacentElement('afterend', painelAcao);
+        } else {
+          lojaSec.insertBefore(painelAcao, lojaSec.firstChild);
+        }
+      }
+
+      const totalProds = Array.isArray(window.products) ? window.products.length : 0;
+      const vendasArr = Array.isArray(window.kosmoSales) ? window.kosmoSales : (Array.isArray(window.sales) ? window.sales : []);
+      const totalVendas = vendasArr.length;
+      const valorVendas = vendasArr.reduce((acc, s) => acc + (Number(s && (s.total || s.amount || s.valor)) || 0), 0);
+
+      painelAcao.innerHTML = '';
+      const info = document.createElement('span');
+      info.style.cssText = 'font-size:0.84rem;color:#334155;font-weight:600;margin-right:auto;';
+      info.textContent = `Pasta ativa: ${rotulo} · Produtos: ${totalProds} · Vendas: ${totalVendas} (${valorVendas.toLocaleString('pt-PT')} CVE)`;
+      painelAcao.appendChild(info);
+
+      const addBtn = (texto, fn) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = texto;
+        btn.style.cssText = 'padding:6px 10px;border-radius:6px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:0.8rem;font-weight:600;cursor:pointer;';
+        btn.addEventListener('click', fn);
+        painelAcao.appendChild(btn);
+      };
+
+      if (low.includes('pos') || low.includes('carrinho')) {
+        addBtn('Limpar Pesquisa Loja', () => {
+          const inp = lojaSec.querySelector('input[type="search"], input[placeholder*="Pesquis"], input[placeholder*="Procur"]');
+          if (inp) { inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+        });
+      } else if (low.includes('produto')) {
+        addBtn('Ordenar Produtos A-Z', () => {
+          if (Array.isArray(window.products)) {
+            window.products.sort((a, b) => String((a && (a.name || a.nome)) || '').localeCompare(String((b && (b.name || b.nome)) || '')));
+            if (typeof renderProducts === 'function') renderProducts();
+            else if (typeof renderLoja === 'function') renderLoja();
+          }
+        });
+      } else if (low.includes('stock')) {
+        addBtn('Ver Baixo Stock (<= 3)', () => {
+          const baixo = Array.isArray(window.products)
+            ? window.products.filter(pr => Number((pr && (pr.stock ?? pr.qtd ?? pr.quantidade)) ?? 999) <= 3)
+            : [];
+          info.textContent = `Stock baixo (<= 3): ${baixo.length} produto(s)` + (baixo.length ? ' — ' + baixo.map(x => x.name || x.nome || 'Item').slice(0, 5).join(', ') : '');
+        });
+      } else if (low.includes('venda') || low.includes('fecho') || low.includes('resumo')) {
+        addBtn('Atualizar Totais de Vendas', () => {
+          if (typeof saveAll === 'function') { try { saveAll(false); } catch (_) {} }
+          info.textContent = `Resumo Loja · Registos de venda: ${totalVendas} · Total acumulado: ${valorVendas.toLocaleString('pt-PT')} CVE`;
+        });
+      }
+    }
+
+    function atualizarSubmenuLojaSidebar(rotuloAtivo, forcarEstado) {
+      const btnLoja = document.querySelector('button.nav-item[onclick*="navigate(\'loja\')"]') ||
+                      Array.from(document.querySelectorAll('button.nav-item')).find(b => /\bloja\b/i.test(b.textContent || ''));
+      if (!btnLoja || !btnLoja.parentElement) return;
+
+      let subBox = document.getElementById('kosmo-loja-submenu-sidebar');
+      if (!subBox) {
+        subBox = document.createElement('div');
+        subBox.id = 'kosmo-loja-submenu-sidebar';
+        subBox.style.cssText = 'display:none;flex-direction:column;gap:3px;margin:3px 0 8px 16px;padding:4px 0 4px 10px;border-left:2px solid #e03131;';
+
+        const itensLoja = ['POS (Carrinho)', 'Produtos (A a Z)', 'Categorias', 'Stock', 'Histórico de Vendas', 'Fecho & Resumo Loja'];
+        itensLoja.forEach(rotulo => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.dataset.lojaSubitem = rotulo;
+          b.textContent = `📁 ${rotulo}`;
+          b.style.cssText = 'text-align:left;background:transparent;border:0;border-radius:6px;padding:6px 10px;color:#e2e8f0;font-size:0.83rem;cursor:pointer;';
+          b.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            __kosmoLojaMenuAberto = true;
+            ativarSecaoKosmoPorRotulo(rotulo);
+            executarAcaoPastaLoja(rotulo);
+            atualizarSubmenuLojaSidebar(rotulo, true);
+          });
+          subBox.appendChild(b);
+        });
+
+        btnLoja.insertAdjacentElement('afterend', subBox);
+      }
+
+      if (typeof forcarEstado === 'boolean') {
+        __kosmoLojaMenuAberto = forcarEstado;
+      } else if (rotuloAtivo) {
+        __kosmoLojaMenuAberto = true;
+      } else if (!btnLoja.classList.contains('active') && !document.getElementById('view-loja')?.classList.contains('active')) {
+        __kosmoLojaMenuAberto = false;
+      }
+
+      subBox.style.display = __kosmoLojaMenuAberto ? 'flex' : 'none';
+
+      Array.from(subBox.querySelectorAll('button[data-loja-subitem]')).forEach(btn => {
+        const sel = rotuloAtivo && btn.dataset.lojaSubitem.toLowerCase() === String(rotuloAtivo).toLowerCase();
+        btn.style.background = sel ? '#e03131' : 'transparent';
+        btn.style.color = sel ? '#ffffff' : '#e2e8f0';
+        btn.style.fontWeight = sel ? '700' : '400';
+      });
+    }
+
     function inserirItensExtraSidebarKosmo() {
-      if (document.getElementById('kosmo-extra-sidebar-container')) return;
       const sidebar = document.querySelector('aside#sidebar-panel') || document.querySelector('aside, nav');
       if (!sidebar) return;
 
@@ -3464,38 +3580,58 @@
         cabecalho.appendChild(nifDiv);
       }
 
-      const menuScroll = sidebar.querySelector('.menu-scroll') || sidebar;
-      const extraBox = document.createElement('div');
-      extraBox.id = 'kosmo-extra-sidebar-container';
-
-      const grupos = [
-        {
-          titulo: 'LOJA (LOJA & STOCK)',
-          itens: ['POS (Carrinho)', 'Produtos (A a Z)', 'Categorias', 'Stock', 'Histórico de Vendas']
-        },
-        {
-          titulo: 'COMUNICAÇÃO',
-          itens: ['Enviar WhatsApp', 'Chat & Feed Online']
-        }
-      ];
-
-      grupos.forEach(grupo => {
-        const gTitle = document.createElement('div');
-        gTitle.className = 'kosmo-nav-group-title';
-        gTitle.textContent = grupo.titulo;
-        extraBox.appendChild(gTitle);
-
-        grupo.itens.forEach(rotulo => {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'kosmo-nav-extra-item';
-          btn.textContent = `• ${rotulo}`;
-          btn.addEventListener('click', () => ativarSecaoKosmoPorRotulo(rotulo));
-          extraBox.appendChild(btn);
+      const btnLoja = document.querySelector('button.nav-item[onclick*="navigate(\'loja\')"]') ||
+                      Array.from(document.querySelectorAll('button.nav-item')).find(b => /\bloja\b/i.test(b.textContent || ''));
+      if (btnLoja && !btnLoja.dataset.kosmoLojaSubBound) {
+        btnLoja.dataset.kosmoLojaSubBound = '1';
+        btnLoja.addEventListener('click', () => {
+          const subBox = document.getElementById('kosmo-loja-submenu-sidebar');
+          const jaAberto = subBox && subBox.style.display === 'flex';
+          const proximoEstado = !jaAberto;
+          setTimeout(() => {
+            atualizarSubmenuLojaSidebar(proximoEstado ? 'POS (Carrinho)' : '', proximoEstado);
+            if (proximoEstado) executarAcaoPastaLoja('POS (Carrinho)');
+          }, 30);
         });
-      });
+      }
 
-      menuScroll.appendChild(extraBox);
+      atualizarSubmenuLojaSidebar();
+
+      if (!document.getElementById('kosmo-extra-sidebar-container')) {
+        const menuScroll = sidebar.querySelector('.menu-scroll') || sidebar;
+        const extraBox = document.createElement('div');
+        extraBox.id = 'kosmo-extra-sidebar-container';
+
+        const grupos = [
+          {
+            titulo: 'COMUNICAÇÃO',
+            itens: ['Enviar WhatsApp', 'Chat & Feed Online']
+          }
+        ];
+
+        grupos.forEach(grupo => {
+          const gTitle = document.createElement('div');
+          gTitle.className = 'kosmo-nav-group-title';
+          gTitle.textContent = grupo.titulo;
+          extraBox.appendChild(gTitle);
+
+          grupo.itens.forEach(rotulo => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'kosmo-nav-extra-item';
+            btn.textContent = `• ${rotulo}`;
+            btn.addEventListener('click', () => ativarSecaoKosmoPorRotulo(rotulo));
+            extraBox.appendChild(btn);
+          });
+        });
+
+        menuScroll.appendChild(extraBox);
+      }
+
+      if (!window.__kosmoSidebarObserver) {
+        window.__kosmoSidebarObserver = new MutationObserver(() => atualizarSubmenuLojaSidebar());
+        window.__kosmoSidebarObserver.observe(sidebar, { subtree: true, attributes: true, attributeFilter: ['class'] });
+      }
     }
 
     document.addEventListener('DOMContentLoaded', () => setTimeout(inserirItensExtraSidebarKosmo, 120));
