@@ -5949,12 +5949,20 @@ window.kosmoImgFallback = function(img) {
         if (typeof saveAll === 'function') {
           try { saveAll(); } catch (e) {}
         }
-        if (typeof window.kosmoApplyMembersNow === 'function') { try { window.kosmoApplyMembersNow(p.members); } catch (e) {} }
-    if (p && Array.isArray(p.maints)) {
+        if (typeof window.kosmoApplyMembersNow === 'function') {
           try {
-            maints = p.maints;
-            window.maints = maints;
-            localStorage.setItem('kosmo_safe_maint', JSON.stringify(maints));
+            const listaM = (typeof members !== 'undefined' && Array.isArray(members))
+              ? members
+              : (Array.isArray(window.members) ? window.members : []);
+            window.kosmoApplyMembersNow(listaM);
+          } catch (e) {}
+        }
+        if (Array.isArray(window.maints)) {
+          try {
+            if (typeof maints !== 'undefined' && Array.isArray(maints) && window.maints.length > maints.length) {
+              maints = window.maints;
+            }
+            localStorage.setItem('kosmo_safe_maint', JSON.stringify(window.maints));
             if (typeof renderMaintenance === 'function') renderMaintenance();
           } catch (e) {}
         }
