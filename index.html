@@ -14938,7 +14938,56 @@ document.addEventListener('DOMContentLoaded', function() {
         '<span style="' + (destaque || 'font-weight:700;color:#0f172a;') + '"' + (editavel ? ' contenteditable="true"' : '') + '>' + esc(valor || '-') + '</span>' +
       '</div>';
 
-    if (secTxt.includes('ponto') || headers.some(h => /entrada|sa[ií]da|ponto/i.test(h)) || /\b(entrada|saida)\b/.test(rowTxt)) {
+    const ehLinhaMembro = !!tr.closest('#view-membros, #members-table-body, #active-members-table') ||
+                          (secTxt.includes('membro') && headers.some(h => /plano|validade|telem[oó]vel/i.test(h)));
+    if (ehLinhaMembro) {
+      tituloDoc = 'Ficha do Membro · Ginásio KOSMO';
+      mostrarCarimboPago = false;
+      const poolMembros = Array.isArray(window.members) ? window.members : [];
+      const codLinha = String(tds[0] || '').trim();
+      const nomeLinha = String(tds[1] || '').trim().toLowerCase();
+      const mObj = poolMembros.find(m =>
+        (codLinha && String(m.barcode || m.code || m.id || '').trim() === codLinha) ||
+        (nomeLinha && String(m.name || m.nome || '').trim().toLowerCase() === nomeLinha)
+      ) || {};
+
+      const nomeM = mObj.name || mObj.nome || tds[1] || '-';
+      const codM = mObj.barcode || mObj.code || mObj.id || tds[0] || '-';
+      const telM = mObj.phone || mObj.telemovel || tds[2] || '-';
+      const emailM = mObj.email || '-';
+      const nifM = mObj.nif || '-';
+      const ocupM = mObj.occupation || mObj.ocupacao || '-';
+      const planoM = mObj.plan || mObj.plano || tds[3] || '-';
+      const ingressoM = mObj.date || mObj.joinDate || mObj.dataIngresso || '-';
+      const validadeM = tds[4] || mObj.validUntil || mObj.expiryDate || '-';
+      const estadoM = tds[5] || mObj.status || '-';
+      const fotoPerfil = mObj.photo || mObj.foto || mObj.avatar || '';
+      const fotoDoc = mObj.docPhoto || mObj.biPhoto || mObj.documento || '';
+
+      linhasCampos = [
+        mkRow('Nome Completo', nomeM, 'font-weight:800;color:#0f172a;'),
+        mkRow('Código de Barras / ID', codM, 'font-weight:700;color:#1d4ed8;'),
+        mkRow('Telemóvel', telM, 'font-weight:600;color:#0f172a;'),
+        mkRow('Email', emailM, 'font-weight:600;color:#0f172a;'),
+        mkRow('NIF do Membro', nifM, 'font-weight:600;color:#0f172a;'),
+        mkRow('Ocupação', ocupM, 'font-weight:600;color:#0f172a;'),
+        mkRow('Plano', planoM, 'font-weight:700;color:#0f172a;'),
+        mkRow('Data de Ingresso', ingressoM, 'font-weight:600;color:#0f172a;'),
+        mkRow('Validade', validadeM, 'font-weight:600;color:#0f172a;'),
+        mkRow('Estado', estadoM, 'font-weight:800;color:#b91c1c;')
+      ];
+
+      if (fotoPerfil || fotoDoc) {
+        const imgs = [];
+        if (fotoPerfil) {
+          imgs.push('<div><div style="font-size:0.75rem;font-weight:700;color:#475569;margin-bottom:4px;">Foto de Perfil</div><img src="' + esc(fotoPerfil) + '" style="width:76px;height:76px;object-fit:cover;border-radius:8px;border:1px solid #cbd5e1;"></div>');
+        }
+        if (fotoDoc) {
+          imgs.push('<div><div style="font-size:0.75rem;font-weight:700;color:#475569;margin-bottom:4px;">BI / Documento</div><img src="' + esc(fotoDoc) + '" style="width:110px;height:76px;object-fit:cover;border-radius:8px;border:1px solid #cbd5e1;"></div>');
+        }
+        linhasCampos.push('<div style="display:flex;gap:16px;flex-wrap:wrap;padding-top:12px;">' + imgs.join('') + '</div>');
+      }
+    } else if (secTxt.includes('ponto') || headers.some(h => /entrada|sa[ií]da|ponto/i.test(h)) || /\b(entrada|saida)\b/.test(rowTxt)) {
       tituloDoc = 'Comprovativo de Pica Ponto · Ginásio KOSMO';
       mostrarCarimboPago = false;
       const dataHora = tds[0] || new Date().toLocaleString('pt-PT');
