@@ -1450,7 +1450,19 @@
               try { localStorage.setItem('kosmo_safe_st', JSON.stringify(staffs)); } catch (_) {}
             }
             if (Array.isArray(p.pendingRegistrations) && p.pendingRegistrations.length > 0) {
-              pendingRegistrations = mergeFn(pendingRegistrations, p.pendingRegistrations, true);
+              const _antesPend = Array.isArray(pendingRegistrations) ? pendingRegistrations.slice() : [];
+              pendingRegistrations = mergeFn(pendingRegistrations, p.pendingRegistrations, true).map((item) => {
+                if (!item || typeof item !== 'object') return item;
+                const prev = _antesPend.find(x => x && String(x.id) === String(item.id));
+                if (!prev) return item;
+                return {
+                  ...item,
+                  photo: item.photo || prev.photo || '',
+                  docId: item.docId || prev.docId || '',
+                  studentDoc: item.studentDoc || prev.studentDoc || '',
+                  signature: item.signature || prev.signature || ''
+                };
+              });
               window.pendingRegistrations = pendingRegistrations;
               try { localStorage.setItem('kosmo_safe_pendings', JSON.stringify(pendingRegistrations)); } catch (_) {}
             }
@@ -1581,11 +1593,31 @@
     window.kosmoPrepararPendentesParaNuvem = function(lista) {
       if (!Array.isArray(lista)) return [];
       const fnComp = window.kosmoComprimirAnexoLeve;
-      const limitar = (val, dim, q) => {
-        if (typeof val !== 'string' || !val) return '';
-        const res = fnComp ? fnComp(val, dim, q) : val;
-        return (typeof res === 'string' && res.length <= 42000) ? res : '';
+      const prepararDoc = (val, dim, qual, maxLen) => {
+        if (typeof val !== 'string') return '';
+        const s = val.trim();
+        if (!s || s.startsWith('[anexo-removido')) return '';
+        if (s.startsWith('data:application/pdf')) {
+          return s.length <= maxLen ? s : '';
+        }
+        let out = s;
+        if (s.startsWith('data:image/') && s.length > 55000 && typeof fnComp === 'function') {
+          const comp = fnComp(s, dim, qual);
+          if (typeof comp === 'string' && comp.startsWith('data:image/')) out = comp;
+        }
+        return out.length <= maxLen ? out : '';
       };
+      return lista.slice(0, 50).map((item) => {
+        if (!item || typeof item !== 'object') return item;
+        return {
+          ...item,
+          photo: prepararDoc(item.photo, 420, 0.62, 110000),
+          docId: prepararDoc(item.docId, 560, 0.58, 140000),
+          studentDoc: prepararDoc(item.studentDoc, 560, 0.58, 140000),
+          signature: prepararDoc(item.signature, 380, 0.65, 80000)
+        };
+      });
+    };
       return lista.slice(0, 60).map((item) => {
         if (!item || typeof item !== 'object') return item;
         return {
