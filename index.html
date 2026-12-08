@@ -1618,15 +1618,6 @@
         };
       });
     };
-      return lista.slice(0, 60).map((item) => {
-        if (!item || typeof item !== 'object') return item;
-        return {
-          ...item,
-          photo: limitar(item.photo, 320, 0.50),
-          docId: limitar(item.docId, 420, 0.48),
-          studentDoc: limitar(item.studentDoc, 420, 0.48),
-          signature: limitar(item.signature, 300, 0.55)
-        };
       });
     };
 
