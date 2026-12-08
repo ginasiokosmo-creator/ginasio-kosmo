@@ -4047,10 +4047,32 @@
     async function addMaintenance() {
       const equip = (document.getElementById('maint-equip')?.value || '').trim();
       const issue = (document.getElementById('maint-desc')?.value || '').trim();
-      const priority = document.getElementById('maint-prio')?.value || 'Baixa';
+      const priority = document.getElementById('maint-prio')?.value || 'Média';
+      const respEl = document.getElementById('maint-resp') || document.getElementById('maint-responsavel');
+      const dataEl = document.getElementById('maint-date') || document.getElementById('maint-data');
+      const responsible = (respEl?.value || '').trim();
+      let dateStr = new Date().toLocaleDateString('pt-PT');
+      if (dataEl && dataEl.value) {
+        const parts = String(dataEl.value).split('-');
+        dateStr = parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : String(dataEl.value);
+      }
       if (!equip || !issue) { alert('Indique o equipamento e o problema.'); return; }
-      maints.unshift({ id: Date.now(), date: new Date().toLocaleDateString('pt-PT'), equip, issue, priority, status: 'Pendente' });
-      ['maint-equip', 'maint-desc'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+      if (!Array.isArray(maints)) maints = Array.isArray(window.maints) ? window.maints : [];
+      maints.unshift({
+        id: Date.now(),
+        date: dateStr,
+        equip,
+        responsible,
+        issue,
+        priority,
+        status: 'Pendente'
+      });
+      window.maints = maints;
+      try { localStorage.setItem('kosmo_safe_maint', JSON.stringify(maints)); } catch (_) {}
+      ['maint-equip', 'maint-desc', 'maint-resp', 'maint-responsavel'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
       await saveAll();
       renderMaintenance();
     }
@@ -4101,13 +4123,21 @@
       const staff = (document.getElementById('punch-staff')?.value || '').trim();
       const type = document.getElementById('punch-type')?.value || 'Entrada';
       if (!staff) { alert('Selecione um colaborador.'); return; }
+      if (!Array.isArray(punches)) punches = Array.isArray(window.punches) ? window.punches : [];
       const agora = new Date();
       punches.unshift({
         id: Date.now(),
+        date: agora.toLocaleDateString('pt-PT'),
+        time: agora.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }),
         datetime: agora.toLocaleDateString('pt-PT') + ' ' + agora.toLocaleTimeString('pt-PT'),
         staff,
         type
       });
+      window.punches = punches;
+      try {
+        localStorage.setItem('kosmo_safe_pun', JSON.stringify(punches));
+        localStorage.setItem('kosmo_punches', JSON.stringify(punches));
+      } catch (_) {}
       await saveAll();
       renderPunches();
     }
