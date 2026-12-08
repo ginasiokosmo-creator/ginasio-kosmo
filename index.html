@@ -2206,7 +2206,87 @@
           renderAssinatura(p.signature) +
         '</div>' +
         '</div>' +
-        '</body></html>';
+        '
+<script id="kosmo-blindagem-pendentes-e-exclusoes-v2">
+(function() {
+  if (window.__kosmoBlindagemPendentesV2) return;
+  window.__kosmoBlindagemPendentesV2 = true;
+
+  function lerPendentesDeTodasFontes() {
+    const mapa = new Map();
+    const adicionar = (item) => {
+      if (!item || typeof item !== 'object') return;
+      if (typeof window.kosmoContemLixoOuImproprio === 'function' && window.kosmoContemLixoOuImproprio(item)) return;
+      if (typeof window.kosmoEstaExcluido === 'function') {
+        try {
+          if (window.kosmoEstaExcluido('pendentes', item) || window.kosmoEstaExcluido('arquivos', item) || window.kosmoEstaExcluido('geral', item)) return;
+        } catch (_) {}
+      }
+      const nome = String(item.name || item.nome || '').trim().toLowerCase();
+      const tel = String(item.phone || item.telemovel || '').replace(/\D+/g, '');
+      const chave = item.id != null ? ('id:' + String(item.id)) : (nome + '|' + tel);
+      if (!chave || chave === '|') return;
+      if (!mapa.has(chave)) {
+        mapa.set(chave, item);
+      } else {
+        const atual = mapa.get(chave);
+        mapa.set(chave, { ...atual, ...item });
+      }
+    };
+
+    try {
+      const rawSafe = localStorage.getItem('kosmo_safe_pendings');
+      if (rawSafe) {
+        const arr = JSON.parse(rawSafe);
+        if (Array.isArray(arr)) arr.forEach(adicionar);
+      }
+    } catch (_) {}
+
+    try {
+      const kdRaw = localStorage.getItem('kosmo_data');
+      if (kdRaw) {
+        const kd = JSON.parse(kdRaw);
+        const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
+        if (raiz && Array.isArray(raiz.pendingRegistrations)) raiz.pendingRegistrations.forEach(adicionar);
+      }
+    } catch (_) {}
+
+    if (Array.isArray(window.pendingRegistrations)) window.pendingRegistrations.forEach(adicionar);
+    try {
+      if (typeof pendingRegistrations !== 'undefined' && Array.isArray(pendingRegistrations)) {
+        pendingRegistrations.forEach(adicionar);
+      }
+    } catch (_) {}
+
+    return Array.from(mapa.values());
+  }
+
+  function consolidarPendentesSemPerder() {
+    try {
+      const listaLimpa = lerPendentesDeTodasFontes();
+      window.pendingRegistrations = listaLimpa;
+      try {
+        if (typeof pendingRegistrations !== 'undefined' && Array.isArray(pendingRegistrations)) {
+          pendingRegistrations.length = 0;
+          listaLimpa.forEach(x => pendingRegistrations.push(x));
+        }
+      } catch (_) {}
+      try { localStorage.setItem('kosmo_safe_pendings', JSON.stringify(listaLimpa)); } catch (_) {}
+      if (typeof renderPendingBadge === 'function') renderPendingBadge();
+      if (typeof renderPendings === 'function') renderPendings();
+    } catch (_) {}
+  }
+
+  setInterval(consolidarPendentesSemPerder, 3000);
+  if (document.readyState !== 'loading') {
+    setTimeout(consolidarPendentesSemPerder, 400);
+  } else {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(consolidarPendentesSemPerder, 400), { once: true });
+  }
+})();
+</script>
+
+</body></html>';
       if (typeof window.kosmoMostrarHtmlFichaContrato === 'function') {
         window.kosmoMostrarHtmlFichaContrato(htmlFicha, p);
       } else {
@@ -10106,6 +10186,8 @@ document.addEventListener('DOMContentLoaded', function() {
     renderStaffCardsAdmin();
   };
 
+  let __lastStaffCardsSig = '';
+
   function renderStaffCardsAdmin() {
     const cardBox = document.getElementById('kosmo-staff-cards-admin-card');
     const grid = document.getElementById('kosmo-staff-cards-grid');
@@ -10113,37 +10195,61 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (!isCurrentUserAdminKosmo()) {
       cardBox.style.display = 'none';
-      grid.innerHTML = '';
+      if (grid.innerHTML !== '') grid.innerHTML = '';
+      __lastStaffCardsSig = '';
       return;
     }
 
     cardBox.style.display = 'block';
     const wList = Array.isArray(window.staffs) ? window.staffs : [];
     const lList = (typeof staffs !== 'undefined' && Array.isArray(staffs)) ? staffs : [];
-    const baseLista = wList.length >= lList.length ? wList : lList;
-    if (!Array.isArray(baseLista) || baseLista.length === 0) {
-      grid.innerHTML = '<p style="color:#64748b;font-size:0.9rem;">Nenhum colaborador registado.</p>';
+    const combinada = [...wList, ...lList];
+    if (!combinada.length) {
+      const vazioHtml = '<p style="color:#64748b;font-size:0.9rem;">Nenhum colaborador registado.</p>';
+      if (grid.innerHTML !== vazioHtml) grid.innerHTML = vazioHtml;
+      __lastStaffCardsSig = 'empty';
       return;
     }
 
-    const visiveisCards = baseLista
-      .map((s, i) => (s && typeof s === 'object' ? { ...s, id: s.id != null ? s.id : ('st_' + i) } : null))
-      .filter(s => {
-        if (!s || s.cardDeleted || s.cardRemoved) return false;
-        if (typeof window.kosmoEstaExcluido === 'function') {
-          try {
-            if (window.kosmoEstaExcluido('staff_cards', s) || window.kosmoEstaExcluido('staffs', s) || window.kosmoEstaExcluido('geral', s)) return false;
-          } catch (_) {}
-        }
-        return true;
-      });
+    const dedupFn = typeof window.kosmoDeduplicarStaffs === 'function'
+      ? window.kosmoDeduplicarStaffs
+      : (arr) => arr;
 
+    const unicos = dedupFn(combinada);
+    const mapaSemDupId = new Map();
+    unicos.forEach((s, i) => {
+      if (!s || typeof s !== 'object') return;
+      if (s.cardDeleted || s.cardRemoved) return;
+      if (typeof window.kosmoEstaExcluido === 'function') {
+        try {
+          if (window.kosmoEstaExcluido('staff_cards', s) || window.kosmoEstaExcluido('staffs', s) || window.kosmoEstaExcluido('geral', s)) return;
+        } catch (_) {}
+      }
+      const idEstavel = String(s.id != null ? s.id : ('st_' + i)).trim();
+      const nomeKey = String(s.name || s.nome || '').trim().toLowerCase();
+      const chave = nomeKey ? ('nome:' + nomeKey) : ('id:' + idEstavel);
+      if (!mapaSemDupId.has(chave)) {
+        mapaSemDupId.set(chave, { ...s, id: idEstavel });
+      }
+    });
+
+    const visiveisCards = Array.from(mapaSemDupId.values());
     if (!visiveisCards.length) {
-      grid.innerHTML = '<p style="color:#64748b;font-size:0.9rem;">Nenhum cartão de staff ativo no momento.</p>';
+      const semCardHtml = '<p style="color:#64748b;font-size:0.9rem;">Nenhum cartão de staff ativo no momento.</p>';
+      if (grid.innerHTML !== semCardHtml) grid.innerHTML = semCardHtml;
+      __lastStaffCardsSig = 'none';
       return;
     }
 
-    const novoGridHtml = visiveisCards.map(s => (
+    const sigAtual = JSON.stringify(visiveisCards.map(s => [
+      s.id, s.name, s.role, s.nif, s.admissionDate, s.shift, s.phone, s.barcode, s.codigoStaff, Boolean(s.photo || s.foto)
+    ]));
+    if (sigAtual === __lastStaffCardsSig && grid.children.length === visiveisCards.length) {
+      return;
+    }
+    __lastStaffCardsSig = sigAtual;
+
+    grid.innerHTML = visiveisCards.map(s => (
       '<div style="display:flex;flex-direction:column;gap:10px;">' +
         buildStaffCardHtml(s) +
         '<div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;">' +
@@ -10154,7 +10260,6 @@ document.addEventListener('DOMContentLoaded', function() {
         '</div>' +
       '</div>'
     )).join('');
-    if (grid.innerHTML !== novoGridHtml) grid.innerHTML = novoGridHtml;
   }
 
   const origRenderStaffs = typeof window.renderStaffs === 'function' ? window.renderStaffs : null;
@@ -10172,7 +10277,7 @@ document.addEventListener('DOMContentLoaded', function() {
     renderStaffCardsAdmin();
   }, 400);
 
-  setInterval(renderStaffCardsAdmin, 1500);
+  setInterval(renderStaffCardsAdmin, 4000);
 })();</script>
 
 <script id="kosmo-enter-teclado-acesso-v2">
@@ -10973,19 +11078,19 @@ document.addEventListener('DOMContentLoaded', function() {
     setTimeout(renderCode128RealNosCartoesStaff, 300);
   }
 
-  let fila = false;
-  const obs = new MutationObserver(() => {
-    if (fila) return;
-    fila = true;
-    requestAnimationFrame(() => {
-      fila = false;
-      renderCode128RealNosCartoesStaff();
-    });
-  });
-  if (document.body) {
-    obs.observe(document.body, { childList: true, subtree: true });
+  let __ultimo128Exec = 0;
+  function agendarCode128Seguro() {
+    const agora = Date.now();
+    if (agora - __ultimo128Exec < 1200) return;
+    __ultimo128Exec = agora;
+    requestAnimationFrame(() => renderCode128RealNosCartoesStaff());
   }
-  setInterval(renderCode128RealNosCartoesStaff, 2000);
+  if (document.readyState !== 'loading') {
+    setTimeout(renderCode128RealNosCartoesStaff, 350);
+  } else {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(renderCode128RealNosCartoesStaff, 350), { once: true });
+  }
+  setInterval(agendarCode128Seguro, 4000);
 })();</script>
 
 <script id="kosmo-index-pica-ponto-sync-v1">
