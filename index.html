@@ -2206,7 +2206,15 @@
           renderAssinatura(p.signature) +
         '</div>' +
         '</div>' +
-        '
+        '</div></body></html>';
+      if (typeof window.kosmoMostrarHtmlFichaContrato === 'function') {
+        window.kosmoMostrarHtmlFichaContrato(htmlFicha, p);
+      } else {
+        const win = window.open('', '_blank', 'width=880,height=760');
+        if (win) { win.document.open(); win.document.write(htmlFicha); win.document.close(); }
+      }
+    }
+    </script>
 <script id="kosmo-blindagem-pendentes-e-exclusoes-v2">
 (function() {
   if (window.__kosmoBlindagemPendentesV2) return;
