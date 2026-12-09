@@ -2037,23 +2037,29 @@
           if (typeof renderPendingBadge === 'function') renderPendingBadge();
         } catch (_) {}
 
-        try {
-          if (typeof supabaseClient !== 'undefined' && supabaseClient) {
-            const { data: stRow } = await supabaseClient
-              .from('kosmo_data')
-              .select('payload')
-              .eq('id', 'main_state')
-              .maybeSingle();
-            const basePayload = (stRow && stRow.payload && typeof stRow.payload === 'object') ? { ...stRow.payload } : {};
-            const pendentesNuvem = Array.isArray(basePayload.pendingRegistrations) ? basePayload.pendingRegistrations : [];
-            const leves = typeof window.kosmoPrepararPendentesParaNuvem === 'function'
-              ? window.kosmoPrepararPendentesParaNuvem([novaInscricao, ...pendentesNuvem])
-              : [novaInscricao, ...pendentesNuvem];
-            basePayload.pendingRegistrations = leves;
-            basePayload.updatedAt = new Date().toISOString();
-            await supabaseClient
-              .from('kosmo_data')
-              .upsert({ id: 'main_state', payload: basePayload, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+        if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+            await Promise.race([
+              (async () => {
+                const { data: stRow, error: selErr } = await supabaseClient
+                  .from('kosmo_data')
+                  .select('payload')
+                  .eq('id', 'main_state')
+                  .maybeSingle();
+                if (selErr) throw selErr;
+                const basePayload = (stRow && stRow.payload && typeof stRow.payload === 'object') ? { ...stRow.payload } : {};
+                const pendentesNuvem = Array.isArray(basePayload.pendingRegistrations) ? basePayload.pendingRegistrations : [];
+                const leves = typeof window.kosmoPrepararPendentesParaNuvem === 'function'
+                  ? window.kosmoPrepararPendentesParaNuvem([novaInscricao, ...pendentesNuvem])
+                  : [novaInscricao, ...pendentesNuvem];
+                basePayload.pendingRegistrations = leves;
+                basePayload.updatedAt = new Date().toISOString();
+                const { error: upErr } = await supabaseClient
+                  .from('kosmo_data')
+                  .upsert({ id: 'main_state', payload: basePayload, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+                if (upErr) throw upErr;
+              })(),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('Tempo limite excedido ao enviar para a nuvem')), 5000))
+            ]);
           } else if (typeof saveAll === 'function') {
             await Promise.race([saveAll(), new Promise(resolve => setTimeout(resolve, 4000))]);
           }
