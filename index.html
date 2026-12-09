@@ -14931,11 +14931,18 @@ document.addEventListener('DOMContentLoaded', function() {
   };
 
   window.kosmoAbrirVisualizacaoLinha = function(tr) {
-    const pendenteEnc = resolverPendenteDaLinha(tr);
+    const dentroCentralArquivos = Boolean(
+      tr && (
+        tr.closest('[id*="arquivo"], [id*="Arquivo"], [data-view*="arquivo"], [data-pasta]') ||
+        document.body.innerText.includes('Central de Arquivos do Administrador') && tr.closest('.card, section, div[id^="view-"]')?.innerText?.includes('Central de Arquivos do Administrador')
+      )
+    );
+    const pendenteEnc = dentroCentralArquivos ? null : resolverPendenteDaLinha(tr);
     if (pendenteEnc && typeof window.printPendingContract === 'function') {
       window.printPendingContract(pendenteEnc.id);
       return;
     }
+    
     const formatosBoxRestaurar = document.getElementById('kosmo-olho-formatos');
     if (formatosBoxRestaurar) formatosBoxRestaurar.style.display = 'flex';
     const dlgRestaurar = document.getElementById('kosmo-modal-olho-ver')?.firstElementChild;
