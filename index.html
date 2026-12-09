@@ -10533,9 +10533,9 @@ document.addEventListener('DOMContentLoaded', function() {
             '<span style="font-size:12px;font-weight:800;background:#fffdf9;color:#370814;padding:4px 10px;border-radius:7px;border:1px solid #d4af37;">CÓD: ' + escHtml(codigo) + '</span>' +
             '<span style="font-size:10px;color:#e7cfa0;">Praia · NIF 283023805</span>' +
           '</div>' +
-          '<div style="display:flex;flex-direction:column;align-items:center;gap:2px;">' +
-            (typeof window.kosmoBuildQrSvg === 'function' ? window.kosmoBuildQrSvg(codigo, 64) : '') +
-            '<span style="font-size:9px;letter-spacing:0.6px;color:#f3c669;font-weight:700;">QR CHECK-IN</span>' +
+          '<div class="kosmo-staff-barcode-box" data-barcode="' + escHtml(codigo) + '" style="display:flex;flex-direction:column;align-items:center;gap:3px;background:#fff;padding:5px 8px;border-radius:7px;border:1px solid #d4af37;min-width:128px;">' +
+            '<svg class="kosmo-staff-barcode-svg" data-code="' + escHtml(codigo) + '" style="display:block;max-width:136px;height:34px;"></svg>' +
+            '<span style="font-size:9px;letter-spacing:0.7px;color:#370814;font-weight:800;">CÓDIGO DE BARRAS</span>' +
           '</div>' +
         '</div>' +
       '</div>'
@@ -10565,22 +10565,47 @@ document.addEventListener('DOMContentLoaded', function() {
     const lista = Array.isArray(window.staffs) ? window.staffs : (typeof staffs !== 'undefined' ? staffs : []);
     const s = lista.find(x => String(x.id) === String(id));
     if (!s) return;
+    const codLimpo = String(s.barcode || s.codigoStaff || s.code || s.qrCode || s.qrcode || s.id || '00000000').replace(/[^A-Za-z0-9_-]/g, '') || '00000000';
     const win = window.open('', '_blank', 'width=540,height=380');
     if (!win) return;
     const stClose = '<' + '/style>';
+    const scOpen = '<' + 'script>';
+    const scClose = '<' + '/script>';
     const bdOpen = '<' + 'body>';
     const bdClose = '<' + '/body>';
     const htmlClose = '<' + '/html>';
+
+    const cardHtmlLimpo = buildStaffCardHtml(s).replace(/QR CHECK-IN/gi, 'CÓDIGO DE BARRAS');
+
     win.document.write(
       '<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><title>Cartão Staff - Ginásio KOSMO</title>' +
       '<style>*{box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}' +
       'body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#1e1317;font-family:Arial,Helvetica,sans-serif;padding:16px;}' +
       '.wrap{width:430px;max-width:100%;}@media print{body{background:#fff;padding:0;min-height:auto;}}</style>' +
-      stClose + '</head>' + bdOpen + '<div class="wrap">' + buildStaffCardHtml(s) + '</div>' + bdClose + htmlClose
+      stClose + '</head>' + bdOpen + '<div class="wrap">' + cardHtmlLimpo + '</div>' +
+      scOpen +
+      '(function(){' +
+      'function desenharBarras(){' +
+      'var txt=' + JSON.stringify(codLimpo) + ';' +
+      'document.querySelectorAll("svg[id*=qr i],canvas[id*=qr i],img[src*=qr i]").forEach(function(n){n.remove();});' +
+      'var svgs=document.querySelectorAll(".kosmo-staff-barcode-svg");' +
+      'svgs.forEach(function(svg){' +
+      'if(window.JsBarcode){try{window.JsBarcode(svg,txt,{format:"CODE128",width:1.5,height:30,displayValue:true,fontSize:11,margin:2,background:"#ffffff",lineColor:"#111111"});return;}catch(_){}}' +
+      'var ns="http://www.w3.org/2000/svg";while(svg.firstChild)svg.removeChild(svg.firstChild);' +
+      'var w=132,h=36;svg.setAttribute("viewBox","0 0 "+w+" "+h);svg.setAttribute("width",w);svg.setAttribute("height",h);' +
+      'var bg=document.createElementNS(ns,"rect");bg.setAttribute("x",0);bg.setAttribute("y",0);bg.setAttribute("width",w);bg.setAttribute("height",h);bg.setAttribute("fill","#ffffff");svg.appendChild(bg);' +
+      'var x=8,bits="10110011011001011011001011001101100101101100101101011";' +
+      'for(var i=0;i<txt.length;i++){var c=txt.charCodeAt(i);for(var b=0;b<6;b++){var bw=((c+b)%2===0)?2:1;if(((c>>b)&1)===1||b%2===0){var r=document.createElementNS(ns,"rect");r.setAttribute("x",x);r.setAttribute("y",3);r.setAttribute("width",bw);r.setAttribute("height",22);r.setAttribute("fill","#111111");svg.appendChild(r);}x+=bw+1;}}' +
+      'var t=document.createElementNS(ns,"text");t.setAttribute("x",w/2);t.setAttribute("y",34);t.setAttribute("text-anchor","middle");t.setAttribute("font-size","9");t.setAttribute("font-weight","700");t.setAttribute("fill","#111111");t.textContent=txt;svg.appendChild(t);' +
+      '});' +
+      '}' +
+      'desenharBarras();setTimeout(desenharBarras,120);' +
+      'setTimeout(function(){try{window.print();}catch(_){}},280);' +
+      '})();' +
+      scClose + bdClose + htmlClose
     );
     win.document.close();
     win.focus();
-    setTimeout(function() { try { win.print(); } catch (_) {} }, 250);
   };
 
   window.excluirCartaoStaffAdmin = async function(id) {
