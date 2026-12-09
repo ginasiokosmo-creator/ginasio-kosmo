@@ -5881,8 +5881,9 @@ window.kosmoImgFallback = function(img) {
     const rec = list[idx];
     if (!rec) return;
 
-    if (rec.raw && rec.raw._domRow && rec.raw._domRow.parentElement) {
-      rec.raw._domRow.parentElement.removeChild(rec.raw._domRow);
+   const targetObj = rec.raw || null;
+    if (targetObj && targetObj._domRow && targetObj._domRow.parentElement) {
+      targetObj._domRow.parentElement.removeChild(targetObj._domRow);
     }
 
     const arraysMap = {
@@ -5894,8 +5895,17 @@ window.kosmoImgFallback = function(img) {
       pendentes: getPendingsList()
     };
     const arr = arraysMap[folder];
-    if (Array.isArray(arr) && arr[idx]) {
-      arr.splice(idx, 1);
+    if (Array.isArray(arr)) {
+      const realIdx = targetObj ? arr.indexOf(targetObj) : idx;
+      if (realIdx > -1) {
+        arr.splice(realIdx, 1);
+      } else if (arr[idx]) {
+        arr.splice(idx, 1);
+      }
+    }
+
+    if (targetObj && typeof window.kosmoMarcarExcluido === 'function') {
+      try { window.kosmoMarcarExcluido(folder, targetObj); } catch (e) {}
     }
 
     syncAndRefresh();
