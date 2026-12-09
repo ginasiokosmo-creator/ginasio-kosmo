@@ -2037,7 +2037,8 @@
           if (typeof renderPendingBadge === 'function') renderPendingBadge();
         } catch (_) {}
 
-        if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+       try {
+          if (typeof supabaseClient !== 'undefined' && supabaseClient) {
             await Promise.race([
               (async () => {
                 const { data: stRow, error: selErr } = await supabaseClient
