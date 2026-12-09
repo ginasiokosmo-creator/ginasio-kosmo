@@ -14917,7 +14917,16 @@ document.addEventListener('DOMContentLoaded', function() {
     return pendentes[0] || null;
   }
 
-  window.kosmoMostrarHtmlFichaContrato = function(htmlFicha, p) {
+ window.kosmoMostrarHtmlFichaContrato = function(htmlFicha, p) {
+    const pastaAtualCentral = (() => {
+      try {
+        return localStorage.getItem('kosmo_admin_archive_folder') || localStorage.getItem('kosmo_archive_active_folder') || '';
+      } catch (_) { return ''; }
+    })();
+    const painelCentralVisivel = Boolean(document.getElementById('kosmo-central-arquivos-panel')?.offsetParent);
+    if (painelCentralVisivel && pastaAtualCentral && pastaAtualCentral !== 'pendentes') {
+      return;
+    }
     const modal = garantirModalVisualizacao();
     const formatosBox = document.getElementById('kosmo-olho-formatos');
     if (formatosBox) formatosBox.style.display = 'none';
