@@ -15505,6 +15505,124 @@ document.addEventListener('DOMContentLoaded', function() {
 
   setTimeout(atualizarTudo, 250);
 })();
+
+    async function kosmoImportarCertificarPendentesOnline(forcarNuvem = false) {
+      try {
+        const excluidos = (typeof window.kosmoEstaExcluido === 'function');
+        const naoExcluido = (item) => {
+          if (!excluidos || !item) return true;
+          try {
+            return !(
+              window.kosmoEstaExcluido('pendentes', item) ||
+              window.kosmoEstaExcluido('arquivos', item) ||
+              window.kosmoEstaExcluido('geral', item)
+            );
+          } catch (_) { return true; }
+        };
+
+        const normalizarItem = (raw, idxFallback = 0) => {
+          if (!raw || typeof raw !== 'object') return null;
+          const nomeLimpo = String(raw.name || raw.nome || raw.fullName || '').trim();
+          const telLimpo = String(raw.phone || raw.telemovel || raw.contacto || raw.whatsapp || '').trim();
+          if (!nomeLimpo && !telLimpo) return null;
+          const idVal = raw.id || raw.codigo || raw.barcode || `online_${Date.now()}_${idxFallback}`;
+          return {
+            ...raw,
+            id: idVal,
+            name: nomeLimpo || 'Membro Online',
+            phone: telLimpo || '---',
+            plan: raw.plan || raw.plano || 'Mensalidade',
+            subDate: raw.subDate || raw.date || raw.dataInscricao || new Date().toLocaleDateString('pt-PT'),
+            regFee: raw.regFee ?? 500,
+            photo: raw.photo || raw.foto || '',
+            docId: raw.docId || raw.idDoc || '',
+            studentDoc: raw.studentDoc || raw.comprovativoEstudante || '',
+            signature: raw.signature || raw.assinatura || '',
+            status: raw.status === 'Aprovado' ? 'Aprovado' : 'Pendente',
+            origemOnline: true
+          };
+        };
+
+        const mapaPorChave = new Map();
+        const adicionarLista = (arr) => {
+          if (!Array.isArray(arr)) return;
+          arr.forEach((it, idx) => {
+            const norm = normalizarItem(it, idx);
+            if (!norm || !naoExcluido(norm)) return;
+            if (norm.status === 'Aprovado') return;
+            const chave = String(norm.id || '').trim().toLowerCase() ||
+              `${norm.name.toLowerCase()}|${norm.phone.replace(/[^0-9]/g, '')}|${String(norm.subDate)}`;
+            const anterior = mapaPorChave.get(chave);
+            mapaPorChave.set(chave, anterior ? {
+              ...anterior,
+              ...norm,
+              photo: norm.photo || anterior.photo || '',
+              docId: norm.docId || anterior.docId || '',
+              studentDoc: norm.studentDoc || anterior.studentDoc || '',
+              signature: norm.signature || anterior.signature || ''
+            } : norm);
+          });
+        };
+
+        const atualMem = Array.isArray(window.pendingRegistrations)
+          ? window.pendingRegistrations
+          : (typeof pendingRegistrations !== 'undefined' && Array.isArray(pendingRegistrations) ? pendingRegistrations : []);
+        adicionarLista(atualMem);
+
+        for (const k of ['kosmo_safe_pendings', 'kosmo_pendentes_nuvem_v1']) {
+          try {
+            const txt = localStorage.getItem(k);
+            if (txt) {
+              const parsed = JSON.parse(txt);
+              if (Array.isArray(parsed)) adicionarLista(parsed);
+            }
+          } catch (_) {}
+        }
+
+        if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+          try {
+            const { data: row } = await supabaseClient
+              .from('kosmo_data')
+              .select('payload')
+              .eq('id', 'main_state')
+              .maybeSingle();
+            const pay = (row && row.payload && typeof row.payload === 'object') ? row.payload : null;
+            if (pay) {
+              adicionarLista(pay.pendingRegistrations);
+              adicionarLista(pay.pending_registrations);
+              adicionarLista(pay.pendentes);
+            }
+          } catch (errCloud) {
+            if (forcarNuvem) console.warn('Aviso ao importar pendentes da nuvem:', errCloud);
+          }
+        }
+
+        const consolidados = Array.from(mapaPorChave.values());
+        window.pendingRegistrations = consolidados;
+        try { pendingRegistrations = consolidados; } catch (_) {}
+
+        try {
+          localStorage.setItem('kosmo_safe_pendings', JSON.stringify(consolidados));
+          localStorage.setItem('kosmo_pendentes_nuvem_v1', JSON.stringify(consolidados));
+        } catch (_) {}
+
+        try { if (typeof renderPendingBadge === 'function') renderPendingBadge(); } catch (_) {}
+        try { if (typeof renderPendings === 'function') renderPendings(); } catch (_) {}
+        try { if (typeof renderizarPainelPendentesEmAtivos === 'function') renderizarPainelPendentesEmAtivos(); } catch (_) {}
+
+        return consolidados;
+      } catch (_) {
+        return [];
+      }
+    }
+
+    window.kosmoImportarCertificarPendentesOnline = kosmoImportarCertificarPendentesOnline;
+
+    document.addEventListener('DOMContentLoaded', () => {
+      setTimeout(() => { kosmoImportarCertificarPendentesOnline(true); }, 500);
+      setInterval(() => { kosmoImportarCertificarPendentesOnline(false); }, 12000);
+    });
+
     const KOSMO_NOTIF_LOG_KEY = 'kosmo_auto_notif_sent_v1';
 
     function kosmoObterLogNotifHoje() {
