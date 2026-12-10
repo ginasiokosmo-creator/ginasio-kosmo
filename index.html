@@ -2099,6 +2099,7 @@
       const plan = plans.find(item => item.name === p.plan);
       const amount = Number(plan ? plan.price : (String(p.occup || '').includes('Estudante') ? 2000 : 2500));
       members.unshift(member);
+      if (typeof window.kosmoMarcarExcluido === 'function') window.kosmoMarcarExcluido('pendingRegistrations', p);
       pendingRegistrations = pendingRegistrations.filter(item => String(item.id) !== String(id));
       payments.unshift({ id: crypto.randomUUID(), date: new Date().toLocaleDateString('pt-PT'), memberId: member.id, member: p.name + ' (Inscrição 500$00 + Mensalidade ' + amount + '$00)', amount: amount + 500, method: 'Numerário / Admissão' });
       await saveAll(false);
@@ -15102,7 +15103,12 @@ document.addEventListener('DOMContentLoaded', function() {
     const target = list.find(item => M.key(item) === id);
     if (!target) throw new Error('O registo já não está disponível. Atualize a lista.');
     window[col] = list.filter(item => M.key(item) !== id);
-    return save();
+    // Eliminação explícita: não depende do diff local, por isso um registo apagado nunca volta a aparecer.
+    (localDeletes[col] ||= {})[id] = true;
+    const payload = await enqueue(() => commit([{ type: 'delete', col, id }]));
+    receive(payload);
+    badge('ok', 'Registo eliminado no Supabase');
+    return payload;
   }
   window.kosmoCloud = { ready, pull, save, submit, remove, key: M.key, records: col => window[M.canonical(col)] || [] };
   window.kosmoPersistLocalState = cache;
