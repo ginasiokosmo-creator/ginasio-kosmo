@@ -1435,11 +1435,14 @@
     const SUPABASE_KEY = "sb_publishable_shG9Cai_JnY2tRaYbBImCg_PFN_P4fY";
 
     let supabaseClient = null;
+    window.kosmoCloudLoaded = !supabaseClient ? true : false;
     try {
       if (window.supabase && SUPABASE_KEY) {
         supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
       }
+      if (!supabaseClient) window.kosmoCloudLoaded = true;
     } catch (e) {
+      window.kosmoCloudLoaded = true;
       console.warn("Modo local ativo devido a restrição na inicialização do cliente Supabase.");
     }
 
@@ -1462,6 +1465,7 @@
 
     async function loadCloudData() {
       if (!supabaseClient) return;
+      window.kosmoCloudLoaded = false;
       setTimeout(async () => {
         try {
           updateCloudBadge(true);
@@ -1614,14 +1618,17 @@
           try { if (typeof renderPendingBadge === 'function') renderPendingBadge(); } catch (_) {}
           try { if (typeof renderPendings === 'function') renderPendings(); } catch (_) {}
           try { if (typeof renderizarCentralArquivos === 'function') renderizarCentralArquivos(); } catch (_) {}
+          window.kosmoCloudLoaded = true;
           updateCloudBadge(false);
         } catch (err) {
+          window.kosmoCloudLoaded = true;
           updateCloudBadge(false);
         }
-      }, 600);
+      }, 50);
     }
 
-    
+    window.kosmoPullCloudNow = function() { if (supabaseClient) loadCloudData(); };
+
     window.kosmoComprimirAnexoLeve = function(src, maxDim = 720, qualidade = 0.62) {
       if (typeof src !== 'string') return '';
       const limpo = src.trim();
@@ -1723,7 +1730,7 @@
       updateDashboard();
       renderPendingBadge();
 
-      if (supabaseClient && !skipCloud) {
+      if (supabaseClient && !skipCloud && window.kosmoCloudLoaded) {
         updateCloudBadge(true);
         try {
           try {
