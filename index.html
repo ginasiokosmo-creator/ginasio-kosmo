@@ -1432,7 +1432,7 @@
     }
 
     const SUPABASE_URL = "https://ppomwvrrtbudrhknjohf.supabase.co";
-    const SUPABASE_KEY = "sb_publishable_K_v1zMLqYebE7qDYrNRGaQ_IRb5d5hC";
+    const SUPABASE_KEY = "sb_publishable_shG9Cai_JnY2tRaYbBImCg_PFN_P4fY";
 
     let supabaseClient = null;
     try {
@@ -1879,7 +1879,12 @@
       function bind(name, category, read, write) {
         Object.defineProperty(window, name, {
           configurable: true,
-          get: function() { return read(); },
+          get: function() {
+            const source = read();
+            const clean = window.kosmoFilterDeleted(category, source);
+            if (clean.length !== source.length) write(clean);
+            return read();
+          },
           set: function(value) { write(window.kosmoFilterDeleted(category, value).slice()); }
         });
       }
@@ -1913,10 +1918,6 @@
       });
       bind('sentMessages', 'mensagens', function() { return window.kosmoSentMessages || []; }, function(value) { window.kosmoSentMessages = value; });
     })();
-    document.addEventListener('DOMContentLoaded', function() {
-      window.kosmoPruneAllCollections();
-      window.kosmoPersistLocalState();
-    }, { once: true });
 
 
     window.members = members;
@@ -12393,48 +12394,68 @@ document.addEventListener('DOMContentLoaded', function() {
     return saveAll(false);
   }
 
-  function normalizarRegisto(item, idx) {
+  function kosmoFmtValor(v) {
+    const n = typeof kosmoParseNumeroCVE === 'function' ? kosmoParseNumeroCVE(v) : Number(String(v ?? '').replace(/[^0-9.-]+/g, '') || 0);
+    if (!Number.isFinite(n) || n === 0) return '-';
+    return n.toLocaleString('pt-PT', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + '$00';
+  }
+
+  function normalizarRegisto(item, idx, pastaId) {
     if (!item || typeof item !== 'object') {
-      return {
-        idx,
-        data: '-',
-        titulo: String(item || 'Registo'),
-        categoria: 'Geral',
-        valor: '-',
-        raw: item
-      };
+      return { idx, data: '-', titulo: String(item || 'Registo'), categoria: 'Geral', valor: '-', raw: item };
     }
-
     const data = item.date || item.dataPt || item.data || (item.createdAt ? String(item.createdAt).slice(0, 10) : '-');
-    const titulo = item.memberName || item.staffName || item.clientName || item.name || item.nome || item.description || item.descricao || item.title || ('Registo #' + (idx + 1));
-    const categoria = item.category || item.categoria || item.type || item.tipo || item.turno || item.plan || item.status || 'Registo';
-    const candidatosVal = [
-      item.totalGanhos,
-      item.saldoLiquido,
-      item.amount,
-      item.paidAmount,
-      item.valorPago,
-      item.value,
-      item.valor,
-      item.total,
-      item.price,
-      item.preco,
-      item.montante
-    ];
-    let valorEscolhido = '';
-    for (const c of candidatosVal) {
-      if (c !== '' && c !== null && c !== undefined) {
-        const n = typeof kosmoParseNumeroCVE === 'function' ? kosmoParseNumeroCVE(c) : Number(c);
-        if (Number.isFinite(n) && n > 0) {
-          valorEscolhido = n.toLocaleString('pt-PT', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + '$00';
-          break;
-        }
-        if (valorEscolhido === '') valorEscolhido = String(c);
-      }
-    }
-    const valor = valorEscolhido !== '' ? valorEscolhido : (item.ref || item.invoice || '-');
+    let titulo, categoria, valor;
 
-    return { idx, data: String(data), titulo: String(titulo), categoria: String(categoria), valor, raw: item };
+    switch (pastaId) {
+      case 'payments':
+        titulo = item.memberName || item.member || item.cliente || item.clientName || item.name || item.nome || 'Pagamento';
+        categoria = item.method || item.metodo || item.invoice || item.ref || item.plan || item.status || '-';
+        valor = kosmoFmtValor(item.amount ?? item.valor ?? item.value ?? item.total) || (item.ref || item.invoice || '-');
+        break;
+      case 'expenses':
+        titulo = item.desc || item.description || item.descricao || item.title || 'Despesa';
+        categoria = item.category || item.categoria || 'Geral';
+        valor = kosmoFmtValor(item.amount ?? item.valor ?? item.value ?? item.total);
+        break;
+      case 'salaries':
+        titulo = item.staff || item.collaborator || item.colaborador || item.name || item.nome || 'Colaborador';
+        categoria = item.month || item.mes || '-';
+        valor = kosmoFmtValor(item.amount ?? item.valor ?? item.value);
+        break;
+      case 'turnos':
+      case 'turnReports':
+        titulo = (item.outStaff || item.saida || '-') + ' -> ' + (item.inStaff || item.entrada || '-');
+        categoria = item.hygiene || item.observacoes || item.status || '-';
+        valor = (item.sales != null ? String(item.sales) : (item.vendas != null ? String(item.vendas) : '-'));
+        break;
+      case 'pendingRegistrations':
+        titulo = item.name || item.nome || 'Candidato';
+        categoria = item.plan || item.plano || item.occup || item.ocupacao || '-';
+        valor = kosmoFmtValor(item.total ?? item.valor) || '-';
+        break;
+      case 'sales':
+        titulo = item.produto || item.product || item.name || item.nome || 'Venda';
+        categoria = item.pagamento || item.method || item.metodo || '-';
+        valor = kosmoFmtValor(item.total ?? item.amount ?? item.valor);
+        break;
+      case 'punches':
+        titulo = item.staff || item.colaborador || item.name || '-';
+        categoria = item.type || item.tipo || '-';
+        valor = item.time || item.hora || '-';
+        break;
+      case 'shiftClosings':
+        titulo = item.staff || item.colaborador || item.name || 'Fecho';
+        categoria = item.turno || item.observacoes || '-';
+        valor = kosmoFmtValor(item.totalGanhos ?? item.saldoLiquido) || '-';
+        break;
+      default:
+        titulo = item.name || item.nome || item.description || item.descricao || item.title || ('Registo #' + (idx + 1));
+        categoria = item.category || item.categoria || item.type || item.tipo || '-';
+        valor = kosmoFmtValor(item.amount ?? item.value ?? item.valor ?? item.total) || (item.ref || item.invoice || '-');
+    }
+
+    return { idx, data: String(data), titulo: String(titulo), categoria: String(categoria), valor: String(valor), raw: item };
   }
 
   function resumoTextoRegisto(pastaTitulo, reg) {
@@ -12516,7 +12537,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const lista = obterColecaoPasta(pasta).slice();
     const target = lista[idx];
     if (!target) return;
-    const label = normalizarRegisto(target, idx);
+    const label = normalizarRegisto(target, idx, pasta.id);
     if (!confirm('Eliminar permanentemente "' + label.titulo + '" da pasta ' + pasta.titulo + '?')) return;
     const categories = {"members":"membros","pendingRegistrations":"pendentes","plans":"plans","products":"products","payments":"pagamentos","expenses":"despesas","salaries":"salarios","maints":"maints","punches":"punches","staffs":"staffs","turnos":"turnos","turnReports":"turnos","sales":"vendas","sentMessages":"mensagens","shiftClosings":"shiftClosings"};
     window.kosmoMarcarExcluido(categories[pasta.id] || pasta.id, target);
@@ -12563,7 +12584,7 @@ document.addEventListener('DOMContentLoaded', function() {
       return;
     }
 
-    const reg = normalizarRegisto(bruto, idx);
+    const reg = normalizarRegisto(bruto, idx, pasta.id);
     const hora = bruto.time || bruto.hora || (bruto.createdAt && String(bruto.createdAt).includes('T') ? String(bruto.createdAt).slice(11, 16) : '');
     const dataComHora = /\d{2}:\d{2}/.test(reg.data) ? reg.data : (reg.data + (hora ? ' · ' + hora : ''));
 
@@ -12610,7 +12631,7 @@ document.addEventListener('DOMContentLoaded', function() {
       return;
     }
 
-    const reg = normalizarRegisto(bruto, idx);
+    const reg = normalizarRegisto(bruto, idx, pasta.id);
     const agoraData = new Date().toLocaleDateString('pt-PT');
     const agoraHora = new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
     const dataRegistoComHora = /\d{2}:\d{2}/.test(String(reg.data || ''))
@@ -12681,7 +12702,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!ehAdminAtual()) return;
     const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaId);
     if (!pasta) return;
-    const reg = normalizarRegisto(obterColecaoPasta(pasta)[idx], idx);
+    const reg = normalizarRegisto(obterColecaoPasta(pasta)[idx], idx, pasta.id);
     window.open('https://wa.me/?text=' + encodeURIComponent(resumoTextoRegisto(pasta.titulo, reg)), '_blank', 'noopener,noreferrer');
   };
 
@@ -12689,7 +12710,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!ehAdminAtual()) return;
     const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaId);
     if (!pasta) return;
-    const reg = normalizarRegisto(obterColecaoPasta(pasta)[idx], idx);
+    const reg = normalizarRegisto(obterColecaoPasta(pasta)[idx], idx, pasta.id);
     const subj = encodeURIComponent('Arquivo KOSMO - ' + pasta.titulo + ' (' + reg.titulo + ')');
     const body = encodeURIComponent(resumoTextoRegisto(pasta.titulo, reg));
     window.location.href = 'mailto:?subject=' + subj + '&body=' + body;
@@ -12713,7 +12734,7 @@ document.addEventListener('DOMContentLoaded', function() {
   window.kosmoCentralImprimirPasta = function() {
     if (!ehAdminAtual()) return;
     const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaAtivaId) || PASTAS_DEFINICAO[0];
-    const lista = obterColecaoPasta(pasta).map(normalizarRegisto);
+    const lista = obterColecaoPasta(pasta).map((r, i) => normalizarRegisto(r, i, pasta.id));
     const w = window.open('', '_blank', 'width=900,height=700');
     if (!w) return;
     const linhasHtml = lista.length
@@ -12750,7 +12771,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const pastaAtual = PASTAS_DEFINICAO.find((p) => p.id === pastaAtivaId) || PASTAS_DEFINICAO[0];
     const registosBrutos = obterColecaoPasta(pastaAtual);
-    const registosNorm = registosBrutos.map(normalizarRegisto).filter((r) => {
+    const registosNorm = registosBrutos.map((r, i) => normalizarRegisto(r, i, pastaAtual.id)).filter((r) => {
       if (!filtroTexto) return true;
       const q = filtroTexto.toLowerCase();
       return r.data.toLowerCase().includes(q) || r.titulo.toLowerCase().includes(q) || r.categoria.toLowerCase().includes(q) || r.valor.toLowerCase().includes(q);
