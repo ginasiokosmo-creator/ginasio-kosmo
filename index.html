@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt">
 <head>
-  <meta name="kosmo-revision" content="rececao-anexos-confirmados-v9">
+  <meta name="kosmo-revision" content="eliminacoes-persistentes-v10">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ginásio KOSMO - Gestão Integrada</title>
@@ -2055,7 +2055,7 @@
 
     function renderPendingBadge() {
       const el = document.getElementById('badge-pendentes-count');
-      if (el) el.innerText = pendingRegistrations.length;
+      if (el) el.innerText = (typeof window.kosmoFilterDeleted === 'function' ? window.kosmoFilterDeleted('pendentes', pendingRegistrations) : pendingRegistrations).length;
     }
 
     function renderPendings() {
@@ -2063,12 +2063,13 @@
       if (!tbody) return;
       tbody.innerHTML = '';
 
-      if (pendingRegistrations.length === 0) {
+      const pendentesVisiveis = typeof window.kosmoFilterDeleted === 'function' ? window.kosmoFilterDeleted('pendentes', pendingRegistrations) : pendingRegistrations;
+      if (pendentesVisiveis.length === 0) {
         tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#6c757d; padding:25px;">Nenhuma inscrição pendente no momento.</td></tr>`;
         return;
       }
 
-      pendingRegistrations.forEach(p => {
+      pendentesVisiveis.forEach(p => {
         const pl = plans.find(x => x.name === p.plan);
         const planPrice = pl ? pl.price : (String(p.occup || '').includes('Estudante') ? 2000 : 2500);
         const totalToPay = planPrice + (p.regFee || 500);
@@ -11902,24 +11903,26 @@ document.addEventListener('DOMContentLoaded', function() {
     renderizarCentralArquivos();
   };
 
-  window.kosmoCentralEliminarItem = async function(pastaId, ref) {
+  window.kosmoCentralEliminarItem = async function(pastaId, idx) {
     if (!ehAdminAtual()) return;
-    const pasta = PASTAS_DEFINICAO.find(item => item.id === pastaId);
+    const pasta = PASTAS_DEFINICAO.find(function(item) { return item.id === pastaId; });
     if (!pasta) return;
-    const lista = obterColecaoPasta(pasta);
-    const idx = indiceRegisto(lista, ref);
+    const lista = obterColecaoPasta(pasta).slice();
+    idx = indiceRegisto(lista, idx);
     const target = lista[idx];
     if (!target) return;
     const label = normalizarRegisto(target, idx, pasta.id);
     if (!confirm('Eliminar permanentemente "' + label.titulo + '" da pasta ' + pasta.titulo + '?')) return;
-    try {
-      await window.kosmoCloud.remove(pasta.id, window.kosmoCloud.key(target));
-    } catch (error) {
-      alert('O registo não foi eliminado. ' + (error.message || 'Verifique a ligação e tente novamente.'));
-      return;
-    }
+    const categories = {"members":"membros","pendingRegistrations":"pendentes","plans":"plans","products":"products","payments":"pagamentos","expenses":"despesas","salaries":"salarios","maints":"maints","punches":"punches","staffs":"staffs","turnos":"turnos","turnReports":"turnos","sales":"vendas","sentMessages":"mensagens","shiftClosings":"shiftClosings"};
+    window.kosmoMarcarExcluido(categories[pasta.id] || pasta.id, target);
+    lista.splice(idx, 1);
+    window[pasta.chaves[0]] = lista;
+    window.kosmoPruneAllCollections();
+    window.kosmoPersistLocalState();
     if (typeof renderAll === 'function') renderAll();
     renderizarCentralArquivos();
+    try { await saveAll(false); }
+    catch (error) { alert('A eliminação ficou guardada neste dispositivo, mas não foi possível sincronizar com a Cloud. Use Guardar na Cloud quando a ligação voltar.'); }
   };
 
   window.kosmoCentralGuardarItem = function(pastaId, idx) {
@@ -14960,10 +14963,34 @@ document.addEventListener('DOMContentLoaded', function() {
 (function () {
   const M = window.KosmoCloudModel;
   const storageKeys = { members: 'kosmo_safe_m', pendingRegistrations: 'kosmo_safe_pendings', plans: 'kosmo_safe_p', products: 'kosmo_safe_pr', payments: 'kosmo_safe_pay', expenses: 'kosmo_safe_exp', salaries: 'kosmo_safe_sal', maints: 'kosmo_safe_maint', punches: 'kosmo_safe_pun', staffs: 'kosmo_safe_st', turnos: 'kosmo_safe_turnos', sales: 'kosmo_safe_sales', sentMessages: 'kosmo_safe_sent_messages', shiftClosings: 'kosmo_shift_closings_v1' };
+  const categories = { members: 'membros', pendingRegistrations: 'pendentes', payments: 'pagamentos', expenses: 'despesas', salaries: 'salarios', sales: 'vendas', sentMessages: 'mensagens' };
+  const FOTO_REF = '@att:foto', DOC_REF = '@att:doc';
+  const FOTO_CAMPOS = ['foto', 'photo'], DOC_CAMPOS = ['docPhoto', 'biPhoto', 'documento', 'docId'];
   const originalSetItem = Storage.prototype.setItem;
   let accepted = M.normalize({}), viewBase = M.clone(window.kosmoSnapshot());
   let queue = Promise.resolve(), refreshing = null, initialized = false;
-  const jobs = [], localDeletes = {};
+  const jobs = [], localDeletes = {}, attStore = {};
+  let tombstones = (function () {
+    try { return JSON.parse(localStorage.getItem('kosmo_deleted_tombstones_v1') || '[]').filter(t => t && t.col && t.key); } catch (_) { return []; }
+  })();
+  function categoria(col) { return categories[col] || col; }
+  function excluidoLocal(col, id) {
+    const name = categoria(M.canonical(col));
+    return tombstones.some(t => t.col === name && t.key === id);
+  }
+  function gravarTombstones() {
+    try { originalSetItem.call(localStorage, 'kosmo_deleted_tombstones_v1', JSON.stringify(tombstones)); } catch (_) { /* Cache local descartável. */ }
+  }
+  function marcarTombstoneLocal(col, id) {
+    const name = categoria(M.canonical(col));
+    if (!id || tombstones.some(t => t.col === name && t.key === id)) return;
+    tombstones.push({ col: name, key: id, ts: Date.now() });
+    gravarTombstones();
+  }
+  function espelharTombstones(payload) {
+    const deleted = (payload && payload._kosmoSync && payload._kosmoSync.deleted) || {};
+    Object.keys(deleted).forEach(col => Object.keys(deleted[col] || {}).forEach(id => marcarTombstoneLocal(col, id)));
+  }
   function admin() {
     const user = window.currentUser || (typeof currentUser !== 'undefined' ? currentUser : null);
     return !!user && /^(admin|administrador)$/i.test(String(user.role || user.perfil || ''));
@@ -14978,10 +15005,111 @@ document.addEventListener('DOMContentLoaded', function() {
     const feedback = document.getElementById('kosmo-cloud-sync-feedback');
     if (feedback) feedback.textContent = message;
   }
+  // ---- Anexos (fotos de perfil e documentos) em registos próprios ----
+  // Uma imagem dentro do estado principal tornava o registo pesado demais e a gravação expirava.
+  function idMembro(item) { return String(item && item.id !== undefined && item.id !== null ? item.id : M.key(item)); }
+  function attRowId(memberId) { return 'kosmo_att_' + String(memberId).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120); }
+  function normalizarGrupo(item, campos, ref) {
+    const valores = campos.map(k => typeof item[k] === 'string' ? item[k] : '');
+    const valor = valores.some(v => v.startsWith('data:') || v === ref) ? ref : '';
+    campos.forEach(k => { item[k] = valor; });
+  }
+  function separarAnexos(snap) {
+    (snap.members || []).forEach(item => {
+      if (!item || typeof item !== 'object') return;
+      normalizarGrupo(item, FOTO_CAMPOS, FOTO_REF);
+      normalizarGrupo(item, DOC_CAMPOS, DOC_REF);
+    });
+    return snap;
+  }
+  function recolherAnexos(snap) {
+    const out = {};
+    (snap.members || []).forEach(item => {
+      if (!item || typeof item !== 'object') return;
+      const foto = FOTO_CAMPOS.map(k => item[k]).find(v => typeof v === 'string' && v.startsWith('data:'));
+      const doc = DOC_CAMPOS.map(k => item[k]).find(v => typeof v === 'string' && v.startsWith('data:'));
+      if (!foto && !doc) return;
+      const id = idMembro(item);
+      out[id] = out[id] || {};
+      if (foto) out[id].foto = foto;
+      if (doc) out[id].doc = doc;
+    });
+    return out;
+  }
+  function aplicarAnexos() {
+    (window.members || []).forEach(item => {
+      if (!item || typeof item !== 'object') return;
+      const att = attStore[idMembro(item)] || {};
+      if ((item.foto || item.photo) === FOTO_REF) { const v = att.foto || ''; FOTO_CAMPOS.forEach(k => { item[k] = v; }); }
+      if ((item.docPhoto || item.biPhoto || item.documento || item.docId) === DOC_REF) { const v = att.doc || ''; DOC_CAMPOS.forEach(k => { item[k] = v; }); }
+    });
+  }
+  function comprimir(src, maxDim, qualidade) {
+    return new Promise(resolve => {
+      if (typeof src !== 'string' || !src.startsWith('data:image/')) { resolve(src || ''); return; }
+      try {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            let w = img.naturalWidth, h = img.naturalHeight;
+            if (!w || !h) { resolve(src); return; }
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; } else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            const out = canvas.toDataURL('image/jpeg', qualidade);
+            resolve(out && out.length < src.length ? out : src);
+          } catch (_) { resolve(src); }
+        };
+        img.onerror = () => resolve(src);
+        img.src = src;
+      } catch (_) { resolve(src); }
+    });
+  }
+  async function lerAnexos() {
+    if (!supabaseClient) return;
+    const { data, error } = await supabaseClient.from('kosmo_data').select('id,payload').like('id', 'kosmo_att_%');
+    if (error) throw error;
+    (data || []).forEach(row => {
+      const body = (row && row.payload) || {};
+      if (body.memberId === undefined || body.memberId === null) return;
+      attStore[String(body.memberId)] = { foto: typeof body.foto === 'string' ? body.foto : '', doc: typeof body.doc === 'string' ? body.doc : '' };
+    });
+  }
+  async function gravarAnexos(pendentes) {
+    for (const memberId of Object.keys(pendentes)) {
+      const job = pendentes[memberId];
+      const atual = attStore[memberId] || {};
+      const next = { foto: atual.foto || '', doc: atual.doc || '' };
+      if (job.foto) next.foto = await comprimir(job.foto, 460, 0.6);
+      if (job.doc) next.doc = await comprimir(job.doc, 900, 0.55);
+      const body = { memberId: memberId, foto: next.foto, doc: next.doc };
+      const { error } = await supabaseClient.from('kosmo_data').upsert({ id: attRowId(memberId), payload: body, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+      if (error) throw new Error('Não foi possível guardar a imagem do membro: ' + error.message);
+      attStore[memberId] = next;
+    }
+  }
+  function anexosEmFalta(p) {
+    return (p.members || []).some(item => {
+      const att = attStore[idMembro(item)] || {};
+      const foto = item.foto || item.photo;
+      const doc = item.docPhoto || item.biPhoto || item.documento || item.docId;
+      return (foto === FOTO_REF && !att.foto) || (doc === DOC_REF && !att.doc);
+    });
+  }
+  async function apagarAnexos(memberId) {
+    delete attStore[String(memberId)];
+    try { await supabaseClient.from('kosmo_data').delete().eq('id', attRowId(memberId)); } catch (_) { /* Sem anexos guardados. */ }
+  }
+  // ---- Cache local descartável ----
   function cache() {
     // The cache is disposable. Its size or failure must never cancel a cloud write.
     const snap = window.kosmoSnapshot();
     const light = JSON.parse(JSON.stringify(snap, (k, v) => typeof v === 'string' && v.startsWith('data:') ? '' : v));
+    // Nunca guardar em cache um registo com eliminação confirmada: era assim que ele voltava a aparecer.
+    Object.keys(storageKeys).forEach(col => { light[col] = (Array.isArray(light[col]) ? light[col] : []).filter(item => !excluidoLocal(col, M.key(item))); });
     Object.entries(storageKeys).forEach(([col, name]) => {
       try { originalSetItem.call(localStorage, name, JSON.stringify(light[col] || [])); } catch (_) { /* Memory and Supabase remain authoritative. */ }
     });
@@ -14993,14 +15121,16 @@ document.addEventListener('DOMContentLoaded', function() {
     Object.keys(M.aliases).forEach(col => { window[col] = M.clone(p[col] || []); });
     window.kosmoStaffPermissions = M.clone(p.staffPermissions || {});
     window.staffPermissions = window.kosmoStaffPermissions;
+    aplicarAnexos();
     cache();
     if (typeof renderAll === 'function') renderAll();
     if (typeof populateSelects === 'function' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) populateSelects();
     window.kosmoNotifyChange();
   }
   function receive(p) {
-    const unsaved = M.diff(viewBase, window.kosmoSnapshot());
+    const unsaved = M.diff(viewBase, separarAnexos(M.clone(window.kosmoSnapshot())));
     accepted = M.normalize(p);
+    espelharTombstones(accepted);
     const expected = M.apply(accepted, jobs.flatMap(job => job.ops));
     viewBase = M.clone(expected);
     install(M.apply(expected, unsaved));
@@ -15016,7 +15146,7 @@ document.addEventListener('DOMContentLoaded', function() {
     badge('error', 'Não sincronizado: ' + (error.message || 'Falha de ligação'));
   }
   badge('saving', 'A carregar dados do Supabase...');
-  const ready = read().then(row => {
+  const ready = Promise.all([read(), lerAnexos().catch(error => { console.warn('Anexos indisponíveis:', error.message); })]).then(([row]) => {
     initialized = true;
     window.kosmoCloudLoaded = true;
     receive(row.payload);
@@ -15054,12 +15184,15 @@ document.addEventListener('DOMContentLoaded', function() {
   }
   function save() {
     if (!window.currentUser) return ready;
-    const desired = M.clone(window.kosmoSnapshot());
+    const snap = window.kosmoSnapshot();
+    const pendentesAnexos = recolherAnexos(snap);
+    const desired = separarAnexos(M.clone(snap));
     const ops = M.diff(viewBase, desired);
     Object.entries(localDeletes).forEach(([col, ids]) => Object.keys(ids).forEach(id => {
       if (!ops.some(op => op.type === 'delete' && op.col === col && op.id === id)) ops.push({ type: 'delete', col, id });
     }));
-    if (!ops.length) return queue.then(() => accepted);
+    const temAnexos = Object.keys(pendentesAnexos).length > 0;
+    if (!ops.length && !temAnexos) return queue.then(() => accepted);
     const job = { ops };
     jobs.push(job);
     viewBase = desired;
@@ -15067,11 +15200,16 @@ document.addEventListener('DOMContentLoaded', function() {
     return enqueue(async () => {
       try {
         if (!initialized) await ready.catch(() => {});
+        // As imagens vão para registos próprios, fora do estado principal.
+        if (temAnexos) await gravarAnexos(pendentesAnexos);
         const payload = ops.length ? await commit(ops) : (await read()).payload;
         initialized = true;
         window.kosmoCloudLoaded = true;
         jobs.splice(jobs.indexOf(job), 1);
-        ops.filter(op => op.type === 'delete').forEach(op => { if (localDeletes[op.col]) delete localDeletes[op.col][op.id]; });
+        ops.filter(op => op.type === 'delete').forEach(op => {
+          marcarTombstoneLocal(op.col, op.id);
+          if (localDeletes[op.col]) delete localDeletes[op.col][op.id];
+        });
         receive(payload);
         badge('ok', 'Dados confirmados no Supabase');
         return payload;
@@ -15091,6 +15229,7 @@ document.addEventListener('DOMContentLoaded', function() {
     refreshing = enqueue(async () => {
       if (!initialized) await ready.catch(() => {});
       const row = await read();
+      if (anexosEmFalta(row.payload)) await lerAnexos().catch(() => {});
       initialized = true;
       window.kosmoCloudLoaded = true;
       receive(row.payload);
@@ -15117,20 +15256,39 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!target) throw new Error('O registo já não está disponível. Atualize a lista.');
     // Só retirar da vista depois de o Supabase confirmar a eliminação.
     const payload = await enqueue(() => commit([{ type: 'delete', col, id }]));
+    // A eliminação fica gravada também no cache local, para o registo não voltar ao abrir o programa.
+    marcarTombstoneLocal(col, id);
     if (localDeletes[col]) delete localDeletes[col][id];
+    if (col === 'members') await apagarAnexos(idMembro(target));
     receive(payload);
     badge('ok', 'Registo eliminado no Supabase');
     return payload;
   }
+  // Migração: imagens que ainda estejam dentro do estado principal passam para os registos de anexos,
+  // para o registo principal voltar a ser leve e as gravações deixarem de expirar.
+  let migracoes = 0;
+  setInterval(function () {
+    if (!initialized || !window.currentUser || migracoes >= 3) return;
+    if (!Object.keys(recolherAnexos(accepted)).length) return;
+    migracoes += 1;
+    save().catch(() => {});
+  }, 6000);
   window.kosmoCloud = { ready, pull, save, submit, remove, key: M.key, records: col => window[M.canonical(col)] || [] };
   window.kosmoPersistLocalState = cache;
   window.kosmoMarcarExcluido = function (col, item) {
     col = M.canonical(col);
-    if (admin() && M.aliases[col] && item) (localDeletes[col] ||= {})[M.key(item)] = true;
+    if (admin() && M.aliases[col] && item) {
+      const id = M.key(item);
+      (localDeletes[col] ||= {})[id] = true;
+      marcarTombstoneLocal(col, id);
+    }
   };
   window.kosmoEstaExcluido = function (col, item) {
-    col = M.canonical(col);
-    return !!item && !!M.aliases[col] && !!(accepted._kosmoSync.deleted[col]?.[M.key(item)] || localDeletes[col]?.[M.key(item)]);
+    if (!item) return false;
+    const name = M.canonical(col);
+    if (!M.aliases[name]) return false;
+    const id = M.key(item);
+    return !!(accepted._kosmoSync.deleted[name]?.[id] || localDeletes[name]?.[id] || excluidoLocal(name, id));
   };
   window.kosmoPullCloudNow = pull;
   window.kosmoPushCloudNow = save;
@@ -15144,7 +15302,7 @@ document.addEventListener('DOMContentLoaded', function() {
   window.addEventListener('focus', () => { if (initialized) pull(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && initialized) pull(); });
   if (supabaseClient?.channel) {
-    supabaseClient.channel('kosmo-authoritative-state-v8').on('postgres_changes', { event: '*', schema: 'public', table: 'kosmo_data', filter: 'id=eq.main_state' }, () => pull()).subscribe();
+    supabaseClient.channel('kosmo-authoritative-state-v9').on('postgres_changes', { event: '*', schema: 'public', table: 'kosmo_data', filter: 'id=eq.main_state' }, () => pull()).subscribe();
   }
 })();
 
