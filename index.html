@@ -3869,21 +3869,27 @@
       return Array.from(mapa.values());
     };
 
-    function mesclarPorIdOuCodigo(listaAtual, listaNova, mesclar) {
+  function mesclarPorIdOuCodigo(listaAtual, listaNova, mesclar) {
       const atual = Array.isArray(listaAtual) ? listaAtual : [];
       const novos = Array.isArray(listaNova) ? listaNova : [];
+      const itemExcluido = (item) => {
+        if (typeof window.kosmoEstaExcluido !== 'function' || !item) return false;
+        const colItem = item._folder || item._col || item.colecao || '';
+        return window.kosmoEstaExcluido('geral', item) || (colItem ? window.kosmoEstaExcluido(colItem, item) : false);
+      };
+
       if (!mesclar) {
         return novos
-          .filter(item => !(typeof window.kosmoEstaExcluido === 'function' && window.kosmoEstaExcluido('geral', item)))
+          .filter(item => !itemExcluido(item))
           .map(item => ({
             ...item,
             barcode: String(item.barcode || item.codigo || item.id || '').trim() || gerarCodigoBarrasUnicoKosmo(novos)
           }));
       }
 
-      const resultado = atual.filter(item => !(typeof window.kosmoEstaExcluido === 'function' && window.kosmoEstaExcluido('geral', item)));
+      const resultado = atual.filter(item => !itemExcluido(item));
       novos.forEach(item => {
-        if (typeof window.kosmoEstaExcluido === 'function' && window.kosmoEstaExcluido('geral', item)) return;
+        if (itemExcluido(item)) return;
         const idx = resultado.findIndex(x =>
           (x.id && item.id && String(x.id) === String(item.id)) ||
           (x.barcode && item.barcode && String(x.barcode).trim().toLowerCase() === String(item.barcode).trim().toLowerCase())
