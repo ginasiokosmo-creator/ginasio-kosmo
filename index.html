@@ -442,6 +442,59 @@
 }
 /* /KOSMO_DIGITAL_CARD_VIP_STYLE */
 
+
+    /* ===== KOSMO PAINEL v6 ===== */
+    .kosmo-painel-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:18px;}
+    .kosmo-painel-title{margin:0;font-size:1.9rem;font-weight:800;letter-spacing:-0.02em;text-transform:uppercase;border:none;padding:0;}
+    .kosmo-painel-date{margin:3px 0 0;color:#64748b;font-size:0.88rem;text-transform:capitalize;}
+    .kosmo-painel-cta{background:var(--primary);color:#fff;border:none;border-radius:8px;padding:10px 18px;font-size:0.86rem;font-weight:700;cursor:pointer;}
+    .kosmo-painel-cta:hover{background:var(--primary-dark);}
+    .kosmo-cta-ghost{background:#fff;color:#0f172a;border:1px solid #cbd5e1;}
+    .kosmo-cta-ghost:hover{background:#f8fafc;}
+    .kosmo-kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:16px;}
+    .kosmo-kpi{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px;box-shadow:0 1px 2px rgba(15,23,42,0.04);}
+    .kosmo-kpi-top{display:flex;justify-content:space-between;align-items:center;gap:8px;}
+    .kosmo-kpi-top small{font-size:0.68rem;font-weight:800;letter-spacing:0.07em;color:#64748b;}
+    .kosmo-kpi-icon{width:30px;height:30px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;font-size:0.85rem;}
+    .kosmo-kpi-icon-red{background:#fee2e2;color:#b91c1c;}
+    .kosmo-kpi-icon-green{background:#dcfce7;color:#15803d;}
+    .kosmo-kpi-icon-amber{background:#fef3c7;color:#b45309;}
+    .kosmo-kpi h3{margin:10px 0 0;font-size:1.7rem;font-weight:800;color:#0f172a;letter-spacing:-0.02em;line-height:1.1;}
+    .kosmo-kpi > span{font-size:0.75rem;color:#8892a0;display:block;margin-top:2px;}
+    .kosmo-painel-row{display:grid;grid-template-columns:1.65fr 1fr;gap:16px;margin-bottom:16px;align-items:start;}
+    .kosmo-painel-card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px;box-shadow:0 1px 2px rgba(15,23,42,0.04);}
+    .kosmo-painel-card-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;}
+    .kosmo-painel-card-head h3{margin:0;font-size:0.76rem;font-weight:800;letter-spacing:0.07em;text-transform:uppercase;color:#334155;}
+    .kosmo-legend{display:flex;gap:12px;font-size:0.72rem;color:#64748b;}
+    .kosmo-legend span{display:inline-flex;align-items:center;gap:5px;}
+    .kosmo-dot{width:8px;height:8px;border-radius:50%;display:inline-block;}
+    .kosmo-dot-red{background:var(--primary);}
+    .kosmo-dot-gray{background:#cbd5e1;}
+    .kosmo-link{background:none;border:none;color:var(--primary);font-size:0.74rem;font-weight:700;cursor:pointer;padding:0;}
+    .kosmo-chart{display:flex;align-items:flex-end;gap:12px;height:230px;padding:6px 4px 0;border-bottom:1px solid #e2e8f0;}
+    .kosmo-chart-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end;min-width:0;}
+    .kosmo-chart-bars{display:flex;align-items:flex-end;gap:4px;width:100%;height:100%;justify-content:center;}
+    .kosmo-chart-bar{width:13px;border-radius:4px 4px 0 0;min-height:2px;transition:height .25s ease;}
+    .kosmo-chart-bar-rec{background:var(--primary);}
+    .kosmo-chart-bar-desp{background:#cbd5e1;}
+    .kosmo-chart-label{font-size:0.7rem;color:#8892a0;text-transform:capitalize;}
+    .kosmo-expirar-list{display:flex;flex-direction:column;gap:10px;}
+    .kosmo-expirar-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:9px;border-bottom:1px dashed #e2e8f0;}
+    .kosmo-expirar-item:last-child{border-bottom:none;padding-bottom:0;}
+    .kosmo-expirar-name{font-weight:700;color:#0f172a;font-size:0.86rem;line-height:1.2;}
+    .kosmo-expirar-sub{font-size:0.71rem;color:#8892a0;margin-top:2px;}
+    .kosmo-badge{padding:3px 9px;border-radius:999px;font-size:0.69rem;font-weight:700;white-space:nowrap;}
+    .kosmo-badge-late{background:#fee2e2;color:#b91c1c;}
+    .kosmo-badge-soon{background:#fef3c7;color:#b45309;}
+    .kosmo-checkins-list{display:flex;flex-direction:column;gap:8px;font-size:0.82rem;color:#475569;}
+    .kosmo-checkin-item{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;padding:9px 12px;}
+    .kosmo-checkin-name{font-weight:700;color:#0f172a;}
+    .kosmo-checkin-time{font-size:0.74rem;color:#64748b;white-space:nowrap;}
+    .kosmo-actions-hint{font-size:0.82rem;color:#64748b;margin:0 0 12px;line-height:1.45;}
+    .kosmo-actions-btns{display:flex;gap:8px;flex-wrap:wrap;}
+    .kosmo-empty{font-size:0.8rem;color:#94a3b8;padding:4px 0;}
+    @media (max-width:900px){ .kosmo-painel-row{grid-template-columns:1fr;} }
+    /* ===== /KOSMO PAINEL v6 ===== */
   </style>
 
   <style id="kosmo-digital-card-style">
@@ -811,30 +864,88 @@
     <main>
       <!-- 1. DASHBOARD -->
       <section id="view-dashboard" class="view-section active">
-        <div class="card">
-          <h2>Balanço Financeiro Global</h2>
-          <div style="display:flex; gap:15px; flex-wrap:wrap;">
-            <div style="flex:1; min-width:180px; background:#f8f9fa; padding:12px; border-radius:5px;">
-              <small style="color:#666;">Total Entradas:</small>
-              <h3 id="dash-inflows" style="color:var(--success); font-size:1.3rem;">0 ECV</h3>
+        <div class="kosmo-painel-head">
+          <div>
+            <h2 class="kosmo-painel-title">Painel</h2>
+            <p class="kosmo-painel-date" id="kosmo-painel-data-hoje">—</p>
+          </div>
+          <button type="button" class="kosmo-painel-cta" onclick="kosmoNovaInscricao()">+ Nova inscrição</button>
+        </div>
+
+        <div class="kosmo-kpi-grid">
+          <div class="kosmo-kpi">
+            <div class="kosmo-kpi-top">
+              <small>SÓCIOS ATIVOS</small>
+              <span class="kosmo-kpi-icon kosmo-kpi-icon-red">👥</span>
             </div>
-            <div style="flex:1; min-width:180px; background:#f8f9fa; padding:12px; border-radius:5px;">
-              <small style="color:#666;">Total Saídas:</small>
-              <h3 id="dash-outflows" style="color:var(--danger); font-size:1.3rem;">0 ECV</h3>
+            <h3 id="kosmo-kpi-socios-ativos">0</h3>
+            <span id="kosmo-kpi-socios-sub">0 registados</span>
+          </div>
+          <div class="kosmo-kpi">
+            <div class="kosmo-kpi-top">
+              <small>RECEITA DO MÊS</small>
+              <span class="kosmo-kpi-icon kosmo-kpi-icon-green">↗</span>
             </div>
-            <div style="flex:1; min-width:180px; background:#f8f9fa; padding:12px; border-radius:5px;">
-              <small style="color:#666;">Saldo Líquido:</small>
-              <h3 id="dash-net" style="color:#1971c2; font-size:1.3rem;">0 ECV</h3>
+            <h3 id="kosmo-kpi-receita-mes">0 CVE</h3>
+            <span id="kosmo-kpi-receita-sub">0 inscrições pendentes</span>
+          </div>
+          <div class="kosmo-kpi">
+            <div class="kosmo-kpi-top">
+              <small>DESPESAS DO MÊS</small>
+              <span class="kosmo-kpi-icon kosmo-kpi-icon-amber">🧾</span>
             </div>
+            <h3 id="kosmo-kpi-despesas-mes">0 CVE</h3>
+            <span id="kosmo-kpi-despesas-sub">Despesas registadas</span>
+          </div>
+          <div class="kosmo-kpi">
+            <div class="kosmo-kpi-top">
+              <small>SALDO DO MÊS</small>
+              <span class="kosmo-kpi-icon kosmo-kpi-icon-red">💹</span>
+            </div>
+            <h3 id="kosmo-kpi-saldo-mes">0 CVE</h3>
+            <span id="kosmo-kpi-saldo-sub">Sem movimentos</span>
           </div>
         </div>
 
-        <div class="card" style="margin-top: 20px;">
-          <h2>Evolução Financeira Temporal (Entradas vs Saídas)</h2>
-          <div style="height: 220px; display: flex; align-items: flex-end; gap: 10px; padding: 15px 10px 5px; background: #f8f9fa; border-radius: 6px; border: 1px solid #dee2e6;" id="financial-bars-container"></div>
-          <div style="display:flex; justify-content:space-between; margin-top:8px; font-size:0.8rem; color:#666;">
-            <span>Últimos Registos / Movimentos</span>
-            <span>Ginásio KOSMO - Praia, Terra Branca</span>
+        <div class="kosmo-painel-row">
+          <div class="kosmo-painel-card">
+            <div class="kosmo-painel-card-head">
+              <h3>Receita vs Despesa</h3>
+              <div class="kosmo-legend">
+                <span><i class="kosmo-dot kosmo-dot-red"></i>Receita</span>
+                <span><i class="kosmo-dot kosmo-dot-gray"></i>Despesa</span>
+              </div>
+            </div>
+            <div id="kosmo-panel-chart" class="kosmo-chart"></div>
+          </div>
+
+          <div class="kosmo-painel-card">
+            <div class="kosmo-painel-card-head">
+              <h3>A Expirar</h3>
+              <button type="button" class="kosmo-link" onclick="navigate('membros')">Ver todos</button>
+            </div>
+            <div id="kosmo-panel-expirar" class="kosmo-expirar-list"></div>
+          </div>
+        </div>
+
+        <div class="kosmo-painel-row">
+          <div class="kosmo-painel-card">
+            <div class="kosmo-painel-card-head">
+              <h3>Check-ins de Hoje</h3>
+              <button type="button" class="kosmo-link" onclick="if(typeof openTotemWindow==='function'){openTotemWindow();}">Abrir totem →</button>
+            </div>
+            <div id="kosmo-painel-checkins-hoje" class="kosmo-checkins-list"></div>
+          </div>
+
+          <div class="kosmo-painel-card">
+            <div class="kosmo-painel-card-head">
+              <h3>Ações Rápidas</h3>
+            </div>
+            <p class="kosmo-actions-hint">💡 Abra o totem no 2º monitor para leitura de cartões dos sócios.</p>
+            <div class="kosmo-actions-btns">
+              <button type="button" class="kosmo-painel-cta" onclick="if(typeof openTotemWindow==='function'){openTotemWindow();}">Abrir Totem</button>
+              <button type="button" class="kosmo-painel-cta kosmo-cta-ghost" onclick="navigate('checkins')">Ver check-ins</button>
+            </div>
           </div>
         </div>
       </section>
@@ -1525,7 +1636,30 @@
               try { localStorage.setItem('kosmo_safe_m', JSON.stringify(members)); } catch (_) {}
             }
             if (Array.isArray(p.staffs) && p.staffs.length > 0) {
-              staffs = mergeFn(staffs, p.staffs, true);
+              const locaisStaff = Array.isArray(staffs) ? staffs.slice() : [];
+              const mescladosStaff = mergeFn(locaisStaff, p.staffs, true);
+              mescladosStaff.forEach(function(item) {
+                if (!item || typeof item !== 'object') return;
+                const loc = locaisStaff.find(function(x) {
+                  return x && (((x.id != null && item.id != null) && String(x.id) === String(item.id)) ||
+                    (x.user && item.user && String(x.user).trim().toLowerCase() === String(item.user).trim().toLowerCase()));
+                });
+                const credLocal = loc ? String(loc.pass || loc.password || loc.code || '').trim() : '';
+                const credNuvem = String(item.pass || item.password || item.code || '').trim();
+                const localMaisRecente = !!(loc && Number(loc.updatedAt || 0) > Number(item.updatedAt || 0));
+                const credFinal = (localMaisRecente || !credNuvem) ? (credLocal || credNuvem) : (credNuvem || credLocal);
+                if (credFinal) { item.pass = credFinal; item.password = credFinal; item.code = credFinal; }
+                if (localMaisRecente && loc) {
+                  item.name = loc.name || item.name;
+                  item.user = loc.user || item.user;
+                  item.username = loc.username || item.username;
+                  item.role = loc.role || item.role;
+                  item.active = loc.active;
+                  item.permissions = loc.permissions || item.permissions;
+                  item.updatedAt = loc.updatedAt;
+                }
+              });
+              staffs = mescladosStaff;
               window.staffs = staffs;
               try { localStorage.setItem('kosmo_safe_st', JSON.stringify(staffs)); } catch (_) {}
             }
@@ -2551,9 +2685,10 @@
       const passEl = document.getElementById('log-pass');
       const u = (userEl ? userEl.value : '').trim().toLowerCase();
       const p = (passEl ? passEl.value : '').trim();
+      try { if (typeof window.kosmoSincronizarCredenciaisStaff === 'function') window.kosmoSincronizarCredenciaisStaff(); } catch (_) {}
       const lista = Array.isArray(window.staffs) ? window.staffs : [];
       const found = lista.find(
-        s => s && s.user && String(s.user).trim().toLowerCase() === u && String(s.pass || s.code || '') === p
+        s => s && s.user && String(s.user).trim().toLowerCase() === u && String(s.pass || s.password || s.code || '').trim() === p
       );
       if (found || (u === 'admin' && p === 'admin123')) {
         window.currentUser = found || { name: 'Administrador', role: 'admin' };
@@ -2626,9 +2761,10 @@
       const u = (userEl ? userEl.value : 'admin').trim().toLowerCase();
       const p = (passEl ? passEl.value : '').trim();
 
+      try { if (typeof window.kosmoSincronizarCredenciaisStaff === 'function') window.kosmoSincronizarCredenciaisStaff(); } catch (_) {}
       const listaStaff = Array.isArray(staffs) ? staffs : [];
       const found = listaStaff.find(
-        s => s && s.user && String(s.user).trim().toLowerCase() === u && String(s.pass || s.code || '') === p
+        s => s && s.user && String(s.user).trim().toLowerCase() === u && String(s.pass || s.password || s.code || '').trim() === p
       );
 
       if (found || (u === 'admin' && p === 'admin123')) {
@@ -2762,6 +2898,7 @@
       if (document.getElementById('dash-inflows')) document.getElementById('dash-inflows').innerText = inflows + ' ECV';
       if (document.getElementById('dash-outflows')) document.getElementById('dash-outflows').innerText = outflows + ' ECV';
       if (document.getElementById('dash-net')) document.getElementById('dash-net').innerText = net + ' ECV';
+      if (typeof window.kosmoAtualizarPainelECheckins === 'function') { try { window.kosmoAtualizarPainelECheckins(); } catch (_) {} }
     }
 
     async function addMember() {
@@ -3131,7 +3268,9 @@
       if (novaPass !== undefined && String(novaPass).trim() !== '') {
         atualizado.pass = String(novaPass).trim();
         atualizado.password = String(novaPass).trim();
+        atualizado.code = String(novaPass).trim();
       }
+      atualizado.updatedAt = Date.now();
 
       listaRef[idx] = atualizado;
       try { if (typeof staffs !== 'undefined' && Array.isArray(staffs)) staffs[idx] = atualizado; } catch (_) {}
@@ -3282,6 +3421,7 @@
       const standby = document.getElementById('totem-standby');
       const activeBox = document.getElementById('totem-active');
       if (!m) {
+        try { if (typeof window.kosmoRegistarCheckin === 'function') window.kosmoRegistarCheckin({ name: 'Código não identificado', plan: '-', code: code, status: 'Não identificado' }); } catch (_) {}
         alert('Código não encontrado.');
         return;
       }
@@ -3295,6 +3435,7 @@
         b.style.background = '#2b8a3e';
         b.innerText = 'ACESSO AUTORIZADO';
       }
+      try { if (typeof window.kosmoRegistarCheckin === 'function') window.kosmoRegistarCheckin({ name: m.name || m.nome || '', plan: m.plan || m.plano || '', code: code, status: 'Autorizado' }); } catch (_) {}
       if (typeof window.kosmoAtualizarPainelECheckins === 'function') {
         try { window.kosmoAtualizarPainelECheckins(); } catch (_) {}
       }
@@ -3302,72 +3443,7 @@
     window.onScan = onScan;
 
     window.kosmoAtualizarPainelECheckins = function() {
-      try {
-        const dataEl = document.getElementById('kosmo-painel-data-hoje');
-        if (dataEl) {
-          dataEl.textContent = new Date().toLocaleDateString('pt-PT', {
-            weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
-          });
-        }
-        const listaMembros = Array.isArray(members) ? members : (Array.isArray(window.members) ? window.members : []);
-        const ativos = listaMembros.filter(m => !m || !/inativ|suspens|cancel/i.test(String(m.status || m.estado || '')));
-        const kpiAtivos = document.getElementById('kosmo-kpi-socios-ativos');
-        const kpiAtivosSub = document.getElementById('kosmo-kpi-socios-sub');
-        if (kpiAtivos) kpiAtivos.textContent = String(ativos.length);
-        if (kpiAtivosSub) kpiAtivosSub.textContent = `${listaMembros.length} registados`;
-
-        const listaPag = Array.isArray(payments) ? payments : (Array.isArray(window.payments) ? window.payments : []);
-        const listaDesp = Array.isArray(expenses) ? expenses : (Array.isArray(window.expenses) ? window.expenses : []);
-        const mesAtual = new Date().toISOString().slice(0, 7);
-        const recMes = listaPag.filter(p => !p || !p.date || String(p.date).startsWith(mesAtual)).reduce((acc, p) => acc + (Number(p.amount ?? p.value ?? 0) || 0), 0);
-        const despMes = listaDesp.filter(d => !d || !d.date || String(d.date).startsWith(mesAtual)).reduce((acc, d) => acc + (Number(d.amount ?? d.value ?? 0) || 0), 0);
-        const saldoMes = recMes - despMes;
-
-        const kpiRec = document.getElementById('kosmo-kpi-receita-mes');
-        const kpiDesp = document.getElementById('kosmo-kpi-despesas-mes');
-        const kpiSaldo = document.getElementById('kosmo-kpi-saldo-mes');
-        if (kpiRec) kpiRec.textContent = `${recMes.toLocaleString('pt-PT')} CVE`;
-        if (kpiDesp) kpiDesp.textContent = `${despMes.toLocaleString('pt-PT')} CVE`;
-        if (kpiSaldo) kpiSaldo.textContent = `${saldoMes.toLocaleString('pt-PT')} CVE`;
-
-        const pendLista = Array.isArray(pendingRegistrations) ? pendingRegistrations : (Array.isArray(window.pendingRegistrations) ? window.pendingRegistrations : []);
-        const pendSub = document.getElementById('kosmo-kpi-pendentes-sub');
-        if (pendSub) pendSub.textContent = `${pendLista.length} inscrições pendentes`;
-
-        const chkLista = Array.isArray(window.checkins) ? window.checkins : [];
-        const hojeStr = new Date().toLocaleDateString('pt-PT');
-        const hojeChks = chkLista.filter(c => String(c.date || c.datetime || '').includes(hojeStr));
-        const autCount = hojeChks.filter(c => !/expir|negad|bloquead/i.test(String(c.status || c.result || ''))).length;
-        const expCount = hojeChks.filter(c => /expir/i.test(String(c.status || c.result || ''))).length;
-
-        const elEnt = document.getElementById('kosmo-chk-entradas-hoje');
-        const elAut = document.getElementById('kosmo-chk-autorizados-hoje');
-        const elExp = document.getElementById('kosmo-chk-expirados-hoje');
-        if (elEnt) elEnt.textContent = String(hojeChks.length);
-        if (elAut) elAut.textContent = String(autCount);
-        if (elExp) elExp.textContent = String(expCount);
-
-        const painelChk = document.getElementById('kosmo-painel-checkins-hoje');
-        if (painelChk) {
-          painelChk.textContent = hojeChks.length
-            ? `${hojeChks.length} entrada(s) registada(s) hoje.`
-            : 'Ainda não há entradas hoje.';
-        }
-
-        const tbodyAcessos = document.getElementById('kosmo-ultimos-acessos-body');
-        if (tbodyAcessos && chkLista.length > 0) {
-          tbodyAcessos.innerHTML = chkLista.slice(0, 20).map(c => `
-            <tr>
-              <td style="padding:10px 16px;">${c.memberName || c.name || '-'}</td>
-              <td style="padding:10px 16px;">${c.plan || '-'}</td>
-              <td style="padding:10px 16px;">${c.code || '-'}</td>
-              <td style="padding:10px 16px;">${c.status || c.result || 'Autorizado'}</td>
-              <td style="padding:10px 16px;">${c.origin || 'Leitor'}</td>
-              <td style="padding:10px 16px;">${c.datetime || c.date || '-'}</td>
-            </tr>
-          `).join('');
-        }
-      } catch (_) {}
+      if (typeof window.kosmoRenderPainel === 'function') { window.kosmoRenderPainel(); }
     };
 
     function renderProducts() {
@@ -4551,7 +4627,8 @@
         barcode,
         codigoStaff: barcode,
         notes,
-        photo
+        photo,
+        updatedAt: Date.now()
       });
       ['st-name', 'st-user', 'st-pass', 'st-admission-date', 'st-nif', 'st-phone', 'st-address', 'st-shift', 'st-barcode', 'st-notes', 'st-photo'].forEach(id => {
         const el = document.getElementById(id);
@@ -7692,6 +7769,7 @@ document.addEventListener('click', function(ev) {
       st.password = novaPass;
       st.code = novaPass;
     }
+    st.updatedAt = Date.now();
 
     await saveStaffChanges(list);
     kosmoCloseStaffModal();
@@ -7712,6 +7790,7 @@ document.addEventListener('click', function(ev) {
     st.pass = clean;
     st.password = clean;
     st.code = clean;
+    st.updatedAt = Date.now();
     await saveStaffChanges(list);
     alert('Password atualizada com sucesso.');
   };
@@ -7903,6 +7982,7 @@ document.addEventListener('click', function(ev) {
       st.password = novaPass;
       st.code = novaPass;
     }
+    st.updatedAt = Date.now();
 
     ensureDefaultAdminPresent(list);
     window.staffs = list;
@@ -7922,7 +8002,7 @@ document.addEventListener('click', function(ev) {
 
     try {
       if (typeof saveAll === 'function') {
-        Promise.resolve(saveAll(true)).catch(() => {});
+        Promise.resolve(saveAll()).catch(() => {});
       }
     } catch (e) {}
   };
@@ -14618,7 +14698,38 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const ehLinhaMembro = !!tr.closest('#view-membros, #members-table-body, #active-members-table') ||
                           (secTxt.includes('membro') && headers.some(h => /plano|validade|telem[oó]vel/i.test(h)));
-    if (ehLinhaMembro) {
+    const ehLinhaStaff = !!tr.closest('#view-colaboradores') ||
+      ((secTxt.includes('colaborador') || secTxt.includes('staff') || secTxt.includes('equipa')) && headers.some(h => /utilizador|cargo|fun[cç][aã]o|perfil/i.test(h)));
+    if (ehLinhaStaff) {
+      tituloDoc = 'Ficha do Colaborador · Ginásio KOSMO';
+      mostrarCarimboPago = false;
+      const poolStaff = Array.isArray(window.staffs) ? window.staffs : [];
+      const nomeLinhaS = normStr(tds[0] || '');
+      const userLinhaS = normStr(tds[1] || '');
+      const stS = poolStaff.find(s => s && (
+        (userLinhaS && normStr(s.user || s.username || '') === userLinhaS) ||
+        (nomeLinhaS && normStr(s.name || s.nome || '') === nomeLinhaS)
+      )) || {};
+      const nomeS = stS.name || stS.nome || tds[0] || '-';
+      const userS = stS.user || stS.username || tds[1] || '-';
+      const roleS = String(stS.role || tds[2] || 'staff').toUpperCase();
+      const fotoS = stS.photo || stS.foto || stS.avatar || '';
+      linhasCampos = [
+        mkRow('Nome Completo', nomeS, 'font-weight:800;color:#0f172a;'),
+        mkRow('Utilizador (Login)', userS, 'font-weight:700;color:#1d4ed8;'),
+        mkRow('Cargo / Perfil', roleS, 'font-weight:700;color:#0f172a;'),
+        mkRow('Telefone', stS.phone || stS.telefone || '-', 'font-weight:600;color:#0f172a;'),
+        mkRow('NIF', stS.nif || '-', 'font-weight:600;color:#0f172a;'),
+        mkRow('Turno', stS.shift || stS.turno || '-', 'font-weight:600;color:#0f172a;'),
+        mkRow('Admissão', stS.admissionDate || stS.dataIngresso || stS.ingresso || '-', 'font-weight:600;color:#0f172a;'),
+        mkRow('Código do Cartão', stS.barcode || stS.codigoStaff || '-', 'font-weight:700;color:#0f172a;'),
+        mkRow('Estado da Conta', stS.active === false ? 'Suspenso' : 'Ativo', 'font-weight:800;color:#15803d;'),
+        mkRow('Notas', stS.notes || stS.obs || '-', 'font-weight:600;color:#0f172a;')
+      ];
+      if (fotoS) {
+        linhasCampos.push('<div style="padding-top:12px;"><div style="font-size:0.75rem;font-weight:700;color:#475569;margin-bottom:4px;">Foto de Perfil</div><img src="' + esc(fotoS) + '" style="width:76px;height:76px;object-fit:cover;border-radius:50%;border:2px solid #cbd5e1;"></div>');
+      }
+    } else if (ehLinhaMembro) {
       tituloDoc = 'Ficha do Membro · Ginásio KOSMO';
       mostrarCarimboPago = false;
       const poolMembros = Array.isArray(window.members) ? window.members : [];
@@ -15344,6 +15455,281 @@ document.addEventListener('DOMContentLoaded', function() {
       setInterval(kosmoNotificacoesMensalidadeAuto, 15000);
     });
 
+</script>
+
+<script id="kosmo-painel-e-staff-v6">
+(function () {
+  var CHK_KEY = 'kosmo_safe_chk';
+
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function parseData(v) {
+    if (!v) return null;
+    if (v instanceof Date) return isNaN(v.getTime()) ? null : v;
+    var s = String(v).trim();
+    if (!s) return null;
+    var m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+    m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    var d = new Date(s);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function lerCheckins() {
+    try {
+      var raw = localStorage.getItem(CHK_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+  window.kosmoCheckins = lerCheckins();
+  window.checkins = window.kosmoCheckins;
+
+  window.kosmoRegistarCheckin = function (reg) {
+    if (!reg) return;
+    var agora = new Date();
+    var item = {
+      id: agora.getTime(),
+      name: reg.name || '',
+      memberName: reg.name || '',
+      plan: reg.plan || '-',
+      code: reg.code || '',
+      status: reg.status || 'Autorizado',
+      result: reg.status || 'Autorizado',
+      origin: 'Leitor',
+      date: agora.toLocaleDateString('pt-PT'),
+      time: agora.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }),
+      datetime: agora.toLocaleString('pt-PT')
+    };
+    window.kosmoCheckins.unshift(item);
+    if (window.kosmoCheckins.length > 500) window.kosmoCheckins.length = 500;
+    try { localStorage.setItem(CHK_KEY, JSON.stringify(window.kosmoCheckins)); } catch (e) {}
+    try { if (typeof window.kosmoNotifyChange === 'function') window.kosmoNotifyChange(); } catch (e) {}
+  };
+
+  window.kosmoSincronizarCredenciaisStaff = function () {
+    var lista = Array.isArray(window.staffs) ? window.staffs : [];
+    var mudou = false;
+    lista.forEach(function (s) {
+      if (!s || typeof s !== 'object') return;
+      var cred = String(s.pass || s.password || s.code || '').trim();
+      if (!cred) return;
+      if (s.pass !== cred || s.password !== cred || s.code !== cred) {
+        s.pass = cred; s.password = cred; s.code = cred; mudou = true;
+      }
+    });
+    if (mudou) { try { localStorage.setItem('kosmo_safe_st', JSON.stringify(lista)); } catch (e) {} }
+    return lista;
+  };
+
+  window.kosmoNovaInscricao = function () {
+    try { if (typeof navigate === 'function') navigate('membros'); } catch (e) {}
+    setTimeout(function () {
+      var el = document.getElementById('m-name');
+      if (!el) return;
+      try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+      try { el.focus(); } catch (e) {}
+    }, 150);
+  };
+
+  window.kosmoRenderPainel = function () {
+    try {
+      var hoje = new Date();
+      var diaHoje = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+
+      var elData = document.getElementById('kosmo-painel-data-hoje');
+      if (elData) {
+        elData.textContent = hoje.toLocaleDateString('pt-PT', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+      }
+
+      var membros = Array.isArray(window.members) ? window.members : [];
+      var pagamentos = Array.isArray(window.payments) ? window.payments : [];
+      var despesas = Array.isArray(window.expenses) ? window.expenses : [];
+      var salarios = Array.isArray(window.salaries) ? window.salaries : [];
+      var planos = Array.isArray(window.plans) ? window.plans : [];
+      var pendentes = Array.isArray(window.pendingRegistrations) ? window.pendingRegistrations : [];
+      var chks = Array.isArray(window.kosmoCheckins) ? window.kosmoCheckins : [];
+
+      var valorDe = function (o) {
+        if (!o || typeof o !== 'object') return 0;
+        var n = Number(o.amount != null ? o.amount : (o.valor != null ? o.valor : 0));
+        return isFinite(n) ? n : 0;
+      };
+      var fmt = function (n) {
+        return Number(n || 0).toLocaleString('pt-PT', { maximumFractionDigits: 0 }) + ' CVE';
+      };
+      var dataDe = function (o) {
+        if (!o || typeof o !== 'object') return null;
+        return parseData(o.date || o.data);
+      };
+
+      var vencimentoDe = function (m) {
+        if (!m || typeof m !== 'object') return null;
+        var explicita = parseData(m.validade || m.validUntil || m.expiryDate);
+        if (explicita) return explicita;
+        var plano = null;
+        for (var i = 0; i < planos.length; i++) {
+          if (planos[i] && String(planos[i].name) === String(m.plan || m.plano || '')) { plano = planos[i]; break; }
+        }
+        var dias = Number((plano && plano.days) || m.days || 30);
+        var base = parseData(m.date || m.joinDate || m.dataIngresso);
+        if (!base) return null;
+        var d = new Date(base.getTime());
+        d.setDate(d.getDate() + dias);
+        return d;
+      };
+
+      var ativos = 0;
+      var info = [];
+      for (var i2 = 0; i2 < membros.length; i2++) {
+        var m = membros[i2];
+        if (!m || typeof m !== 'object') continue;
+        var venc = vencimentoDe(m);
+        var suspenso = /inativ|suspens|cancel/i.test(String(m.status || m.estado || ''));
+        if (!suspenso && (!venc || venc.getTime() >= diaHoje.getTime())) ativos++;
+        info.push({ m: m, venc: venc });
+      }
+
+      var kpiAtivos = document.getElementById('kosmo-kpi-socios-ativos');
+      var kpiAtivosSub = document.getElementById('kosmo-kpi-socios-sub');
+      if (kpiAtivos) kpiAtivos.textContent = String(ativos);
+      if (kpiAtivosSub) kpiAtivosSub.textContent = membros.length + (membros.length === 1 ? ' registado' : ' registados');
+
+      var noMes = function (d) {
+        return !!d && d.getMonth() === hoje.getMonth() && d.getFullYear() === hoje.getFullYear();
+      };
+      var recMes = 0;
+      pagamentos.forEach(function (p) { if (noMes(dataDe(p))) recMes += valorDe(p); });
+      var despMes = 0;
+      despesas.forEach(function (d) { if (noMes(dataDe(d))) despMes += valorDe(d); });
+      salarios.forEach(function (s) { if (noMes(dataDe(s))) despMes += valorDe(s); });
+      var saldoMes = recMes - despMes;
+
+      var kpiRec = document.getElementById('kosmo-kpi-receita-mes');
+      var kpiRecSub = document.getElementById('kosmo-kpi-receita-sub');
+      var kpiDesp = document.getElementById('kosmo-kpi-despesas-mes');
+      var kpiDespSub = document.getElementById('kosmo-kpi-despesas-sub');
+      var kpiSaldo = document.getElementById('kosmo-kpi-saldo-mes');
+      var kpiSaldoSub = document.getElementById('kosmo-kpi-saldo-sub');
+      if (kpiRec) kpiRec.textContent = fmt(recMes);
+      if (kpiRecSub) kpiRecSub.textContent = pendentes.length + (pendentes.length === 1 ? ' inscrição pendente' : ' inscrições pendentes');
+      if (kpiDesp) kpiDesp.textContent = fmt(despMes);
+      if (kpiDespSub) kpiDespSub.textContent = despesas.length + (despesas.length === 1 ? ' despesa registada' : ' despesas registadas');
+      if (kpiSaldo) {
+        kpiSaldo.textContent = fmt(saldoMes);
+        kpiSaldo.style.color = saldoMes < 0 ? '#b91c1c' : '#0f172a';
+      }
+      if (kpiSaldoSub) {
+        kpiSaldoSub.textContent = (recMes === 0 && despMes === 0) ? 'Sem movimentos' : (saldoMes < 0 ? 'Resultado negativo' : 'Resultado positivo');
+      }
+
+      var chart = document.getElementById('kosmo-panel-chart');
+      if (chart) {
+        var meses = [];
+        for (var k = 5; k >= 0; k--) {
+          var dm = new Date(hoje.getFullYear(), hoje.getMonth() - k, 1);
+          var lbl = dm.toLocaleDateString('pt-PT', { month: 'short' }).replace('.', '');
+          meses.push({ key: dm.getFullYear() + '-' + dm.getMonth(), label: lbl.charAt(0).toUpperCase() + lbl.slice(1), rec: 0, desp: 0 });
+        }
+        var achar = function (d) {
+          if (!d) return null;
+          var kk = d.getFullYear() + '-' + d.getMonth();
+          for (var x = 0; x < meses.length; x++) { if (meses[x].key === kk) return meses[x]; }
+          return null;
+        };
+        pagamentos.forEach(function (p) { var it = achar(dataDe(p)); if (it) it.rec += valorDe(p); });
+        despesas.forEach(function (d) { var it = achar(dataDe(d)); if (it) it.desp += valorDe(d); });
+        salarios.forEach(function (s) { var it = achar(dataDe(s)); if (it) it.desp += valorDe(s); });
+        var maxV = 1;
+        meses.forEach(function (x) { if (x.rec > maxV) maxV = x.rec; if (x.desp > maxV) maxV = x.desp; });
+        var out = '';
+        meses.forEach(function (x) {
+          var hRec = Math.round((x.rec / maxV) * 100);
+          var hDesp = Math.round((x.desp / maxV) * 100);
+          if (x.rec > 0 && hRec < 3) hRec = 3;
+          if (x.desp > 0 && hDesp < 3) hDesp = 3;
+          out += '<div class="kosmo-chart-col">' +
+            '<div class="kosmo-chart-bars">' +
+              '<div class="kosmo-chart-bar kosmo-chart-bar-rec" style="height:' + hRec + '%" title="Receita: ' + esc(fmt(x.rec)) + '"></div>' +
+              '<div class="kosmo-chart-bar kosmo-chart-bar-desp" style="height:' + hDesp + '%" title="Despesa: ' + esc(fmt(x.desp)) + '"></div>' +
+            '</div>' +
+            '<span class="kosmo-chart-label">' + esc(x.label) + '</span>' +
+          '</div>';
+        });
+        chart.innerHTML = out;
+      }
+
+      var boxExp = document.getElementById('kosmo-panel-expirar');
+      if (boxExp) {
+        var listaExp = [];
+        info.forEach(function (x) {
+          if (!x.venc) return;
+          var dif = Math.round((x.venc.getTime() - diaHoje.getTime()) / 86400000);
+          if (dif <= 7 && dif >= -30) { x.dif = dif; listaExp.push(x); }
+        });
+        listaExp.sort(function (a, b) { return a.venc - b.venc; });
+        listaExp = listaExp.slice(0, 5);
+        if (!listaExp.length) {
+          boxExp.innerHTML = '<div class="kosmo-empty">Nenhum sócio a expirar nos próximos 7 dias.</div>';
+        } else {
+          boxExp.innerHTML = listaExp.map(function (x) {
+            var dif = x.dif;
+            var abs = Math.abs(dif);
+            var txt = dif === 0 ? 'hoje' : (dif > 0 ? ('em ' + abs + (abs === 1 ? ' dia' : ' dias')) : ('há ' + abs + (abs === 1 ? ' dia' : ' dias')));
+            var cls = dif < 0 ? 'kosmo-badge-late' : 'kosmo-badge-soon';
+            return '<div class="kosmo-expirar-item">' +
+              '<div>' +
+                '<div class="kosmo-expirar-name">' + esc(x.m.name || x.m.nome || 'Sócio') + '</div>' +
+                '<div class="kosmo-expirar-sub">Dados: ' + esc(x.venc.toLocaleDateString('pt-PT')) + '</div>' +
+              '</div>' +
+              '<span class="kosmo-badge ' + cls + '">' + esc(txt) + '</span>' +
+            '</div>';
+          }).join('');
+        }
+      }
+
+      var boxChk = document.getElementById('kosmo-painel-checkins-hoje');
+      if (boxChk) {
+        var hojeTxt = hoje.toLocaleDateString('pt-PT');
+        var doDia = chks.filter(function (c) {
+          if (!c || typeof c !== 'object') return false;
+          if (String(c.date || '') === hojeTxt) return true;
+          var d = parseData(c.datetime || c.date);
+          return !!d && d.toDateString() === hoje.toDateString();
+        });
+        if (!doDia.length) {
+          boxChk.innerHTML = '<div class="kosmo-empty">Sem check-ins registados hoje.</div>';
+        } else {
+          boxChk.innerHTML = doDia.slice(0, 6).map(function (c) {
+            var nome = c.memberName || c.name || 'Sócio';
+            var hora = c.time || (c.datetime ? String(c.datetime).split(' ').pop() : '--:--');
+            var estado = c.status || c.result || 'Autorizado';
+            var cor = /autoriz/i.test(estado) ? '#15803d' : '#b91c1c';
+            return '<div class="kosmo-checkin-item">' +
+              '<div>' +
+                '<div class="kosmo-checkin-name">' + esc(nome) + '</div>' +
+                '<div class="kosmo-expirar-sub" style="color:' + cor + ';font-weight:700;">' + esc(estado) + '</div>' +
+              '</div>' +
+              '<span class="kosmo-checkin-time">' + esc(hora) + '</span>' +
+            '</div>';
+          }).join('');
+        }
+      }
+    } catch (err) {
+      if (window.console && console.warn) console.warn('Painel KOSMO:', err);
+    }
+  };
+
+  try { window.kosmoOnStateChange(window.kosmoRenderPainel); } catch (e) {}
+  if (document.readyState !== 'loading') {
+    setTimeout(window.kosmoRenderPainel, 300);
+  } else {
+    document.addEventListener('DOMContentLoaded', function () { setTimeout(window.kosmoRenderPainel, 300); });
+  }
+})();
 </script>
 </body>
 </html>
