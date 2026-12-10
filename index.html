@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt">
 <head>
+  <meta name="kosmo-revision" content="rececao-anexos-confirmados-v9">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ginásio KOSMO - Gestão Integrada</title>
@@ -2107,9 +2108,14 @@
       alert('Membro "' + p.name + '" aprovado e confirmado no Supabase.');
     }
     async function rejectRegistration(id) {
-      const p = pendingRegistrations.find(item => String(item.id) === String(id));
-      if (!p || !confirm('Rejeitar e eliminar a inscrição de "' + p.name + '"?')) return;
-      await window.kosmoCloud.remove('pendingRegistrations', window.kosmoCloud.key(p));
+      const pending = pendingRegistrations.find(item => String(item.id) === String(id));
+      if (!pending || !confirm('Rejeitar e eliminar a inscrição de "' + pending.name + '"?')) return;
+      try {
+        await window.kosmoCloud.remove('pendingRegistrations', window.kosmoCloud.key(pending));
+      } catch (error) {
+        alert('A inscrição não foi eliminada. ' + (error.message || 'Verifique a ligação e tente novamente.'));
+        return;
+      }
       renderPendings();
       renderPendingBadge();
     }
@@ -3752,29 +3758,38 @@
     }
 
     function aplicarBloqueioFotosStaff() {
+      // Os anexos de uma nova inscrição não são fotografias de staff.
+      ['m-photo', 'm-doc-id', 'm-student-doc'].forEach(id => {
+        const input = document.getElementById(id);
+        if (!input) return;
+        input.disabled = false;
+        const wrapper = input.closest('label') || input.parentElement;
+        if (wrapper) wrapper.style.removeProperty('display');
+      });
       const isAdmin = isKosmoAdminSession();
-      if (isAdmin) return;
-      ['edit-m-photo-file', 'edit-m-doc-file', 'm-photo', 'm-doc-id', 'm-student-doc'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) {
-          el.disabled = true;
-          const wrap = el.closest('label') || el.parentElement;
-          if (wrap) wrap.style.display = 'none';
+      ['edit-m-photo-file', 'edit-m-doc-file'].forEach(id => {
+        const input = document.getElementById(id);
+        if (!input) return;
+        input.disabled = !isAdmin;
+        const wrapper = input.closest('label') || input.parentElement;
+        if (wrapper) {
+          if (isAdmin) wrapper.style.removeProperty('display');
+          else wrapper.style.display = 'none';
         }
       });
       ['edit-m-photo-preview', 'edit-m-doc-preview'].forEach(id => {
-        const pv = document.getElementById(id);
-        if (pv) pv.style.display = 'none';
+        const preview = document.getElementById(id);
+        if (!preview) return;
+        if (isAdmin) preview.style.removeProperty('display');
+        else preview.style.display = 'none';
       });
-      const modalEdit = document.getElementById(window.__kosmoEditModalId || 'kosmo-edit-member-modal');
-      if (modalEdit) {
-        modalEdit.querySelectorAll('img').forEach(img => {
-          const alt = String(img.getAttribute('alt') || '').toLowerCase();
-          if (alt.includes('foto') || alt.includes('bi') || alt.includes('documento')) {
-            img.style.display = 'none';
-          }
-        });
-      }
+      const modal = document.getElementById(window.__kosmoEditModalId || 'kosmo-edit-member-modal');
+      if (modal) modal.querySelectorAll('img').forEach(image => {
+        const alt = String(image.getAttribute('alt') || '').toLowerCase();
+        if (!alt.includes('foto') && !alt.includes('bi') && !alt.includes('documento')) return;
+        if (isAdmin) image.style.removeProperty('display');
+        else image.style.display = 'none';
+      });
     }
 
     function openEditMember(memberId) {
@@ -11887,26 +11902,24 @@ document.addEventListener('DOMContentLoaded', function() {
     renderizarCentralArquivos();
   };
 
-  window.kosmoCentralEliminarItem = async function(pastaId, idx) {
+  window.kosmoCentralEliminarItem = async function(pastaId, ref) {
     if (!ehAdminAtual()) return;
-    const pasta = PASTAS_DEFINICAO.find(function(item) { return item.id === pastaId; });
+    const pasta = PASTAS_DEFINICAO.find(item => item.id === pastaId);
     if (!pasta) return;
-    const lista = obterColecaoPasta(pasta).slice();
-    idx = indiceRegisto(lista, idx);
+    const lista = obterColecaoPasta(pasta);
+    const idx = indiceRegisto(lista, ref);
     const target = lista[idx];
     if (!target) return;
     const label = normalizarRegisto(target, idx, pasta.id);
     if (!confirm('Eliminar permanentemente "' + label.titulo + '" da pasta ' + pasta.titulo + '?')) return;
-    const categories = {"members":"membros","pendingRegistrations":"pendentes","plans":"plans","products":"products","payments":"pagamentos","expenses":"despesas","salaries":"salarios","maints":"maints","punches":"punches","staffs":"staffs","turnos":"turnos","turnReports":"turnos","sales":"vendas","sentMessages":"mensagens","shiftClosings":"shiftClosings"};
-    window.kosmoMarcarExcluido(categories[pasta.id] || pasta.id, target);
-    lista.splice(idx, 1);
-    window[pasta.chaves[0]] = lista;
-    window.kosmoPruneAllCollections();
-    window.kosmoPersistLocalState();
+    try {
+      await window.kosmoCloud.remove(pasta.id, window.kosmoCloud.key(target));
+    } catch (error) {
+      alert('O registo não foi eliminado. ' + (error.message || 'Verifique a ligação e tente novamente.'));
+      return;
+    }
     if (typeof renderAll === 'function') renderAll();
     renderizarCentralArquivos();
-    try { await saveAll(false); }
-    catch (error) { alert('A eliminação ficou guardada neste dispositivo, mas não foi possível sincronizar com a Cloud. Use Guardar na Cloud quando a ligação voltar.'); }
   };
 
   window.kosmoCentralGuardarItem = function(pastaId, idx) {
@@ -15099,13 +15112,12 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!admin()) throw new Error('Apenas o administrador pode eliminar registos.');
     if (!initialized) await pull();
     col = M.canonical(col);
-    const list = Array.isArray(window[col]) ? window[col] : [];
-    const target = list.find(item => M.key(item) === id);
+    if (!M.aliases[col]) throw new Error('Coleção desconhecida.');
+    const target = (window[col] || []).find(item => M.key(item) === id);
     if (!target) throw new Error('O registo já não está disponível. Atualize a lista.');
-    window[col] = list.filter(item => M.key(item) !== id);
-    // Eliminação explícita: não depende do diff local, por isso um registo apagado nunca volta a aparecer.
-    (localDeletes[col] ||= {})[id] = true;
+    // Só retirar da vista depois de o Supabase confirmar a eliminação.
     const payload = await enqueue(() => commit([{ type: 'delete', col, id }]));
+    if (localDeletes[col]) delete localDeletes[col][id];
     receive(payload);
     badge('ok', 'Registo eliminado no Supabase');
     return payload;
