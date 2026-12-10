@@ -1574,194 +1574,7 @@
       }
     }
 
-    async function loadCloudData() {
-      if (!supabaseClient) return;
-      window.kosmoCloudLoaded = false;
-      setTimeout(async () => {
-        try {
-          updateCloudBadge(true);
-          let data = null;
-          try {
-            const tblRes = await supabaseClient.from('kosmo_membros').select('*');
-            if (!tblRes.error && Array.isArray(tblRes.data)) data = tblRes.data;
-          } catch (_) {}
-
-          let payloadKosmo = null;
-          let payloadApp = null;
-          try {
-            const stRes = await supabaseClient
-              .from('kosmo_data')
-              .select('payload')
-              .eq('id', 'main_state')
-              .maybeSingle();
-            if (stRes && stRes.data && stRes.data.payload && typeof stRes.data.payload === 'object') {
-              payloadKosmo = stRes.data.payload;
-            }
-          } catch (_) {}
-
-          try {
-            const appRes = await supabaseClient
-              .from('app_data')
-              .select('payload')
-              .eq('id', 'main_state')
-              .maybeSingle();
-            if (appRes && appRes.data && appRes.data.payload && typeof appRes.data.payload === 'object') {
-              payloadApp = appRes.data.payload;
-            }
-          } catch (_) {}
-
-          const p = window.kosmoCleanCloudPayload(Object.assign({}, payloadApp || {}, payloadKosmo || {}));
-          const _filtrarAtivosNuvem = (cat, arr) => {
-            if (!Array.isArray(arr)) return [];
-            return arr.filter((it) => {
-              if (!it || typeof it !== 'object') return false;
-              if (typeof window.kosmoContemLixoOuImproprio === 'function' && window.kosmoContemLixoOuImproprio(it)) return false;
-              if (typeof window.kosmoEstaExcluido === 'function') {
-                if (window.kosmoEstaExcluido(cat, it) || window.kosmoEstaExcluido('arquivos', it) || window.kosmoEstaExcluido('geral', it)) return false;
-              }
-              return true;
-            });
-          };
-          ['members', 'staffs', 'pendingRegistrations', 'payments', 'expenses', 'salaries', 'turnos', 'shiftClosings', 'punches'].forEach((k) => {
-            if (Array.isArray(p[k])) p[k] = _filtrarAtivosNuvem(k, p[k]);
-          });
-          const mergeFn = (typeof mesclarPorIdOuCodigo === 'function')
-            ? mesclarPorIdOuCodigo
-            : (atual, novo) => Array.isArray(novo) && novo.length ? novo : atual;
-
-          if (Object.keys(p).length > 0) {
-            if (Array.isArray(p.members) && p.members.length > 0) {
-              members = mergeFn(members, p.members, true);
-              window.members = members;
-              try { localStorage.setItem('kosmo_safe_m', JSON.stringify(members)); } catch (_) {}
-            }
-            if (Array.isArray(p.staffs) && p.staffs.length > 0) {
-              const locaisStaff = Array.isArray(staffs) ? staffs.slice() : [];
-              const mescladosStaff = mergeFn(locaisStaff, p.staffs, true);
-              mescladosStaff.forEach(function(item) {
-                if (!item || typeof item !== 'object') return;
-                const loc = locaisStaff.find(function(x) {
-                  return x && (((x.id != null && item.id != null) && String(x.id) === String(item.id)) ||
-                    (x.user && item.user && String(x.user).trim().toLowerCase() === String(item.user).trim().toLowerCase()));
-                });
-                const credLocal = loc ? String(loc.pass || loc.password || loc.code || '').trim() : '';
-                const credNuvem = String(item.pass || item.password || item.code || '').trim();
-                const localMaisRecente = !!(loc && Number(loc.updatedAt || 0) > Number(item.updatedAt || 0));
-                const credFinal = (localMaisRecente || !credNuvem) ? (credLocal || credNuvem) : (credNuvem || credLocal);
-                if (credFinal) { item.pass = credFinal; item.password = credFinal; item.code = credFinal; }
-                if (localMaisRecente && loc) {
-                  item.name = loc.name || item.name;
-                  item.user = loc.user || item.user;
-                  item.username = loc.username || item.username;
-                  item.role = loc.role || item.role;
-                  item.active = loc.active;
-                  item.permissions = loc.permissions || item.permissions;
-                  item.updatedAt = loc.updatedAt;
-                }
-              });
-              staffs = mescladosStaff;
-              window.staffs = staffs;
-              try { localStorage.setItem('kosmo_safe_st', JSON.stringify(staffs)); } catch (_) {}
-            }
-            if (Array.isArray(p.pendingRegistrations) && p.pendingRegistrations.length > 0) {
-              const _antesPend = Array.isArray(pendingRegistrations) ? pendingRegistrations.slice() : [];
-              pendingRegistrations = mergeFn(pendingRegistrations, p.pendingRegistrations, true).map((item) => {
-                if (!item || typeof item !== 'object') return item;
-                const prev = _antesPend.find(x => x && String(x.id) === String(item.id));
-                if (!prev) return item;
-                return {
-                  ...item,
-                  photo: item.photo || prev.photo || '',
-                  docId: item.docId || prev.docId || '',
-                  studentDoc: item.studentDoc || prev.studentDoc || '',
-                  signature: item.signature || prev.signature || ''
-                };
-              });
-              window.pendingRegistrations = pendingRegistrations;
-              try { localStorage.setItem('kosmo_safe_pendings', JSON.stringify(pendingRegistrations)); } catch (_) {}
-            }
-            if (Array.isArray(p.plans) && p.plans.length > 0) {
-              plans = mergeFn(plans, p.plans, true);
-              window.plans = plans;
-              try { localStorage.setItem('kosmo_safe_p', JSON.stringify(plans)); } catch (_) {}
-            }
-            if (Array.isArray(p.products) && p.products.length > 0) {
-              products = mergeFn(products, p.products, true);
-              window.products = products;
-              try { localStorage.setItem('kosmo_safe_pr', JSON.stringify(products)); } catch (_) {}
-            }
-            if (Array.isArray(p.payments) && p.payments.length > 0) {
-              try { payments = mergeFn(payments, p.payments, true); } catch (_) {}
-              window.payments = Array.isArray(payments) ? payments : p.payments;
-              try { localStorage.setItem('kosmo_safe_pay', JSON.stringify(window.payments)); } catch (_) {}
-            }
-            if (Array.isArray(p.expenses) && p.expenses.length > 0) {
-              try { expenses = mergeFn(expenses, p.expenses, true); } catch (_) {}
-              window.expenses = Array.isArray(expenses) ? expenses : p.expenses;
-              try { localStorage.setItem('kosmo_safe_exp', JSON.stringify(window.expenses)); } catch (_) {}
-            }
-            if (Array.isArray(p.salaries) && p.salaries.length > 0) {
-              try { salaries = mergeFn(salaries, p.salaries, true); } catch (_) {}
-              window.salaries = Array.isArray(salaries) ? salaries : p.salaries;
-              try { localStorage.setItem('kosmo_safe_sal', JSON.stringify(window.salaries)); } catch (_) {}
-            }
-            if (Array.isArray(p.turnos) && p.turnos.length > 0) {
-              try { turnos = mergeFn(turnos, p.turnos, true); } catch (_) {}
-              window.turnos = Array.isArray(turnos) ? turnos : p.turnos;
-              try { localStorage.setItem('kosmo_safe_turnos', JSON.stringify(window.turnos)); } catch (_) {}
-            }
-            if (Array.isArray(p.shiftClosings) && p.shiftClosings.length > 0) {
-              try { shiftClosings = mergeFn(shiftClosings, p.shiftClosings, true); } catch (_) {}
-              window.shiftClosings = Array.isArray(shiftClosings) ? shiftClosings : p.shiftClosings;
-              try { localStorage.setItem('kosmo_shift_closings_v1', JSON.stringify(window.shiftClosings)); } catch (_) {}
-            }
-            if (Array.isArray(p.punches) && p.punches.length > 0) {
-              try { punches = mergeFn(punches, p.punches, true); } catch (_) {}
-              window.punches = Array.isArray(punches) ? punches : p.punches;
-              try { localStorage.setItem('kosmo_punches', JSON.stringify(window.punches)); } catch (_) {}
-            }
-            try {
-              localStorage.setItem('kosmo_data', JSON.stringify({ id: 'main_state', payload: p, updated_at: new Date().toISOString() }));
-            } catch (_) {}
-          }
-
-          if (data && data.length > 0 && !Array.isArray(p.members)) {
-            const mappedTbl = data.map(m => ({
-              id: m.id,
-              name: m.name,
-              barcode: m.barcode,
-              phone: m.phone,
-              email: m.email || '',
-              occup: m.occup || 'Trabalhador(a)',
-              plan: m.plan,
-              joinDate: m.date || m.joinDate,
-              date: m.date,
-              photo: m.foto || m.photo || '',
-              docId: m.docId || '',
-              studentDoc: m.studentDoc || ''
-            }));
-            members = mergeFn(members, mappedTbl, true);
-            window.members = members;
-            try { localStorage.setItem('kosmo_safe_m', JSON.stringify(members)); } catch (_) {}
-          }
-
-          window.kosmoPruneAllCollections();
-          window.kosmoPersistLocalState();
-          window.kosmoNotifyChange();
-          try { if (typeof renderAll === 'function') renderAll(); } catch (_) {}
-          try { if (typeof renderPendingBadge === 'function') renderPendingBadge(); } catch (_) {}
-          try { if (typeof renderPendings === 'function') renderPendings(); } catch (_) {}
-          try { if (typeof renderizarCentralArquivos === 'function') renderizarCentralArquivos(); } catch (_) {}
-          window.kosmoCloudLoaded = true;
-          updateCloudBadge(false);
-        } catch (err) {
-          window.kosmoCloudLoaded = true;
-          updateCloudBadge(false);
-        }
-      }, 50);
-    }
-
-    window.kosmoPullCloudNow = function() { if (supabaseClient) loadCloudData(); };
+    function loadCloudData() { return window.kosmoCloud.pull(); }
 
     window.kosmoComprimirAnexoLeve = function(src, maxDim = 720, qualidade = 0.62) {
       if (typeof src !== 'string') return '';
@@ -1839,87 +1652,7 @@
       });
     };
 
-    let kosmoSaveQueue = Promise.resolve();
-    function saveAll(skipCloud = false) {
-      window.kosmoPruneAllCollections();
-      window.kosmoPersistLocalState();
-      window.kosmoNotifyChange();
-      kosmoSaveQueue = kosmoSaveQueue.catch(function() {}).then(function() { return kosmoSaveAllSnapshot(skipCloud); });
-      return kosmoSaveQueue;
-    }
-    async function kosmoSaveAllSnapshot(skipCloud = false) {
-      let cloudBase = {};
-      localStorage.setItem('kosmo_safe_m', JSON.stringify(members));
-      localStorage.setItem('kosmo_safe_pendings', JSON.stringify(pendingRegistrations));
-      localStorage.setItem('kosmo_safe_p', JSON.stringify(plans));
-      localStorage.setItem('kosmo_safe_pr', JSON.stringify(products));
-      localStorage.setItem('kosmo_safe_pay', JSON.stringify(payments));
-      localStorage.setItem('kosmo_safe_exp', JSON.stringify(expenses));
-      localStorage.setItem('kosmo_safe_sal', JSON.stringify(salaries));
-      window.maints = maints;
-      localStorage.setItem('kosmo_safe_maint', JSON.stringify(maints));
-      localStorage.setItem('kosmo_safe_pun', JSON.stringify(punches));
-      localStorage.setItem('kosmo_safe_st', JSON.stringify(staffs));
-      localStorage.setItem('kosmo_safe_turnos', JSON.stringify(turnos));
-      updateDashboard();
-      renderPendingBadge();
-
-      if (supabaseClient && !skipCloud && window.kosmoCloudLoaded) {
-        updateCloudBadge(true);
-        try {
-          try {
-            const { data: cloudSnap } = await supabaseClient
-              .from('kosmo_data')
-              .select('payload')
-              .eq('id', 'main_state')
-              .maybeSingle();
-            if (cloudSnap && cloudSnap.payload && typeof cloudSnap.payload === 'object') {
-              cloudBase = cloudSnap.payload;
-              window.kosmoMergeDeletionState(cloudBase.deletedTombstones);
-              window.kosmoPruneAllCollections();
-              window.kosmoPersistLocalState();
-            }
-          } catch (_) {}
-          window.staffs = staffs;
-          const compFotoMembro = typeof window.kosmoComprimirAnexoLeve === 'function'
-            ? (src) => window.kosmoComprimirAnexoLeve(src, 360, 0.62)
-            : (src) => (typeof src === 'string' && src.length > 65000 ? '' : src);
-          const membersLeves = Array.isArray(members)
-            ? members.map(m => {
-                if (!m || typeof m !== 'object') return m;
-                const copia = { ...m };
-                if (typeof copia.photo === 'string' && copia.photo.length > 0) {
-                  copia.photo = compFotoMembro(copia.photo);
-                }
-                if (typeof copia.docId === 'string' && copia.docId.length > 65000) copia.docId = '';
-                if (typeof copia.studentDoc === 'string' && copia.studentDoc.length > 65000) copia.studentDoc = '';
-                return copia;
-              })
-            : [];
-          const staffsLeves = Array.isArray(staffs)
-            ? staffs.map(s => {
-                if (!s || typeof s !== 'object') return s;
-                const copia = { ...s };
-                if (typeof copia.photo === 'string' && copia.photo.length > 0) {
-                  copia.photo = compFotoMembro(copia.photo);
-                }
-                return copia;
-              })
-            : [];
-          window.pendingRegistrations = pendingRegistrations;
-          const pendingLeves = typeof window.kosmoPrepararPendentesParaNuvem === 'function' ? window.kosmoPrepararPendentesParaNuvem(pendingRegistrations) : pendingRegistrations;
-          const payload = { ...cloudBase, ...window.kosmoSnapshot(), members: membersLeves, pendingRegistrations: pendingLeves, staffs: staffsLeves };
-          const resKosmo = await supabaseClient.from('kosmo_data').upsert({ id: 'main_state', payload, updated_at: new Date().toISOString() });
-          if (resKosmo && resKosmo.error) {
-            throw resKosmo.error;
-          }
-} catch (e) {
-          updateCloudBadge(false);
-          throw e;
-        }
-        updateCloudBadge(false);
-      }
-    }
+    function saveAll() { return window.kosmoCloud ? window.kosmoCloud.save() : Promise.resolve(); }
 
     function setupImages() {
       const fallbackSvg = "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='90' viewBox='0 0 320 90'%3E%3Crect width='320' height='90' rx='10' fill='%23ffffff'/%3E%3Crect x='10' y='12' width='66' height='66' rx='10' fill='%23c92a2a'/%3E%3Ctext x='43' y='55' text-anchor='middle' fill='%23ffffff' font-family='Arial,sans-serif' font-size='28' font-weight='900'%3EGK%3C/text%3E%3Ctext x='90' y='44' fill='%23111417' font-family='Arial,sans-serif' font-size='21' font-weight='900'%3EGIN%C3%81SIO KOSMO%3C/text%3E%3Ctext x='90' y='68' fill='%23c92a2a' font-family='Arial,sans-serif' font-size='12' font-weight='700'%3EPRAIA %C2%B7 TERRA BRANCA%3C/text%3E%3C/svg%3E";
@@ -2276,7 +2009,7 @@
           : (Array.isArray(window.pendingRegistrations) ? window.pendingRegistrations : []);
 
         const novaInscricao = {
-          id: Date.now(),
+          id: Date.now() * 1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 1000,
           subDate: new Date().toLocaleDateString('pt-PT'),
           name: (document.getElementById('c-name')?.value || '').trim(),
           father: document.getElementById('c-father')?.value || '---',
@@ -2301,59 +2034,7 @@
           status: 'Pendente'
         };
 
-        listaPend.unshift(novaInscricao);
-        try { pendingRegistrations = listaPend; } catch (_) {}
-        window.pendingRegistrations = listaPend;
-
-        try {
-          localStorage.setItem('kosmo_safe_pendings', JSON.stringify(listaPend));
-        } catch (_) {
-          try {
-            const leve = listaPend.map(item => ({
-              ...item,
-              photo: item.id === novaInscricao.id ? '' : item.photo,
-              docId: item.id === novaInscricao.id ? '' : item.docId,
-              studentDoc: item.id === novaInscricao.id ? '' : item.studentDoc,
-              signature: item.id === novaInscricao.id ? '' : item.signature
-            }));
-            localStorage.setItem('kosmo_safe_pendings', JSON.stringify(leve));
-          } catch (__) {}
-        }
-
-        try {
-          if (typeof renderPendingBadge === 'function') renderPendingBadge();
-        } catch (_) {}
-
-       try {
-          if (typeof supabaseClient !== 'undefined' && supabaseClient) {
-            await Promise.race([
-              (async () => {
-                const { data: stRow, error: selErr } = await supabaseClient
-                  .from('kosmo_data')
-                  .select('payload')
-                  .eq('id', 'main_state')
-                  .maybeSingle();
-                if (selErr) throw selErr;
-                const basePayload = (stRow && stRow.payload && typeof stRow.payload === 'object') ? { ...stRow.payload } : {};
-                const pendentesNuvem = Array.isArray(basePayload.pendingRegistrations) ? basePayload.pendingRegistrations : [];
-                const leves = typeof window.kosmoPrepararPendentesParaNuvem === 'function'
-                  ? window.kosmoPrepararPendentesParaNuvem([novaInscricao, ...pendentesNuvem])
-                  : [novaInscricao, ...pendentesNuvem];
-                basePayload.pendingRegistrations = leves;
-                basePayload.updatedAt = new Date().toISOString();
-                const { error: upErr } = await supabaseClient
-                  .from('kosmo_data')
-                  .upsert({ id: 'main_state', payload: basePayload, updated_at: new Date().toISOString() }, { onConflict: 'id' });
-                if (upErr) throw upErr;
-              })(),
-              new Promise((_, reject) => setTimeout(() => reject(new Error('Tempo limite excedido ao enviar para a nuvem')), 5000))
-            ]);
-          } else if (typeof saveAll === 'function') {
-            await Promise.race([saveAll(), new Promise(resolve => setTimeout(resolve, 4000))]);
-          }
-        } catch (saveErr) {
-          console.warn('Aviso ao sincronizar inscrição na nuvem:', saveErr);
-        }
+        await window.kosmoCloud.submit(novaInscricao);
 
         try { if (formEl && typeof formEl.reset === 'function') formEl.reset(); } catch (_) {}
         const successBox = document.getElementById('contract-success-box');
@@ -2389,7 +2070,7 @@
 
       pendingRegistrations.forEach(p => {
         const pl = plans.find(x => x.name === p.plan);
-        const planPrice = pl ? pl.price : (p.occup.includes('Estudante') ? 2000 : 2500);
+        const planPrice = pl ? pl.price : (String(p.occup || '').includes('Estudante') ? 2000 : 2500);
         const totalToPay = planPrice + (p.regFee || 500);
 
         tbody.innerHTML += `
@@ -2397,7 +2078,7 @@
             <td>${p.subDate}</td>
             <td><strong>${p.name}</strong></td>
             <td>${p.phone}</td>
-            <td><span class="badge ${p.occup.includes('Estudante') ? 'badge-ok' : 'badge-warn'}">${p.occup || 'Geral'}</span></td>
+            <td><span class="badge ${String(p.occup || '').includes('Estudante') ? 'badge-ok' : 'badge-warn'}">${p.occup || 'Geral'}</span></td>
             <td>${p.plan}</td>
             <td><strong style="color:var(--primary);">${totalToPay}$00</strong><br><small style="color:#666;">(500$ taxa + ${planPrice}$ plano)</small></td>
             <td><button type="button" onclick="printPendingContract(${p.id})" class="btn-sm btn-blue">Ver Ficha</button></td>
@@ -2411,61 +2092,26 @@
     }
 
     async function approveRegistration(id) {
-      const p = pendingRegistrations.find(x => x.id === id);
+      await window.kosmoCloud.pull();
+      const p = pendingRegistrations.find(item => String(item.id) === String(id));
       if (!p) return;
-      const autoBarcode = gerarCodigoBarrasUnicoKosmo(members);
-
-      const today = new Date().toISOString().split('T')[0];
-      members.unshift({
-        id: Date.now(),
-        name: p.name,
-        barcode: autoBarcode,
-        phone: p.phone,
-        nif: p.nif || '',
-        occup: p.occup,
-        plan: p.plan,
-        joinDate: today,
-        date: today,
-        photo: p.photo || '',
-        docId: p.docId || '',
-        studentDoc: p.studentDoc || '',
-        father: p.father,
-        mother: p.mother,
-        birth: p.birth,
-        age: p.age,
-        address: p.address,
-        weight: p.weight,
-        hasDisease: p.hasDisease,
-        diseaseDesc: p.diseaseDesc,
-        goal: p.goal,
-        experience: p.experience,
-        signature: p.signature
-      });
-      window.members = members;
-      pendingRegistrations = pendingRegistrations.filter(x => x.id !== id);
-
-      const pl = plans.find(x => x.name === p.plan);
-      const planPrice = pl ? pl.price : (p.occup.includes('Estudante') ? 2000 : 2500);
-      payments.unshift({
-        id: Date.now(),
-        date: new Date().toLocaleDateString('pt-PT'),
-        member: `${p.name} (Inscrição 500$00 + Mensalidade ${planPrice}$00)`,
-        amount: planPrice + 500,
-        method: 'Numerário / Admissão'
-      });
-
-      await saveAll();
+      const today = new Date().toISOString().slice(0, 10);
+      const member = { ...p, id: crypto.randomUUID(), registrationId: p.id, barcode: gerarCodigoBarrasUnicoKosmo(members), joinDate: today, date: today, status: 'Aprovado', estado: 'Ativo' };
+      const plan = plans.find(item => item.name === p.plan);
+      const amount = Number(plan ? plan.price : (String(p.occup || '').includes('Estudante') ? 2000 : 2500));
+      members.unshift(member);
+      pendingRegistrations = pendingRegistrations.filter(item => String(item.id) !== String(id));
+      payments.unshift({ id: crypto.randomUUID(), date: new Date().toLocaleDateString('pt-PT'), memberId: member.id, member: p.name + ' (Inscrição 500$00 + Mensalidade ' + amount + '$00)', amount: amount + 500, method: 'Numerário / Admissão' });
+      await saveAll(false);
       renderAll();
-      alert(`Membro "${p.name}" aprovado com sucesso!`);
+      alert('Membro "' + p.name + '" aprovado e confirmado no Supabase.');
     }
-
-    function rejectRegistration(id) {
-      const p = pendingRegistrations.find(x => x.id === id);
-      if (confirm(`Rejeitar a inscrição de "${p ? p.name : ''}"?`)) {
-        pendingRegistrations = pendingRegistrations.filter(x => x.id !== id);
-        saveAll();
-        renderPendings();
-      }
+    async function rejectRegistration(id) {
+      const p = pendingRegistrations.find(item => String(item.id) === String(id));
+      if (!p || !confirm('Rejeitar e eliminar a inscrição de "' + p.name + '"?')) return;
+      await window.kosmoCloud.remove('pendingRegistrations', window.kosmoCloud.key(p));
+      renderPendings();
+      renderPendingBadge();
     }
 
     function printPendingContract(id) {
@@ -2582,109 +2228,8 @@
 
 
 
-<script id="kosmo-estabilizacao-final-v1"> (function() { if (window.__kosmoEstabilizacaoFinalInstalada) return; window.__kosmoEstabilizacaoFinalInstalada = true;  function kosmoUsuarioDigitando() { const el = document.activeElement; if (!el) return false; const tag = (el.tagName || '').toUpperCase();
-    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(el.isContentEditable);
-  }
 
-  window.kosmoContemLixoOuImproprio = function(valor) {
-    if (valor === null || valor === undefined) return false;
-    const s = typeof valor === 'string' ? valor : JSON.stringify(valor);
-    return (
-      /@ginasiokosmo-creator/i.test(s) ||
-      /\bcat\s*<</i.test(s) ||
-      /\bEOF\b/.test(s) ||
-      /<script\b/i.test(s) ||
-      /python3\s*-\s*<</i.test(s) ||
-      /git\s+(add|commit|push|pull)\b/i.test(s)
-    );
-  };
 
-  window.kosmoFiltrarListaLimpa = function(lista) {
-    if (!Array.isArray(lista)) return [];
-    return lista.filter((item) => {
-      if (item === null || item === undefined) return false;
-      if (typeof item === 'object' && Object.keys(item).length === 0) return false;
-      if (window.kosmoContemLixoOuImproprio(item)) return false;
-      return true;
-    });
-  };
-
-  function sincronizarPendentesOnlineSeguro() {
-    try {
-      if (!Array.isArray(window.pendingRegistrations) || window.pendingRegistrations.length === 0) {
-        const rawP = localStorage.getItem('kosmo_safe_pendings');
-        if (rawP) {
-          const parsedP = JSON.parse(rawP);
-          if (Array.isArray(parsedP) && parsedP.length > 0) {
-            const limpa = window.kosmoFiltrarListaLimpa(parsedP);
-            if (typeof pendingRegistrations !== 'undefined') {
-              pendingRegistrations.length = 0;
-              limpa.forEach((x) => pendingRegistrations.push(x));
-            }
-            window.pendingRegistrations = limpa;
-          }
-        }
-      } else {
-        const limpaAtual = window.kosmoFiltrarListaLimpa(window.pendingRegistrations);
-        if (limpaAtual.length !== window.pendingRegistrations.length) {
-          window.pendingRegistrations = limpaAtual;
-          if (typeof pendingRegistrations !== 'undefined') {
-            pendingRegistrations.length = 0;
-            limpaAtual.forEach((x) => pendingRegistrations.push(x));
-          }
-        }
-      }
-      if (!kosmoUsuarioDigitando()) {
-        if (typeof renderPendingBadge === 'function') renderPendingBadge();
-        if (typeof renderPendings === 'function') renderPendings();
-        if (typeof renderizarCentralArquivos === 'function') renderizarCentralArquivos();
-      }
-    } catch (_) {}
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(sincronizarPendentesOnlineSeguro, 200), { once: true });
-  } else {
-    setTimeout(sincronizarPendentesOnlineSeguro, 200);
-  }
-  window.kosmoOnStateChange(sincronizarPendentesOnlineSeguro);
-})();</script>
-<script id="kosmo-blindagem-load-membros-v1">
-(function() {
-  if (window.__kosmoBlindagemLoadMembros) return;
-  window.__kosmoBlindagemLoadMembros = true;
-
-  function filtrarMembrosAtivos(lista) {
-    if (!Array.isArray(lista)) return [];
-    return lista.filter((m) => {
-      if (!m || typeof m !== 'object') return false;
-      if (typeof window.kosmoEstaExcluido === 'function') {
-        if (window.kosmoEstaExcluido('membros', m) || window.kosmoEstaExcluido('geral', m)) return false;
-      }
-      return true;
-    });
-  }
-
-  function aplicarFiltroEmMemoria() {
-    try {
-      if (Array.isArray(window.members)) {
-        const limpos = filtrarMembrosAtivos(window.members);
-        if (limpos.length !== window.members.length) {
-          window.members = limpos;
-          if (typeof members !== 'undefined') {
-            members.length = 0;
-            limpos.forEach((x) => members.push(x));
-          }
-          try { localStorage.setItem('kosmo_safe_m', JSON.stringify(limpos)); } catch (_) {}
-          if (typeof renderAll === 'function') renderAll();
-        }
-      }
-    } catch (_) {}
-  }
-
-  window.kosmoOnStateChange(aplicarFiltroEmMemoria);
-})();
-</script>
 
 <script id="kosmo-direct-login-global-guard">
 (function() {
@@ -3796,49 +3341,7 @@
 
     document.addEventListener('DOMContentLoaded', () => setTimeout(inserirItensExtraSidebarKosmo, 120));
 
-    async function kosmoGarantirCargaUniversal() {
-      try {
-        const temMembros = Array.isArray(window.members) && window.members.length > 0;
-        const temSafeMembros = (() => {
-          try {
-            const raw = JSON.parse(localStorage.getItem('kosmo_safe_m') || '[]');
-            return Array.isArray(raw) && raw.length > 0;
-          } catch (_) { return false; }
-        })();
-
-        if (!temMembros && temSafeMembros) {
-          try {
-            window.members = JSON.parse(localStorage.getItem('kosmo_safe_m') || '[]');
-            if (typeof members !== 'undefined') {
-              members.length = 0;
-              window.members.forEach(m => members.push(m));
-            }
-          } catch (_) {}
-        }
-
-        if (typeof window.kosmoPullCloudNow === 'function') {
-          try { await window.kosmoPullCloudNow(true); } catch (_) {}
-        } else if (typeof supabaseClient !== 'undefined' && supabaseClient) {
-          try {
-            const { data: row } = await supabaseClient
-              .from('kosmo_data')
-              .select('payload')
-              .eq('id', 'main_state')
-              .maybeSingle();
-            if (row && row.payload && typeof applyCloudPayloadLocally === 'function') {
-              applyCloudPayloadLocally(row.payload);
-            }
-          } catch (_) {}
-        }
-
-        if (typeof renderAll === 'function') {
-          try { renderAll(); } catch (_) {}
-        }
-        if (typeof updateDashboard === 'function') {
-          try { updateDashboard(); } catch (_) {}
-        }
-      } catch (_) {}
-    }
+    async function kosmoGarantirCargaUniversal() { return window.kosmoCloud.pull(); }
 
     document.addEventListener('DOMContentLoaded', () => {
       setTimeout(kosmoGarantirCargaUniversal, 180);
@@ -4466,22 +3969,6 @@
       });
       window.members = members;
 
-      try {
-        const refId = String(memberId || '').trim().toLowerCase();
-        const refCod = String((m && (m.barcode || m.codigo)) || '').trim().toLowerCase();
-        const refNome = String((m && m.name) || '').trim().toLowerCase();
-        document.querySelectorAll('[data-member-id], [data-id], [class*="cartao" i], [class*="card" i], tr').forEach((el) => {
-          const dId = String((el.dataset && (el.dataset.memberId || el.dataset.id)) || '').trim().toLowerCase();
-          const txt = String(el.textContent || '').toLowerCase();
-          const bateId = refId && dId === refId;
-          const bateCod = refCod && txt.includes(refCod);
-          const bateNome = refNome && refNome.length >= 4 && txt.includes(refNome) && !el.closest('#members-table-body');
-          if (bateId || bateCod || bateNome) {
-            try { el.remove(); } catch (_) { el.style.display = 'none'; }
-          }
-        });
-      } catch (_) {}
-
       await saveAll();
       renderAll();
       populateSelects();
@@ -4899,66 +4386,7 @@ function renderDigitalCard(membroParam) {
     })();
   </script>
 
-<script>
-window.atualizarPendentesManual = async function(ev) {
-  const btn = (ev && ev.currentTarget) || Array.from(document.querySelectorAll('button')).find(b => (b.innerText || '').includes('Atualizar Pendentes'));
-  const textoOriginal = btn ? btn.innerHTML : '🔄 Atualizar Pendentes';
-  if (btn) {
-    btn.disabled = true;
-    btn.innerHTML = '⏳ A atualizar...';
-  }
 
-  try {
-    const rawP = localStorage.getItem('kosmo_safe_pendings');
-    if (rawP) {
-      const parsedP = JSON.parse(rawP);
-      if (Array.isArray(parsedP)) {
-        pendingRegistrations = mesclarPorIdOuCodigo(pendingRegistrations, parsedP, true);
-      }
-    }
-    if (supabaseClient) {
-      const { data: stateRow } = await supabaseClient
-        .from('kosmo_data')
-        .select('payload')
-        .eq('id', 'main_state')
-        .maybeSingle();
-      if (stateRow && stateRow.payload && Array.isArray(stateRow.payload.pendingRegistrations)) {
-        pendingRegistrations = mesclarPorIdOuCodigo(pendingRegistrations, stateRow.payload.pendingRegistrations, true);
-        localStorage.setItem('kosmo_safe_pendings', JSON.stringify(pendingRegistrations));
-      }
-    }
-  } catch (e) {
-    console.warn("Erro ao sincronizar pendentes da nuvem:", e);
-  }
-
-  if (typeof renderPendingBadge === 'function') renderPendingBadge();
-  if (typeof renderPendings === 'function') renderPendings();
-
-  const sec = document.getElementById('view-pendentes');
-  if (sec) {
-    let statusBox = document.getElementById('kosmo-pendentes-refresh-msg');
-    if (!statusBox) {
-      statusBox = document.createElement('div');
-      statusBox.id = 'kosmo-pendentes-refresh-msg';
-      statusBox.style.cssText = 'margin:8px 0 12px;font-size:0.82rem;color:#495057;font-weight:600;';
-      const tbody = document.getElementById('pending-table-body');
-      const tabela = tbody ? tbody.closest('table') : null;
-      if (tabela && tabela.parentElement) {
-        tabela.parentElement.insertBefore(statusBox, tabela);
-      }
-    }
-    const qtd = Array.isArray(pendingRegistrations) ? pendingRegistrations.length : 0;
-    const hora = new Date().toLocaleTimeString('pt-PT');
-    statusBox.textContent = `Verificado às ${hora}: ${qtd} inscrição(ões) pendente(s) neste dispositivo.`;
-  }
-
-  setTimeout(() => {
-    if (btn) {
-      btn.disabled = false;
-      btn.innerHTML = textoOriginal;
-    }
-  }, 350);
-};</script>
 
 <script>
 window.kosmoImgFallback = function(img) {
@@ -6809,81 +6237,6 @@ window.kosmoImgFallback = function(img) {
 
 <script>
 (function() {
-  function collectFullKosmoPayload() { return window.kosmoSnapshot(); }
-
-  function applyCloudPayloadLocally(p) {
-    if (!p || typeof p !== 'object') return;
-    const before = JSON.stringify(window.kosmoSnapshot());
-    window.kosmoCleanCloudPayload(p);
-    const categories = {"members":"membros","pendingRegistrations":"pendentes","plans":"plans","products":"products","payments":"pagamentos","expenses":"despesas","salaries":"salarios","maints":"maints","punches":"punches","staffs":"staffs","turnos":"turnos","turnReports":"turnos","sales":"vendas","sentMessages":"mensagens","shiftClosings":"shiftClosings"};
-    Object.keys(categories).forEach(function(key) {
-      if (!Array.isArray(p[key])) return;
-      const current = Array.isArray(window[key]) ? window[key] : [];
-      const merged = current.slice();
-      p[key].forEach(function(item) {
-        const identity = kosmoChaveItem(item);
-        const index = merged.findIndex(function(existing) { return kosmoChaveItem(existing) === identity; });
-        if (index < 0) merged.push(item);
-        else merged[index] = { ...merged[index], ...item };
-      });
-      window[key] = window.kosmoFilterDeleted(categories[key], merged);
-    });
-    window.kosmoPruneAllCollections();
-    if (before !== JSON.stringify(window.kosmoSnapshot())) {
-      window.kosmoPersistLocalState();
-      if (typeof renderAll === 'function') renderAll();
-      window.kosmoNotifyChange();
-    }
-  }
-
-  window.kosmoPushCloudNow = async function(silent) {
-    const status = document.getElementById('kosmo-cloud-sync-feedback');
-    try {
-      await saveAll(false);
-      if (status && !silent) status.textContent = supabaseClient ? 'Dados guardados na Cloud.' : 'Dados guardados neste dispositivo. Sem ligação à Cloud.';
-    } catch (error) {
-      if (status && !silent) status.textContent = 'Não foi possível guardar na Cloud. Os dados continuam neste dispositivo.';
-      if (silent) throw error;
-    }
-  };
-
-  window.kosmoPullCloudNow = async function(silent) {
-    const statusEl = document.getElementById('kosmo-cloud-sync-feedback');
-    if (statusEl && !silent) statusEl.textContent = '⏳ A descarregar dados da Cloud...';
-
-    if (typeof supabaseClient === 'undefined' || !supabaseClient) {
-      if (statusEl && !silent) statusEl.textContent = '⚠️ Cliente Supabase não inicializado.';
-      return;
-    }
-
-    try {
-      const { data: row, error } = await supabaseClient
-        .from('kosmo_data')
-        .select('payload')
-        .eq('id', 'main_state')
-        .maybeSingle();
-
-      if (error) {
-        if (statusEl && !silent) statusEl.textContent = '❌ Erro ao ler Cloud: ' + error.message;
-        return;
-      }
-
-      if (row && row.payload) {
-        applyCloudPayloadLocally(row.payload);
-        if (statusEl && !silent) {
-          const p = row.payload;
-          statusEl.textContent = '✅ Sincronizado da Cloud (' +
-            (Array.isArray(p.members) ? p.members.length : 0) + ' membros, ' +
-            (Array.isArray(p.pendingRegistrations) ? p.pendingRegistrations.length : 0) + ' pendentes).';
-        }
-      } else if (statusEl && !silent) {
-        statusEl.textContent = 'ℹ️ Ainda não existem dados guardados na Cloud.';
-      }
-    } catch (err) {
-      if (statusEl && !silent) statusEl.textContent = '❌ Falha de ligação: ' + (err.message || err);
-    }
-  };
-
   function injectCloudSyncCard() {
     const backupSec =
       document.getElementById('view-backup') ||
@@ -6923,23 +6276,7 @@ window.kosmoImgFallback = function(img) {
 
   window.kosmoOnStateChange(injectCloudSyncCard);
   
-  (function ligarCanalRealtimeDireto() {
-    if (typeof supabaseClient === 'undefined' || !supabaseClient || typeof supabaseClient.channel !== 'function') {
-      setTimeout(ligarCanalRealtimeDireto, 1500);
-      return;
-    }
-    if (window.__kosmoLiveSyncBound) return;
-    window.__kosmoLiveSyncBound = true;
-    try {
-      supabaseClient
-        .channel('kosmo-realtime-all-domains')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'kosmo_data' }, function() {
-          try { kosmoPullCloudNow(true); } catch (_) {}
-        })
-        .subscribe();
-    } catch (_) {}
-  })();
-  setTimeout(function() { kosmoPullCloudNow(true); }, 1800);
+
 })();</script>
 
 
@@ -7483,67 +6820,7 @@ document.addEventListener('click', function(ev) {
     }
   }, true);
 })();</script>
-<script>
-// <!-- KOSMO_SAFE_STORAGE_QUOTA_GUARD -->
-(function() {
-  function safeSetItemWithTrim(key, val) {
-    try {
-      localStorage.setItem(key, val);
-      return true;
-    } catch (err) {
-      if (key === 'kosmo_safe_pendings') {
-        try {
-          const arr = JSON.parse(val);
-          if (Array.isArray(arr)) {
-            const slim = arr.map(item => {
-              if (!item || typeof item !== 'object') return item;
-              const copy = Object.assign({}, item);
-              for (const k of Object.keys(copy)) {
-                if (typeof copy[k] === 'string' && copy[k].startsWith('data:image')) {
-                  copy[k] = '[anexo-removido-por-limite-local]';
-                }
-              }
-              return copy;
-            });
-            localStorage.setItem(key, JSON.stringify(slim));
-            return true;
-          }
-        } catch (e2) {}
-      }
-      try {
-        const keysToTrim = ['kosmo_safe_pendings', 'kosmo_safe_exp', 'kosmo_safe_pay'];
-        for (const k of keysToTrim) {
-          if (k !== key) {
-            try { localStorage.removeItem(k); } catch (e3) {}
-          }
-        }
-        localStorage.setItem(key, val);
-        return true;
-      } catch (e4) {
-        return false;
-      }
-    }
-  }
 
-  if (typeof window.saveAll === 'function') {
-    const origSaveAll = window.saveAll;
-    window.saveAll = async function(skipCloud) {
-      const origSetItem = Storage.prototype.setItem;
-      Storage.prototype.setItem = function(k, v) {
-        if (this === localStorage) {
-          safeSetItemWithTrim(k, String(v));
-          return;
-        }
-        return origSetItem.apply(this, arguments);
-      };
-      try {
-        return await origSaveAll.apply(this, arguments);
-      } finally {
-        Storage.prototype.setItem = origSetItem;
-      }
-    };
-  }
-})();</script>
 <script>
 // <!-- KOSMO_ADMIN_STAFF_FULL_CONTROL -->
 (function() {
@@ -12453,19 +11730,7 @@ document.addEventListener('DOMContentLoaded', function() {
       .replace(/"/g, '&quot;');
   }
 
-  function ehAdminAtual() {
-    const cands = [window.currentUser, window.loggedUser, window.activeUser, window.sessionUser];
-    for (const c of cands) {
-      if (c && typeof c === 'object') {
-        const r = String(c.role || c.cargo || c.perfil || '').trim().toUpperCase();
-        const u = String(c.username || c.user || c.login || '').trim().toLowerCase();
-        if (r === 'ADMIN' || r.includes('ADMIN') || u === 'admin') return true;
-        if (r || u) return false;
-      }
-    }
-    const rodape = (document.querySelector('aside, [class*="sidebar" i]')?.innerText || '');
-    return /silvio\s+cabral[\s\S]{0,40}\badmin\b/i.test(rodape) || /\badmin\b/i.test(rodape);
-  }
+  function ehAdminAtual() { return window.kosmoEhAdmin(); }
 
   function lerKosmoData() {
     try {
@@ -12493,6 +11758,11 @@ document.addEventListener('DOMContentLoaded', function() {
     return Array.isArray(window[key]) ? window[key] : [];
   }
 
+  function indiceRegisto(lista, ref) {
+    const key = typeof ref === 'string' ? ref : ref?.closest?.('tr')?.dataset.kosmoRecordKey;
+    return key ? lista.findIndex(item => window.kosmoCloud.key(item) === key) : -1;
+  }
+
   function salvarColecaoPasta(pastaDef, novaLista) {
     window[pastaDef.chaves[0]] = Array.isArray(novaLista) ? novaLista : [];
     window.kosmoPersistLocalState();
@@ -12506,61 +11776,45 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   function normalizarRegisto(item, idx, pastaId) {
-    if (!item || typeof item !== 'object') {
-      return { idx, data: '-', titulo: String(item || 'Registo'), categoria: 'Geral', valor: '-', raw: item };
+    if (!item || typeof item !== 'object') return { idx, data: '-', titulo: '-', categoria: '-', valor: '-', raw: {} };
+    const first = (...values) => values.find(v => v !== undefined && v !== null && v !== '') ?? '-';
+    const person = value => value && typeof value === 'object' ? first(value.name, value.nome) : value;
+    const money = (...values) => { const value = values.find(v => v !== undefined && v !== null && v !== ''); return value === undefined ? '-' : String(value) + ' CVE'; };
+    let titulo = '-', categoria = '-', valor = '-';
+    if (pastaId === 'payments') {
+      titulo = first(item.memberName, person(item.member), item.membro_nome, item.cliente, item.clientName);
+      categoria = first(item.method, item.metodo, item.invoice, item.ref);
+      valor = money(item.amount, item.valor, item.value, item.total);
+    } else if (pastaId === 'expenses') {
+      titulo = first(item.desc, item.description, item.descricao, item.title);
+      categoria = first(item.category, item.categoria);
+      valor = money(item.amount, item.valor, item.value, item.total);
+    } else if (pastaId === 'salaries') {
+      titulo = first(item.staff, item.colaborador_nome, item.collaborator, item.colaborador, item.name);
+      categoria = first(item.month, item.mes);
+      valor = money(item.amount, item.valor, item.value);
+    } else if (pastaId === 'turnos') {
+      titulo = first(item.sai, item.outStaff, item.saida) + ' -> ' + first(item.entra, item.inStaff, item.entrada);
+      categoria = first(item.observacoes, item.higiene, item.hygiene, item.status);
+      valor = first(item.vendas, item.sales, item.vendas_resumo);
+    } else if (pastaId === 'pendingRegistrations') {
+      titulo = first(item.name, item.nome);
+      categoria = first(item.plan, item.plano, item.occup);
+      valor = money(item.total, item.valor);
+    } else if (pastaId === 'sales') {
+      titulo = first(item.produto, item.product, item.name, item.nome, Array.isArray(item.items) ? item.items.map(p => first(p.name, p.produto)).join(', ') : undefined);
+      categoria = first(item.pagamento, item.method, item.metodo);
+      valor = money(item.total, item.amount, item.valor);
+    } else if (pastaId === 'punches') {
+      titulo = first(item.staff, item.colaborador_nome, item.colaborador, item.name);
+      categoria = first(item.type, item.tipo);
+      valor = first(item.time, item.hora);
+    } else if (pastaId === 'shiftClosings') {
+      titulo = first(item.staff, item.colaborador, item.name);
+      categoria = first(item.turno, item.observacoes);
+      valor = money(item.totalGanhos, item.saldoLiquido);
     }
-    const data = item.date || item.dataPt || item.data || (item.createdAt ? String(item.createdAt).slice(0, 10) : '-');
-    let titulo, categoria, valor;
-
-    switch (pastaId) {
-      case 'payments':
-        titulo = item.memberName || item.member || item.cliente || item.clientName || item.name || item.nome || 'Pagamento';
-        categoria = item.method || item.metodo || item.invoice || item.ref || item.plan || item.status || '-';
-        valor = kosmoFmtValor(item.amount ?? item.valor ?? item.value ?? item.total) || (item.ref || item.invoice || '-');
-        break;
-      case 'expenses':
-        titulo = item.desc || item.description || item.descricao || item.title || 'Despesa';
-        categoria = item.category || item.categoria || 'Geral';
-        valor = kosmoFmtValor(item.amount ?? item.valor ?? item.value ?? item.total);
-        break;
-      case 'salaries':
-        titulo = item.staff || item.collaborator || item.colaborador || item.name || item.nome || 'Colaborador';
-        categoria = item.month || item.mes || '-';
-        valor = kosmoFmtValor(item.amount ?? item.valor ?? item.value);
-        break;
-      case 'turnos':
-      case 'turnReports':
-        titulo = (item.outStaff || item.saida || '-') + ' -> ' + (item.inStaff || item.entrada || '-');
-        categoria = item.hygiene || item.observacoes || item.status || '-';
-        valor = (item.sales != null ? String(item.sales) : (item.vendas != null ? String(item.vendas) : '-'));
-        break;
-      case 'pendingRegistrations':
-        titulo = item.name || item.nome || 'Candidato';
-        categoria = item.plan || item.plano || item.occup || item.ocupacao || '-';
-        valor = kosmoFmtValor(item.total ?? item.valor) || '-';
-        break;
-      case 'sales':
-        titulo = item.produto || item.product || item.name || item.nome || 'Venda';
-        categoria = item.pagamento || item.method || item.metodo || '-';
-        valor = kosmoFmtValor(item.total ?? item.amount ?? item.valor);
-        break;
-      case 'punches':
-        titulo = item.staff || item.colaborador || item.name || '-';
-        categoria = item.type || item.tipo || '-';
-        valor = item.time || item.hora || '-';
-        break;
-      case 'shiftClosings':
-        titulo = item.staff || item.colaborador || item.name || 'Fecho';
-        categoria = item.turno || item.observacoes || '-';
-        valor = kosmoFmtValor(item.totalGanhos ?? item.saldoLiquido) || '-';
-        break;
-      default:
-        titulo = item.name || item.nome || item.description || item.descricao || item.title || ('Registo #' + (idx + 1));
-        categoria = item.category || item.categoria || item.type || item.tipo || '-';
-        valor = kosmoFmtValor(item.amount ?? item.value ?? item.valor ?? item.total) || (item.ref || item.invoice || '-');
-    }
-
-    return { idx, data: String(data), titulo: String(titulo), categoria: String(categoria), valor: String(valor), raw: item };
+    return { idx, data: String(first(item.date, item.dataPt, item.data, item.subDate, item.createdAt)), titulo: String(titulo), categoria: String(categoria), valor: String(valor), raw: item };
   }
 
   function resumoTextoRegisto(pastaTitulo, reg) {
@@ -12574,64 +11828,51 @@ document.addEventListener('DOMContentLoaded', function() {
     ].join('\n');
   }
 
-  window.kosmoCentralEditarItem = function(pastaId, idx) {
+  window.kosmoCentralEditarItem = async function(pastaId, ref) {
     if (!ehAdminAtual()) return;
-    const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaId);
+    const pasta = PASTAS_DEFINICAO.find(p => p.id === pastaId);
     if (!pasta) return;
     const lista = obterColecaoPasta(pasta).slice();
-    const item = lista[idx];
-    if (!item || typeof item !== 'object') return;
-
-    const atualNome = item.memberName || item.staffName || item.name || item.nome || item.description || item.descricao || '';
-    const novoNome = prompt('Editar Identificação / Descrição:', atualNome);
-    if (novoNome === null) return;
-
-    const atualCat = item.category || item.categoria || item.type || item.tipo || item.turno || '';
-    const novaCat = prompt('Editar Categoria / Detalhe:', atualCat);
-    if (novaCat === null) return;
-
-    const atualVal = item.amount ?? item.value ?? item.valor ?? item.total ?? '';
-    const novoVal = prompt('Editar Valor / Referência:', String(atualVal));
-    if (novoVal === null) return;
-
-    const atualizado = { ...item };
-    if ('memberName' in atualizado) atualizado.memberName = novoNome.trim();
-    else if ('staffName' in atualizado) atualizado.staffName = novoNome.trim();
-    else if ('description' in atualizado) atualizado.description = novoNome.trim();
-    else if ('descricao' in atualizado) atualizado.descricao = novoNome.trim();
-    else atualizado.name = novoNome.trim();
-
-    if ('category' in atualizado) atualizado.category = novaCat.trim();
-    else if ('categoria' in atualizado) atualizado.categoria = novaCat.trim();
-    else if ('tipo' in atualizado) atualizado.tipo = novaCat.trim();
-    else atualizado.type = novaCat.trim();
-
-    const numVal = Number(String(novoVal).replace(',', '.'));
-    if (!Number.isNaN(numVal) && String(novoVal).trim() !== '') {
-      if ('amount' in atualizado) atualizado.amount = numVal;
-      else if ('valor' in atualizado) atualizado.valor = numVal;
-      else if ('total' in atualizado) atualizado.total = numVal;
-      else atualizado.value = numVal;
+    const idx = indiceRegisto(lista, ref), item = lista[idx];
+    if (!item) { alert('Este arquivo já não está disponível. Atualize a lista.'); return; }
+    const reg = normalizarRegisto(item, idx, pastaId);
+    const titulo = prompt('Identificação / Descrição:', reg.titulo);
+    if (titulo === null) return;
+    const categoria = prompt('Categoria / Detalhe:', reg.categoria);
+    if (categoria === null) return;
+    const fieldSets = {
+      payments: [['memberName', 'member', 'membro_nome', 'cliente'], ['method', 'metodo'], ['amount', 'valor']],
+      expenses: [['desc', 'description', 'descricao'], ['category', 'categoria'], ['amount', 'valor']],
+      salaries: [['staff', 'colaborador_nome', 'colaborador'], ['month', 'mes'], ['amount', 'valor']],
+      pendingRegistrations: [['name', 'nome'], ['plan', 'plano'], null],
+      turnos: [null, ['observacoes'], null],
+      sales: [['produto', 'product', 'name'], ['method', 'metodo', 'pagamento'], ['total', 'amount', 'valor']],
+      punches: [['staff', 'colaborador_nome', 'colaborador'], ['type', 'tipo'], null],
+      shiftClosings: [['staff', 'colaborador'], ['turno'], ['totalGanhos', 'saldoLiquido']]
+    };
+    const fields = fieldSets[pastaId];
+    if (!fields) return;
+    const updated = { ...item, updatedAt: new Date().toISOString() };
+    const setField = (names, value) => {
+      const existing = names.filter(k => Object.prototype.hasOwnProperty.call(item, k));
+      (existing.length ? existing : [names[0]]).forEach(k => { updated[k] = value; });
+    };
+    if (fields[0]) setField(fields[0], titulo.trim());
+    else if (pastaId === 'turnos') {
+      const parts = titulo.split('->').map(s => s.trim());
+      if (parts.length !== 2) { alert('Indique o colaborador que sai e o que entra, separados por ->.'); return; }
+      setField(['sai', 'outStaff'], parts[0]); setField(['entra', 'inStaff'], parts[1]);
     }
-
-    atualizado.updatedAt = new Date().toISOString();
-    lista[idx] = atualizado;
-    salvarColecaoPasta(pasta, lista);
-    try {
-      const remId = _arqRem && _arqRem.id != null ? String(_arqRem.id) : '';
-      const remTitulo = String((norm && norm.titulo) || (_arqRem && (_arqRem.titulo || _arqRem.name || _arqRem.nome)) || '').trim().toLowerCase();
-      ['payments', 'expenses', 'salaries', 'turnReports', 'sales', 'members', 'pendingRegistrations'].forEach(k => {
-        if (Array.isArray(window[k])) {
-          window[k] = window[k].filter(it => {
-            if (!it || typeof it !== 'object') return false;
-            if (remId && it.id != null && String(it.id) === remId) return false;
-            const tit = String(it.titulo || it.name || it.nome || it.descricao || it.description || '').trim().toLowerCase();
-            if (remTitulo && tit && tit === remTitulo) return false;
-            return true;
-          });
-        }
-      });
-    } catch (_) {}
+    setField(fields[1], categoria.trim());
+    if (fields[2]) {
+      const value = prompt('Valor:', String(item[fields[2].find(k => k in item)] ?? ''));
+      if (value === null) return;
+      const number = Number(value.replace(',', '.'));
+      if (!Number.isFinite(number)) { alert('Indique um valor numérico válido.'); return; }
+      setField(fields[2], number);
+    }
+    lista[idx] = updated;
+    await salvarColecaoPasta(pasta, lista);
     renderizarCentralArquivos();
   };
 
@@ -12640,6 +11881,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const pasta = PASTAS_DEFINICAO.find(function(item) { return item.id === pastaId; });
     if (!pasta) return;
     const lista = obterColecaoPasta(pasta).slice();
+    idx = indiceRegisto(lista, idx);
     const target = lista[idx];
     if (!target) return;
     const label = normalizarRegisto(target, idx, pasta.id);
@@ -12661,6 +11903,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaId);
     if (!pasta) return;
     const lista = obterColecaoPasta(pasta);
+    idx = indiceRegisto(lista, idx);
     const item = lista[idx];
     if (item === undefined) return;
 
@@ -12677,17 +11920,14 @@ document.addEventListener('DOMContentLoaded', function() {
 
   
   window.kosmoCentralVerItem = function(pastaId, idx, ev) {
+    if (!ehAdminAtual()) return;
     if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
     const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaId);
     if (!pasta) return;
     const lista = obterColecaoPasta(pasta);
+    idx = indiceRegisto(lista, idx);
     const bruto = lista[idx];
     if (!bruto) return;
-
-    if (pasta.id === 'pendingRegistrations' && bruto.id !== undefined && typeof window.viewPendingDetails === 'function') {
-      window.viewPendingDetails(bruto.id);
-      return;
-    }
 
     const reg = normalizarRegisto(bruto, idx, pasta.id);
     const hora = bruto.time || bruto.hora || (bruto.createdAt && String(bruto.createdAt).includes('T') ? String(bruto.createdAt).slice(11, 16) : '');
@@ -12703,8 +11943,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const ignorar = new Set(['photo', 'foto', 'docId', 'studentDoc', 'signature', 'raw', '_domRow']);
     const linhasCampos = Object.entries(bruto)
-      .filter(([k, v]) => !ignorar.has(k) && v !== null && v !== undefined && String(v).trim() !== '' && typeof v !== 'object')
-      .map(([k, v]) => '<tr><td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;font-weight:700;color:#334155;width:36%;">' + esc(k) + '</td><td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#0f172a;">' + esc(String(v)) + '</td></tr>')
+      .filter(([k, v]) => !ignorar.has(k) && v !== null && v !== undefined && String(v).trim() !== '')
+      .map(([k, v]) => '<tr><td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;font-weight:700;color:#334155;width:36%;">' + esc(k) + '</td><td style="padding:7px 10px;border-bottom:1px solid #e2e8f0;color:#0f172a;">' + esc(typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v)) + '</td></tr>')
       .join('');
 
     modal.innerHTML =
@@ -12716,7 +11956,7 @@ document.addEventListener('DOMContentLoaded', function() {
         '</div>' +
         '<div style="padding:16px 18px;">' +
           '<table style="width:100%;border-collapse:collapse;font-size:13px;">' +
-            (linhasCampos || '<tr><td style="padding:10px;">Sem detalhes adicionais neste registo.</td></tr>') +
+            (linhasCampos || '<tr><td style="padding:10px;">Sem detalhes adicionais neste registo.</td></tr>') + Object.entries(bruto).filter(([k,v]) => ignorar.has(k) && typeof v === 'string' && /^(data:image\/|https:\/\/)/.test(v)).map(([k,v]) => '<tr><td>' + esc(k) + '</td><td><img src="' + esc(v) + '" alt="' + esc(k) + '" style="max-width:100%;max-height:320px;object-fit:contain"></td></tr>').join('') +
           '</table>' +
         '</div>' +
       '</div>';
@@ -12728,6 +11968,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaId);
     if (!pasta) return;
     const lista = obterColecaoPasta(pasta);
+    idx = indiceRegisto(lista, idx);
     const bruto = lista[idx];
     if (!bruto) return;
 
@@ -12807,7 +12048,10 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!ehAdminAtual()) return;
     const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaId);
     if (!pasta) return;
-    const reg = normalizarRegisto(obterColecaoPasta(pasta)[idx], idx, pasta.id);
+    const lista = obterColecaoPasta(pasta);
+    idx = indiceRegisto(lista, idx);
+    if (idx < 0) return;
+    const reg = normalizarRegisto(lista[idx], idx, pasta.id);
     window.open('https://wa.me/?text=' + encodeURIComponent(resumoTextoRegisto(pasta.titulo, reg)), '_blank', 'noopener,noreferrer');
   };
 
@@ -12815,7 +12059,10 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!ehAdminAtual()) return;
     const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaId);
     if (!pasta) return;
-    const reg = normalizarRegisto(obterColecaoPasta(pasta)[idx], idx, pasta.id);
+    const lista = obterColecaoPasta(pasta);
+    idx = indiceRegisto(lista, idx);
+    if (idx < 0) return;
+    const reg = normalizarRegisto(lista[idx], idx, pasta.id);
     const subj = encodeURIComponent('Arquivo KOSMO - ' + pasta.titulo + ' (' + reg.titulo + ')');
     const body = encodeURIComponent(resumoTextoRegisto(pasta.titulo, reg));
     window.location.href = 'mailto:?subject=' + subj + '&body=' + body;
@@ -12898,18 +12145,18 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const linhasHtml = registosNorm.length
       ? registosNorm.map((r) => (
-          '<tr style="border-bottom:1px solid #e2e8f0;">' +
+          '<tr data-kosmo-collection="' + esc(pastaAtual.id) + '" data-kosmo-record-key="' + esc(window.kosmoCloud.key(r.raw)) + '" style="border-bottom:1px solid #e2e8f0;">' +
             '<td style="padding:11px 10px;white-space:nowrap;color:#334155;">' + esc(r.data) + '</td>' +
             '<td style="padding:11px 10px;font-weight:700;color:#0f172a;">' + esc(r.titulo) + '</td>' +
             '<td style="padding:11px 10px;color:#475569;">' + esc(r.categoria) + '</td>' +
             '<td style="padding:11px 10px;font-weight:700;color:#111827;">' + esc(r.valor) + '</td>' +
             '<td style="padding:11px 10px;white-space:nowrap;">' +
-              '<button type="button" onclick="kosmoCentralEditarItem(\'' + esc(pastaAtual.id) + '\',' + r.idx + ')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#0284c7;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Editar</button>' +
-              '<button type="button" onclick="kosmoCentralEliminarItem(\'' + esc(pastaAtual.id) + '\',' + r.idx + ')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#dc2626;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Eliminar</button>' +
-              '<button type="button" onclick="kosmoCentralImprimirItem(\'' + esc(pastaAtual.id) + '\',' + r.idx + ')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#334155;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Imprimir</button>' +
-              '<button type="button" onclick="kosmoCentralGuardarItem(\'' + esc(pastaAtual.id) + '\',' + r.idx + ')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#7c3aed;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Guardar</button>' +
-              '<button type="button" onclick="kosmoCentralWhatsappItem(\'' + esc(pastaAtual.id) + '\',' + r.idx + ')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#16a34a;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">WhatsApp</button>' +
-              '<button type="button" onclick="kosmoCentralEmailItem(\'' + esc(pastaAtual.id) + '\',' + r.idx + ')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#2563eb;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Email</button>' +
+              '<button type="button" onclick="kosmoCentralEditarItem(\'' + esc(pastaAtual.id) + '\',' + 'this' + ')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#0284c7;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Editar</button>' +
+              '<button type="button" onclick="kosmoCentralEliminarItem(\'' + esc(pastaAtual.id) + '\',' + 'this' + ')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#dc2626;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Eliminar</button>' +
+              '<button type="button" onclick="kosmoCentralImprimirItem(\'' + esc(pastaAtual.id) + '\',' + 'this' + ')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#334155;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Imprimir</button>' +
+              '<button type="button" onclick="kosmoCentralGuardarItem(\'' + esc(pastaAtual.id) + '\',' + 'this' + ')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#7c3aed;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Guardar</button>' +
+              '<button type="button" onclick="kosmoCentralWhatsappItem(\'' + esc(pastaAtual.id) + '\',' + 'this' + ')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#16a34a;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">WhatsApp</button>' +
+              '<button type="button" onclick="kosmoCentralEmailItem(\'' + esc(pastaAtual.id) + '\',' + 'this' + ')" style="margin:2px;padding:5px 9px;border-radius:6px;border:0;background:#2563eb;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Email</button>' +
             '</td>' +
           '</tr>'
         )).join('')
@@ -13592,53 +12839,7 @@ document.addEventListener('DOMContentLoaded', function() {
       .trim();
   }
 
-  function obterPendentes() {
-    const listas = [];
-    const chaves = ['pendingRegistrations', 'pendingMembers', 'pendentes', 'pending_registrations', 'pending_members'];
-
-    for (const k of chaves) {
-      if (Array.isArray(window[k])) listas.push(window[k]);
-      try {
-        const localVal = eval('typeof ' + k + ' !== "undefined" ? ' + k + ' : null');
-        if (Array.isArray(localVal)) listas.push(localVal);
-      } catch (_) {}
-    }
-
-    try {
-      const kdRaw = localStorage.getItem('kosmo_data');
-      if (kdRaw) {
-        const kd = JSON.parse(kdRaw);
-        const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
-        for (const k of chaves) {
-          if (raiz && Array.isArray(raiz[k])) listas.push(raiz[k]);
-        }
-      }
-    } catch (_) {}
-
-    for (const k of chaves) {
-      try {
-        const raw = localStorage.getItem(k);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) listas.push(parsed);
-        }
-      } catch (_) {}
-    }
-
-    const combinados = [];
-    const vistos = new Set();
-    for (const arr of listas) {
-      for (const item of arr) {
-        if (!item || typeof item !== 'object') continue;
-        const chaveUnica = String(item.id || item.code || item.codigo || item.email || item.phone || item.telemovel || item.name || item.nome || JSON.stringify(item));
-        if (!vistos.has(chaveUnica)) {
-          vistos.add(chaveUnica);
-          combinados.push(item);
-        }
-      }
-    }
-    return combinados;
-  }
+  function obterPendentes() { return window.pendingRegistrations || []; }
 
   function estaNaVistaMembrosAtivos() {
     const h1 = Array.from(document.querySelectorAll('h1, h2, .header-title, [class*="title" i]'))
@@ -13650,46 +12851,11 @@ document.addEventListener('DOMContentLoaded', function() {
     return txt.includes('lista de membros ativos') && txt.includes('registar novo membro na rececao');
   }
 
-  function acionarAprovarPendente(idx) {
-    const pendentes = obterPendentes();
-    const alvo = pendentes[idx];
-    if (!alvo) return;
-
-    const fnNames = ['approvePending', 'aprovarPendente', 'approveMember', 'aprovarMembro', 'validatePending'];
-    for (const fn of fnNames) {
-      if (typeof window[fn] === 'function') {
-        try {
-          window[fn](alvo.id || idx, idx);
-          setTimeout(renderizarPainelPendentesEmAtivos, 200);
-          return;
-        } catch (_) {}
-      }
-    }
-
-    const navPendentes = Array.from(document.querySelectorAll('aside button, aside a, nav button, nav a, [class*="sidebar" i] button, [class*="sidebar" i] a'))
-      .find((el) => /pendentes\s+aprovacao/i.test(normStr(el.textContent || '')));
-    if (navPendentes) navPendentes.click();
+  function acionarAprovarPendente(button) {
+    return window.approveRegistration(button.closest('tr').dataset.kosmoPendingId);
   }
-
-  function acionarRejeitarPendente(idx) {
-    const pendentes = obterPendentes();
-    const alvo = pendentes[idx];
-    if (!alvo) return;
-
-    const fnNames = ['rejectPending', 'rejeitarPendente', 'deletePending', 'removerPendente'];
-    for (const fn of fnNames) {
-      if (typeof window[fn] === 'function') {
-        try {
-          window[fn](alvo.id || idx, idx);
-          setTimeout(renderizarPainelPendentesEmAtivos, 200);
-          return;
-        } catch (_) {}
-      }
-    }
-
-    const navPendentes = Array.from(document.querySelectorAll('aside button, aside a, nav button, nav a, [class*="sidebar" i] button, [class*="sidebar" i] a'))
-      .find((el) => /pendentes\s+aprovacao/i.test(normStr(el.textContent || '')));
-    if (navPendentes) navPendentes.click();
+  function acionarRejeitarPendente(button) {
+    return window.rejectRegistration(button.closest('tr').dataset.kosmoPendingId);
   }
 
   window.kosmoAprovarPendenteAtivos = acionarAprovarPendente;
@@ -13736,7 +12902,7 @@ document.addEventListener('DOMContentLoaded', function() {
           const docInfo = (p.documentName || p.docName || p.studentDoc || p.coupleDoc || p.documento) ? 'Comprovativo anexado' : 'Dados submetidos';
 
           return (
-            '<tr style="border-bottom:1px solid #e2e8f0;">' +
+            '<tr data-kosmo-pending-id="' + esc(p.id) + '" style="border-bottom:1px solid #e2e8f0;">' +
               '<td style="padding:10px;font-weight:700;color:#0f172a;">' + esc(nome) + '</td>' +
               '<td style="padding:10px;color:#334155;">' + esc(telemovel) + '</td>' +
               '<td style="padding:10px;color:#334155;">' + esc(email) + '</td>' +
@@ -13745,8 +12911,8 @@ document.addEventListener('DOMContentLoaded', function() {
               '<td style="padding:10px;color:#475569;white-space:nowrap;">' + esc(dataSub) + '</td>' +
               '<td style="padding:10px;"><span style="display:inline-block;padding:3px 8px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:0.75rem;font-weight:700;">' + esc(docInfo) + '</span></td>' +
               '<td style="padding:10px;white-space:nowrap;">' +
-                '<button type="button" onclick="kosmoAprovarPendenteAtivos(' + i + ')" style="margin-right:6px;padding:5px 10px;border-radius:6px;border:0;background:#15803d;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Aprovar / Validar</button>' +
-                '<button type="button" onclick="kosmoRejeitarPendenteAtivos(' + i + ')" style="padding:5px 10px;border-radius:6px;border:0;background:#b91c1c;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Rejeitar</button>' +
+                '<button type="button" onclick="kosmoAprovarPendenteAtivos(this)" style="margin-right:6px;padding:5px 10px;border-radius:6px;border:0;background:#15803d;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Aprovar / Validar</button>' +
+                '<button type="button" onclick="kosmoRejeitarPendenteAtivos(this)" style="padding:5px 10px;border-radius:6px;border:0;background:#b91c1c;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">Rejeitar</button>' +
               '</td>' +
             '</tr>'
           );
@@ -14563,35 +13729,7 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   
-  function obterListaPendentes() {
-    const out = [];
-    const vistos = new Set();
-    function add(item) {
-      if (!item || typeof item !== 'object') return;
-      const chave = String(item.id || '') + '|' + normStr(item.name || item.nome || '') + '|' + String(item.subDate || item.date || '');
-      if (vistos.has(chave)) return;
-      vistos.add(chave);
-      out.push(item);
-    }
-    try { if (typeof pendingRegistrations !== 'undefined' && Array.isArray(pendingRegistrations)) pendingRegistrations.forEach(add); } catch (_) {}
-    if (Array.isArray(window.pendingRegistrations)) window.pendingRegistrations.forEach(add);
-    try {
-      const sp = localStorage.getItem('kosmo_safe_pendings');
-      if (sp) {
-        const arr = JSON.parse(sp);
-        if (Array.isArray(arr)) arr.forEach(add);
-      }
-    } catch (_) {}
-    try {
-      const kdRaw = localStorage.getItem('kosmo_data');
-      if (kdRaw) {
-        const kd = JSON.parse(kdRaw);
-        const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
-        if (raiz && Array.isArray(raiz.pendingRegistrations)) raiz.pendingRegistrations.forEach(add);
-      }
-    } catch (_) {}
-    return out;
-  }
+  function obterListaPendentes() { return window.pendingRegistrations || []; }
 
   function resolverPendenteDaLinha(tr) {
     if (!tr) return null;
@@ -14627,12 +13765,7 @@ document.addEventListener('DOMContentLoaded', function() {
       }
     }
 
-    const tbody = tr.parentElement;
-    if (tbody) {
-      const idx = Array.from(tbody.querySelectorAll('tr')).indexOf(tr);
-      if (idx >= 0 && pendentes[idx]) return pendentes[idx];
-    }
-    return pendentes[0] || null;
+    return null;
   }
 
  window.kosmoMostrarHtmlFichaContrato = function(htmlFicha, p) {
@@ -14668,6 +13801,11 @@ document.addEventListener('DOMContentLoaded', function() {
   };
 
   window.kosmoAbrirVisualizacaoLinha = function(tr) {
+    if (tr?.closest('#kosmo-central-admin-view')) {
+      if (!tr.dataset.kosmoRecordKey || !tr.dataset.kosmoCollection) return;
+      window.kosmoCentralVerItem(tr.dataset.kosmoCollection, tr.dataset.kosmoRecordKey);
+      return;
+    }
     const dentroCentralArquivos = Boolean(
       tr && (
         tr.closest('[id*="arquivo"], [id*="Arquivo"], [data-view*="arquivo"], [data-pasta]') ||
@@ -14903,6 +14041,7 @@ document.addEventListener('DOMContentLoaded', function() {
     sincronizarControloTotalComHistorico();
 
     document.querySelectorAll('table tbody tr').forEach((tr) => {
+      if (tr.closest('#kosmo-central-ver-modal')) return;
       const tds = Array.from(tr.querySelectorAll('td'));
       if (linhaEhVaziaOuAviso(tr) || tds.length < 2) {
         tr.querySelectorAll('.kosmo-olho-ver-btn, .kosmo-share-group').forEach((el) => el.remove());
@@ -15216,124 +14355,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
   setTimeout(atualizarTudo, 250);
 })();
-
-    async function kosmoImportarCertificarPendentesOnline(forcarNuvem = false) {
-      try {
-        const excluidos = (typeof window.kosmoEstaExcluido === 'function');
-        const naoExcluido = (item) => {
-          if (!excluidos || !item) return true;
-          try {
-            return !(
-              window.kosmoEstaExcluido('pendentes', item) ||
-              window.kosmoEstaExcluido('arquivos', item) ||
-              window.kosmoEstaExcluido('geral', item)
-            );
-          } catch (_) { return true; }
-        };
-
-        const normalizarItem = (raw, idxFallback = 0) => {
-          if (!raw || typeof raw !== 'object') return null;
-          const nomeLimpo = String(raw.name || raw.nome || raw.fullName || '').trim();
-          const telLimpo = String(raw.phone || raw.telemovel || raw.contacto || raw.whatsapp || '').trim();
-          if (!nomeLimpo && !telLimpo) return null;
-          const idVal = raw.id || raw.codigo || raw.barcode || `online_${Date.now()}_${idxFallback}`;
-          return {
-            ...raw,
-            id: idVal,
-            name: nomeLimpo || 'Membro Online',
-            phone: telLimpo || '---',
-            plan: raw.plan || raw.plano || 'Mensalidade',
-            subDate: raw.subDate || raw.date || raw.dataInscricao || new Date().toLocaleDateString('pt-PT'),
-            regFee: raw.regFee ?? 500,
-            photo: raw.photo || raw.foto || '',
-            docId: raw.docId || raw.idDoc || '',
-            studentDoc: raw.studentDoc || raw.comprovativoEstudante || '',
-            signature: raw.signature || raw.assinatura || '',
-            status: raw.status === 'Aprovado' ? 'Aprovado' : 'Pendente',
-            origemOnline: true
-          };
-        };
-
-        const mapaPorChave = new Map();
-        const adicionarLista = (arr) => {
-          if (!Array.isArray(arr)) return;
-          arr.forEach((it, idx) => {
-            const norm = normalizarItem(it, idx);
-            if (!norm || !naoExcluido(norm)) return;
-            if (norm.status === 'Aprovado') return;
-            const chave = String(norm.id || '').trim().toLowerCase() ||
-              `${norm.name.toLowerCase()}|${norm.phone.replace(/[^0-9]/g, '')}|${String(norm.subDate)}`;
-            const anterior = mapaPorChave.get(chave);
-            mapaPorChave.set(chave, anterior ? {
-              ...anterior,
-              ...norm,
-              photo: norm.photo || anterior.photo || '',
-              docId: norm.docId || anterior.docId || '',
-              studentDoc: norm.studentDoc || anterior.studentDoc || '',
-              signature: norm.signature || anterior.signature || ''
-            } : norm);
-          });
-        };
-
-        const atualMem = Array.isArray(window.pendingRegistrations)
-          ? window.pendingRegistrations
-          : (typeof pendingRegistrations !== 'undefined' && Array.isArray(pendingRegistrations) ? pendingRegistrations : []);
-        adicionarLista(atualMem);
-
-        for (const k of ['kosmo_safe_pendings', 'kosmo_pendentes_nuvem_v1']) {
-          try {
-            const txt = localStorage.getItem(k);
-            if (txt) {
-              const parsed = JSON.parse(txt);
-              if (Array.isArray(parsed)) adicionarLista(parsed);
-            }
-          } catch (_) {}
-        }
-
-        if (typeof supabaseClient !== 'undefined' && supabaseClient) {
-          try {
-            const { data: row } = await supabaseClient
-              .from('kosmo_data')
-              .select('payload')
-              .eq('id', 'main_state')
-              .maybeSingle();
-            const pay = (row && row.payload && typeof row.payload === 'object') ? row.payload : null;
-            if (pay) {
-              adicionarLista(pay.pendingRegistrations);
-              adicionarLista(pay.pending_registrations);
-              adicionarLista(pay.pendentes);
-            }
-          } catch (errCloud) {
-            if (forcarNuvem) console.warn('Aviso ao importar pendentes da nuvem:', errCloud);
-          }
-        }
-
-        const consolidados = Array.from(mapaPorChave.values());
-        if (JSON.stringify(consolidados) === JSON.stringify(window.pendingRegistrations)) return consolidados;
-        window.pendingRegistrations = consolidados;
-        try { pendingRegistrations = consolidados; } catch (_) {}
-
-        try {
-          localStorage.setItem('kosmo_safe_pendings', JSON.stringify(consolidados));
-          localStorage.setItem('kosmo_pendentes_nuvem_v1', JSON.stringify(consolidados));
-        } catch (_) {}
-
-        try { if (typeof renderPendingBadge === 'function') renderPendingBadge(); } catch (_) {}
-        try { if (typeof renderPendings === 'function') renderPendings(); } catch (_) {}
-        try { if (typeof renderizarPainelPendentesEmAtivos === 'function') renderizarPainelPendentesEmAtivos(); } catch (_) {}
-
-        return consolidados;
-      } catch (_) {
-        return [];
-      }
-    }
-
-    window.kosmoImportarCertificarPendentesOnline = kosmoImportarCertificarPendentesOnline;
-
-    document.addEventListener('DOMContentLoaded', () => {
-      setTimeout(() => { kosmoImportarCertificarPendentesOnline(true); }, 500);
-      setInterval(() => { kosmoImportarCertificarPendentesOnline(false); }, 12000);
-    });
 
     const KOSMO_NOTIF_LOG_KEY = 'kosmo_auto_notif_sent_v1';
 
@@ -15817,71 +14838,309 @@ document.addEventListener('DOMContentLoaded', function() {
     };
   }
 
-  function chaveRegisto(it) {
-    if (!it || typeof it !== 'object') return '';
-    var id = String(it.id == null ? '' : it.id).trim();
-    if (id) return 'id:' + id;
-    var cod = String(it.barcode || it.codigo || it.ref || it.invoice || '').trim().toLowerCase();
-    if (cod) return 'bc:' + cod;
-    var nome = String(it.name || it.nome || it.memberName || it.member || it.description || it.descricao || '').trim().toLowerCase();
-    var data = String(it.date || it.dataPt || it.data || '').trim().toLowerCase();
-    var valor = String(it.amount != null ? it.amount : (it.value != null ? it.value : (it.valor != null ? it.valor : (it.total == null ? '' : it.total))));
-    return 'sig:' + [nome, data, valor].filter(Boolean).join('|');
-  }
-
-  function mapaDeRegistos() {
-    var snap = {};
-    try { snap = window.kosmoSnapshot() || {}; } catch (e) { return {}; }
-    var mapa = {};
-    Object.keys(COLECOES).forEach(function (chaveCol) {
-      var arr = Array.isArray(snap[chaveCol]) ? snap[chaveCol] : [];
-      arr.forEach(function (it) {
-        var c = chaveRegisto(it);
-        if (c) mapa[COLECOES[chaveCol] + '|' + c] = { col: COLECOES[chaveCol], item: it };
-      });
-    });
-    return mapa;
-  }
-
-  var marcarOriginal = window.kosmoMarcarExcluido;
-  window.kosmoMarcarExcluido = function (col, item) {
-    var r = (typeof marcarOriginal === 'function') ? marcarOriginal.apply(this, arguments) : null;
-    try { if (typeof window.saveAll === 'function') { var p = window.saveAll(); if (p && p.catch) p.catch(function () {}); } } catch (e) {}
-    return r;
-  };
-
-  function protegerEliminacao(nome) {
-    var original = window[nome];
-    if (typeof original !== 'function' || original.__kosmoProtegido) return;
-    var nova = function () {
-      if (!window.kosmoEhAdmin()) { alert('Apenas o administrador pode eliminar registos ou ficheiros.'); return; }
-      var antes = mapaDeRegistos();
-      var resultado = original.apply(this, arguments);
-      try {
-        var depois = mapaDeRegistos();
-        var removeu = false;
-        Object.keys(antes).forEach(function (k) {
-          if (!depois[k]) {
-            if (typeof marcarOriginal === 'function') marcarOriginal(antes[k].col, antes[k].item);
-            removeu = true;
-          }
-        });
-        if (removeu && typeof window.saveAll === 'function') { var p = window.saveAll(); if (p && p.catch) p.catch(function () {}); }
-      } catch (e) {}
-      return resultado;
-    };
-    nova.__kosmoProtegido = true;
-    window[nome] = nova;
-  }
-
-  ['deleteMember','deleteProduct','removerPlanoKosmo','kosmoAdminDeletePayment','kosmoDeleteFolderRecord','kosmoAdminDeleteAny','kosmoDeleteSaleRecord','kosmoDeleteStaffMember','kosmoCentralEliminarItem','kosmoDeleteCategoryOnly','kosmoDeleteChatFeedMsg'].forEach(protegerEliminacao);
-
   if (typeof window.kosmoOnStateChange === 'function') {
     window.kosmoOnStateChange(function () { try { window.kosmoAplicarPermissoesStaff(); } catch (e) {} });
   }
   setTimeout(function () { try { window.kosmoAplicarPermissoesStaff(); } catch (e) {} }, 1000);
   setTimeout(function () { try { window.kosmoAplicarPermissoesStaff(); } catch (e) {} }, 2600);
 })();
+</script>
+<script id="kosmo-authoritative-cloud-v8">
+(function () {
+  const aliases = {
+    members: ['members', 'membros', 'kosmoMembers'], pendingRegistrations: ['pendingRegistrations', 'pendentes', 'pendings', 'pendingMembers', 'pending_registrations', 'pending_members'],
+    plans: ['plans'], products: ['products'], payments: ['payments', 'pagamentos'], expenses: ['expenses', 'despesas', 'kosmoExpenses'],
+    salaries: ['salaries', 'salarios', 'payroll'], maints: ['maints'], punches: ['punches'], staffs: ['staffs'],
+    turnos: ['turnos', 'turnReports', 'shiftReports', 'relatoriosTurno', 'turnoReports', 'turnoReports', 'shifts', 'turn_reports'],
+    sales: ['sales', 'vendas', 'lojaSales'], sentMessages: ['sentMessages', 'mensagens', 'messages'], shiftClosings: ['shiftClosings']
+  };
+  const canonical = name => Object.keys(aliases).find(k => aliases[k].includes(name)) || name;
+  const clone = value => JSON.parse(JSON.stringify(value));
+  function stable(value) {
+    if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']';
+    if (value && typeof value === 'object') return '{' + Object.keys(value).sort().filter(k => !k.startsWith('_dom')).map(k => JSON.stringify(k) + ':' + stable(value[k])).join(',') + '}';
+    return JSON.stringify(value);
+  }
+  function key(item) {
+    if (item.id !== undefined && item.id !== null && String(item.id) !== '') return 'id:' + String(item.id);
+    return 'record:' + stable(item);
+  }
+  function normalize(input) {
+    const p = clone(input || {});
+    p._kosmoSync = p._kosmoSync || { version: 8, deleted: {} };
+    p._kosmoSync.deleted = p._kosmoSync.deleted || {};
+    (p.deletedTombstones || []).forEach(t => {
+      const col = t && canonical(t.col);
+      if (aliases[col] && t.key) (p._kosmoSync.deleted[col] ||= {})[t.key] = true;
+    });
+    Object.keys(aliases).forEach(col => {
+      const source = Array.isArray(p[col]) ? p[col] : (aliases[col].map(a => p[a]).find(Array.isArray) || []);
+      const seen = new Set();
+      p[col] = source.filter(item => {
+        if (!item || typeof item !== 'object') return false;
+        const id = key(item);
+        if (p._kosmoSync.deleted[col]?.[id] || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+    });
+    return p;
+  }
+  function diff(before, after) {
+    const ops = [];
+    Object.keys(aliases).forEach(col => {
+      const oldItems = new Map((before[col] || []).map(item => [key(item), item]));
+      const newItems = new Map((after[col] || []).map(item => [key(item), item]));
+      oldItems.forEach((item, id) => { if (!newItems.has(id)) ops.push({ type: 'delete', col, id }); });
+      newItems.forEach((item, id) => {
+        const old = oldItems.get(id);
+        if (!old) { ops.push({ type: 'put', col, id, patch: clone(item), unset: [] }); return; }
+        const patch = {}, unset = [];
+        Object.keys(item).forEach(k => { if (stable(item[k]) !== stable(old[k])) { if (item[k] === undefined) unset.push(k); else patch[k] = clone(item[k]); } });
+        Object.keys(old).forEach(k => { if (!(k in item)) unset.push(k); });
+        if (Object.keys(patch).length || unset.length) ops.push({ type: 'put', col, id, patch, unset });
+      });
+    });
+    const beforePerms = before.staffPermissions || {}, afterPerms = after.staffPermissions || {};
+    Object.keys(afterPerms).forEach(id => {
+      if (stable(beforePerms[id]) !== stable(afterPerms[id])) ops.push({ type: 'permissions', id, patch: clone(afterPerms[id]) });
+    });
+    return ops;
+  }
+  function apply(input, ops) {
+    const p = normalize(input);
+    ops.forEach(op => {
+      if (op.type === 'permissions') { (p.staffPermissions ||= {})[op.id] = clone(op.patch); return; }
+      const list = p[op.col];
+      if (!list) throw new Error('Coleção desconhecida: ' + op.col);
+      if (op.type === 'delete') {
+        (p._kosmoSync.deleted[op.col] ||= {})[op.id] = true;
+        p[op.col] = list.filter(item => key(item) !== op.id);
+      } else if (!p._kosmoSync.deleted[op.col]?.[op.id]) {
+        const index = list.findIndex(item => key(item) === op.id);
+        const item = { ...(index < 0 ? {} : list[index]), ...clone(op.patch) };
+        (op.unset || []).forEach(field => delete item[field]);
+        if (index < 0) list.unshift(item); else list[index] = item;
+      }
+    });
+    Object.keys(aliases).forEach(col => aliases[col].forEach(alias => {
+      if (alias !== col && (alias in p || alias === 'turnReports')) p[alias] = clone(p[col]);
+    }));
+    p._kosmoSync.version = 8;
+    const categories = { members: 'membros', pendingRegistrations: 'pendentes', payments: 'pagamentos', expenses: 'despesas', salaries: 'salarios', sales: 'vendas', sentMessages: 'mensagens' };
+    p.deletedTombstones = Object.entries(p._kosmoSync.deleted).flatMap(([col, entries]) => Object.keys(entries).map(id => ({ col: categories[col] || col, key: id, ts: 1 })));
+    return p;
+  }
+  window.KosmoCloudModel = { aliases, canonical, key, stable, clone, normalize, diff, apply };
+})();
+(function () {
+  const M = window.KosmoCloudModel;
+  const storageKeys = { members: 'kosmo_safe_m', pendingRegistrations: 'kosmo_safe_pendings', plans: 'kosmo_safe_p', products: 'kosmo_safe_pr', payments: 'kosmo_safe_pay', expenses: 'kosmo_safe_exp', salaries: 'kosmo_safe_sal', maints: 'kosmo_safe_maint', punches: 'kosmo_safe_pun', staffs: 'kosmo_safe_st', turnos: 'kosmo_safe_turnos', sales: 'kosmo_safe_sales', sentMessages: 'kosmo_safe_sent_messages', shiftClosings: 'kosmo_shift_closings_v1' };
+  const originalSetItem = Storage.prototype.setItem;
+  let accepted = M.normalize({}), viewBase = M.clone(window.kosmoSnapshot());
+  let queue = Promise.resolve(), refreshing = null, initialized = false;
+  const jobs = [], localDeletes = {};
+  function admin() {
+    const user = window.currentUser || (typeof currentUser !== 'undefined' ? currentUser : null);
+    return !!user && /^(admin|administrador)$/i.test(String(user.role || user.perfil || ''));
+  }
+  function badge(state, message) {
+    const el = document.getElementById('cloud-status-badge');
+    if (el) {
+      el.className = 'cloud-pill ' + (state === 'ok' ? 'cloud-online' : 'cloud-syncing');
+      el.textContent = message;
+      el.style.color = state === 'error' ? '#b91c1c' : '';
+    }
+    const feedback = document.getElementById('kosmo-cloud-sync-feedback');
+    if (feedback) feedback.textContent = message;
+  }
+  function cache() {
+    // The cache is disposable. Its size or failure must never cancel a cloud write.
+    const snap = window.kosmoSnapshot();
+    const light = JSON.parse(JSON.stringify(snap, (k, v) => typeof v === 'string' && v.startsWith('data:') ? '' : v));
+    Object.entries(storageKeys).forEach(([col, name]) => {
+      try { originalSetItem.call(localStorage, name, JSON.stringify(light[col] || [])); } catch (_) { /* Memory and Supabase remain authoritative. */ }
+    });
+    try { originalSetItem.call(localStorage, 'kosmo_data', JSON.stringify({ id: 'main_state', payload: light })); } catch (_) { /* Disposable cache. */ }
+    try { originalSetItem.call(localStorage, 'kosmo_safe_staff_permissions', JSON.stringify(light.staffPermissions || {})); } catch (_) { /* Disposable cache. */ }
+    ['kosmo_pendentes_nuvem_v1', 'kosmo_safe_payments', 'kosmo_pagamentos_persistidos_v1', 'kosmo_safe_expenses', 'kosmo_safe_salaries', 'pendingMembers', 'pending_registrations', 'pending_members', 'pendentes', 'pendings'].forEach(k => localStorage.removeItem(k));
+  }
+  function install(p) {
+    Object.keys(M.aliases).forEach(col => { window[col] = M.clone(p[col] || []); });
+    window.kosmoStaffPermissions = M.clone(p.staffPermissions || {});
+    window.staffPermissions = window.kosmoStaffPermissions;
+    cache();
+    if (typeof renderAll === 'function') renderAll();
+    if (typeof populateSelects === 'function' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) populateSelects();
+    window.kosmoNotifyChange();
+  }
+  function receive(p) {
+    const unsaved = M.diff(viewBase, window.kosmoSnapshot());
+    accepted = M.normalize(p);
+    const expected = M.apply(accepted, jobs.flatMap(job => job.ops));
+    viewBase = M.clone(expected);
+    install(M.apply(expected, unsaved));
+  }
+  async function read() {
+    if (!supabaseClient) throw new Error('Sem ligação ao Supabase. Nenhuma alteração foi confirmada na nuvem.');
+    const { data, error } = await supabaseClient.from('kosmo_data').select('payload,updated_at').eq('id', 'main_state').maybeSingle();
+    if (error) throw error;
+    if (!data || !data.payload || typeof data.payload !== 'object') throw new Error('O estado principal não está disponível no Supabase. Os dados locais não serão enviados por cima da nuvem.');
+    return data;
+  }
+  function report(error) {
+    badge('error', 'Não sincronizado: ' + (error.message || 'Falha de ligação'));
+  }
+  badge('saving', 'A carregar dados do Supabase...');
+  const ready = read().then(row => {
+    initialized = true;
+    window.kosmoCloudLoaded = true;
+    receive(row.payload);
+    badge('ok', 'Dados confirmados no Supabase');
+    return row;
+  }).catch(error => { window.kosmoCloudLoaded = false; report(error); throw error; });
+  ready.catch(() => {});
+  function enqueue(task) {
+    const work = queue.catch(() => {}).then(task);
+    queue = work;
+    work.catch(() => {});
+    return work;
+  }
+  async function commit(ops) {
+    if (ops.some(op => op.type === 'delete') && !admin()) throw new Error('Apenas o administrador pode eliminar registos.');
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const row = await read();
+      const current = M.normalize(row.payload);
+      ops.filter(op => op.type === 'put' && op.col === 'members' && op.patch.registrationId != null).forEach(op => {
+        const registrationId = String(op.patch.registrationId);
+        if (!current.pendingRegistrations.some(item => String(item.id) === registrationId) || current.members.some(item => String(item.registrationId) === registrationId && M.key(item) !== op.id)) {
+          throw new Error('Esta inscrição já foi validada ou eliminada noutro dispositivo. Atualize as inscrições pendentes.');
+        }
+      });
+      const payload = M.apply(row.payload, ops);
+      const updated_at = new Date(Math.max(Date.now(), (Date.parse(row.updated_at) || 0) + 1)).toISOString();
+      let request = supabaseClient.from('kosmo_data').update({ payload, updated_at }).eq('id', 'main_state');
+      request = row.updated_at == null ? request.is('updated_at', null) : request.eq('updated_at', row.updated_at);
+      const { data, error } = await request.select('id');
+      if (error) throw error;
+      if (Array.isArray(data) && data.length === 1) return payload;
+      // A second device wrote first. Re-read, then apply only this operation, not a stale snapshot.
+    }
+    throw new Error('Outro dispositivo está a atualizar os dados. Atualize a nuvem e repita a operação.');
+  }
+  function save() {
+    if (!window.currentUser) return ready;
+    const desired = M.clone(window.kosmoSnapshot());
+    const ops = M.diff(viewBase, desired);
+    Object.entries(localDeletes).forEach(([col, ids]) => Object.keys(ids).forEach(id => {
+      if (!ops.some(op => op.type === 'delete' && op.col === col && op.id === id)) ops.push({ type: 'delete', col, id });
+    }));
+    if (!ops.length) return queue.then(() => accepted);
+    const job = { ops };
+    jobs.push(job);
+    viewBase = desired;
+    badge('saving', 'A confirmar alterações no Supabase...');
+    return enqueue(async () => {
+      try {
+        if (!initialized) await ready.catch(() => {});
+        const payload = ops.length ? await commit(ops) : (await read()).payload;
+        initialized = true;
+        window.kosmoCloudLoaded = true;
+        jobs.splice(jobs.indexOf(job), 1);
+        ops.filter(op => op.type === 'delete').forEach(op => { if (localDeletes[op.col]) delete localDeletes[op.col][op.id]; });
+        receive(payload);
+        badge('ok', 'Dados confirmados no Supabase');
+        return payload;
+      } catch (error) {
+        const index = jobs.indexOf(job);
+        if (index >= 0) jobs.splice(index, 1);
+        ops.filter(op => op.type === 'delete').forEach(op => { if (localDeletes[op.col]) delete localDeletes[op.col][op.id]; });
+        if (initialized) receive(accepted);
+        report(error);
+        if (window.currentUser) alert('A operação não foi confirmada no Supabase. ' + (error.message || 'Verifique a ligação e tente novamente.'));
+        throw error;
+      }
+    });
+  }
+  function pull() {
+    if (refreshing) return refreshing;
+    refreshing = enqueue(async () => {
+      if (!initialized) await ready.catch(() => {});
+      const row = await read();
+      initialized = true;
+      window.kosmoCloudLoaded = true;
+      receive(row.payload);
+      badge('ok', 'Dados confirmados no Supabase');
+      return row.payload;
+    }).catch(error => { report(error); throw error; }).finally(() => { refreshing = null; });
+    refreshing.catch(() => {});
+    return refreshing;
+  }
+  async function submit(item) {
+    if (!initialized) await pull();
+    const op = { type: 'put', col: 'pendingRegistrations', id: M.key(item), patch: M.clone(item), unset: [] };
+    const payload = await enqueue(() => commit([op]));
+    receive(payload);
+    badge('ok', 'Inscrição confirmada no Supabase');
+    return item;
+  }
+  async function remove(col, id) {
+    if (!admin()) throw new Error('Apenas o administrador pode eliminar registos.');
+    if (!initialized) await pull();
+    col = M.canonical(col);
+    const list = Array.isArray(window[col]) ? window[col] : [];
+    const target = list.find(item => M.key(item) === id);
+    if (!target) throw new Error('O registo já não está disponível. Atualize a lista.');
+    window[col] = list.filter(item => M.key(item) !== id);
+    return save();
+  }
+  window.kosmoCloud = { ready, pull, save, submit, remove, key: M.key, records: col => window[M.canonical(col)] || [] };
+  window.kosmoPersistLocalState = cache;
+  window.kosmoMarcarExcluido = function (col, item) {
+    col = M.canonical(col);
+    if (admin() && M.aliases[col] && item) (localDeletes[col] ||= {})[M.key(item)] = true;
+  };
+  window.kosmoEstaExcluido = function (col, item) {
+    col = M.canonical(col);
+    return !!item && !!M.aliases[col] && !!(accepted._kosmoSync.deleted[col]?.[M.key(item)] || localDeletes[col]?.[M.key(item)]);
+  };
+  window.kosmoPullCloudNow = pull;
+  window.kosmoPushCloudNow = save;
+  window.kosmoImportarCertificarPendentesOnline = pull;
+  window.updateCloudBadge = function (busy) { if (busy) badge('saving', 'A sincronizar...'); };
+  Object.keys(M.aliases).forEach(col => M.aliases[col].forEach(alias => {
+    if (alias === col || Object.getOwnPropertyDescriptor(window, alias)?.get) return;
+    Object.defineProperty(window, alias, { configurable: true, get: () => window[col], set: value => { window[col] = value; } });
+  }));
+  window.addEventListener('online', () => pull());
+  window.addEventListener('focus', () => { if (initialized) pull(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && initialized) pull(); });
+  if (supabaseClient?.channel) {
+    supabaseClient.channel('kosmo-authoritative-state-v8').on('postgres_changes', { event: '*', schema: 'public', table: 'kosmo_data', filter: 'id=eq.main_state' }, () => pull()).subscribe();
+  }
+})();
+
+window.kosmoEhAdmin = function () {
+  return !!window.currentUser && /^(admin|administrador)$/i.test(String(window.currentUser.role || window.currentUser.perfil || ''));
+};
+window.atualizarPendentesManual = async function (event) {
+  const button = event?.currentTarget;
+  if (button) button.disabled = true;
+  try { await window.kosmoCloud.pull(); }
+  catch (error) { alert('Não foi possível atualizar as inscrições: ' + error.message); }
+  finally { if (button) button.disabled = false; }
+};
+['deleteMember', 'deleteProduct', 'removerPlanoKosmo', 'rejectRegistration', 'kosmoAdminDeletePayment', 'kosmoDeleteFolderRecord', 'kosmoAdminDeleteAny', 'kosmoDeleteSaleRecord', 'kosmoDeleteStaffMember', 'kosmoCentralEliminarItem', 'kosmoDeleteCategoryOnly', 'kosmoDeleteChatFeedMsg'].forEach(function (name) {
+  const original = window[name];
+  if (typeof original !== 'function') return;
+  window[name] = async function () {
+    if (!window.kosmoEhAdmin()) { alert('Apenas o administrador pode eliminar registos.'); return; }
+    const result = await original.apply(this, arguments);
+    await window.kosmoCloud.save();
+    return result;
+  };
+});
+
 </script>
 </body>
 </html>
