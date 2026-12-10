@@ -4,6 +4,33 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ginásio KOSMO - Gestão Integrada</title>
+<script id="kosmo-event-driven-refresh-v3">
+(function() {
+  const callbacks = new Set();
+  let frame = null;
+  window.kosmoNotifyChange = function() {
+    if (frame !== null) return;
+    frame = requestAnimationFrame(function() {
+      frame = null;
+      callbacks.forEach(function(fn) {
+        try { fn(); } catch (error) { console.error('Falha ao atualizar vista KOSMO:', error); }
+      });
+    });
+  };
+  window.kosmoOnStateChange = function(fn) {
+    callbacks.add(fn);
+    return function() { callbacks.delete(fn); };
+  };
+  document.addEventListener('DOMContentLoaded', window.kosmoNotifyChange, { once: true });
+  window.addEventListener('load', window.kosmoNotifyChange, { once: true });
+  document.addEventListener('click', function(event) {
+    if (event.target.closest('aside button, aside a, nav button, nav a, .nav-item, [data-pasta-id]')) {
+      window.kosmoNotifyChange();
+    }
+  });
+  document.addEventListener('submit', function() { setTimeout(window.kosmoNotifyChange, 0); });
+})();
+</script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -1468,7 +1495,7 @@
             }
           } catch (_) {}
 
-          const p = Object.assign({}, payloadApp || {}, payloadKosmo || {});
+          const p = window.kosmoCleanCloudPayload(Object.assign({}, payloadApp || {}, payloadKosmo || {}));
           const _filtrarAtivosNuvem = (cat, arr) => {
             if (!Array.isArray(arr)) return [];
             return arr.filter((it) => {
@@ -1560,7 +1587,7 @@
             } catch (_) {}
           }
 
-          if (data && data.length > 0) {
+          if (data && data.length > 0 && !Array.isArray(p.members)) {
             const mappedTbl = data.map(m => ({
               id: m.id,
               name: m.name,
@@ -1580,6 +1607,9 @@
             try { localStorage.setItem('kosmo_safe_m', JSON.stringify(members)); } catch (_) {}
           }
 
+          window.kosmoPruneAllCollections();
+          window.kosmoPersistLocalState();
+          window.kosmoNotifyChange();
           try { if (typeof renderAll === 'function') renderAll(); } catch (_) {}
           try { if (typeof renderPendingBadge === 'function') renderPendingBadge(); } catch (_) {}
           try { if (typeof renderPendings === 'function') renderPendings(); } catch (_) {}
@@ -1668,20 +1698,16 @@
       });
     };
 
-    async function saveAll(skipCloud = false) {
-      try {
-        if (Array.isArray(window.expenses)) expenses = window.expenses;
-        if (Array.isArray(window.salaries)) salaries = window.salaries;
-        if (Array.isArray(window.payments)) payments = window.payments;
-        if (Array.isArray(window.pendingRegistrations)) pendingRegistrations = window.pendingRegistrations;
-        if (Array.isArray(window.turnos)) turnos = window.turnos;
-        if (Array.isArray(window.punches)) punches = window.punches;
-        if (Array.isArray(window.maints)) maints = window.maints;
-        if (Array.isArray(window.products)) products = window.products;
-        if (Array.isArray(window.plans)) plans = window.plans;
-        if (Array.isArray(window.staffs)) staffs = window.staffs;
-        if (Array.isArray(window.members)) members = window.members;
-      } catch (_) {}
+    let kosmoSaveQueue = Promise.resolve();
+    function saveAll(skipCloud = false) {
+      window.kosmoPruneAllCollections();
+      window.kosmoPersistLocalState();
+      window.kosmoNotifyChange();
+      kosmoSaveQueue = kosmoSaveQueue.catch(function() {}).then(function() { return kosmoSaveAllSnapshot(skipCloud); });
+      return kosmoSaveQueue;
+    }
+    async function kosmoSaveAllSnapshot(skipCloud = false) {
+      let cloudBase = {};
       localStorage.setItem('kosmo_safe_m', JSON.stringify(members));
       localStorage.setItem('kosmo_safe_pendings', JSON.stringify(pendingRegistrations));
       localStorage.setItem('kosmo_safe_p', JSON.stringify(plans));
@@ -1707,17 +1733,10 @@
               .eq('id', 'main_state')
               .maybeSingle();
             if (cloudSnap && cloudSnap.payload && typeof cloudSnap.payload === 'object') {
-              const cp = cloudSnap.payload;
-              if (Array.isArray(cp.members) && cp.members.length > 0 && typeof mesclarPorIdOuCodigo === 'function') {
-                members = mesclarPorIdOuCodigo(members, cp.members, true);
-                window.members = members;
-                try { localStorage.setItem('kosmo_safe_m', JSON.stringify(members)); } catch (_) {}
-              }
-              if (Array.isArray(cp.staffs) && cp.staffs.length > 0 && typeof mesclarPorIdOuCodigo === 'function') {
-                staffs = mesclarPorIdOuCodigo(staffs, cp.staffs, true);
-                window.staffs = staffs;
-                try { localStorage.setItem('kosmo_safe_st', JSON.stringify(staffs)); } catch (_) {}
-              }
+              cloudBase = cloudSnap.payload;
+              window.kosmoMergeDeletionState(cloudBase.deletedTombstones);
+              window.kosmoPruneAllCollections();
+              window.kosmoPersistLocalState();
             }
           } catch (_) {}
           window.staffs = staffs;
@@ -1748,13 +1767,14 @@
             : [];
           window.pendingRegistrations = pendingRegistrations;
           const pendingLeves = typeof window.kosmoPrepararPendentesParaNuvem === 'function' ? window.kosmoPrepararPendentesParaNuvem(pendingRegistrations) : pendingRegistrations;
-          const payload = { members: membersLeves, pendingRegistrations: pendingLeves, plans, products, payments, expenses, salaries, maints, punches, staffs: staffsLeves, turnos };
+          const payload = { ...cloudBase, ...window.kosmoSnapshot(), members: membersLeves, pendingRegistrations: pendingLeves, staffs: staffsLeves };
           const resKosmo = await supabaseClient.from('kosmo_data').upsert({ id: 'main_state', payload, updated_at: new Date().toISOString() });
           if (resKosmo && resKosmo.error) {
-            console.warn("Aviso upsert kosmo_data:", resKosmo.error.message || resKosmo.error);
+            throw resKosmo.error;
           }
 } catch (e) {
-          console.warn("Erro ao guardar na nuvem, dados mantidos localmente:", e);
+          updateCloudBadge(false);
+          throw e;
         }
         updateCloudBadge(false);
       }
@@ -1770,6 +1790,64 @@
       });
       window.kosmoLogoSrc = fallbackSvg;
     }
+
+
+    window.kosmoFilterDeleted = function(category, list) {
+      if (!Array.isArray(list)) return [];
+      return list.filter(function(item) {
+        return item && (typeof window.kosmoEstaExcluido !== 'function' || !(
+          window.kosmoEstaExcluido(category, item) ||
+          window.kosmoEstaExcluido('arquivos', item) ||
+          window.kosmoEstaExcluido('geral', item)
+        ));
+      });
+    };
+    window.kosmoMergeDeletionState = function(incoming) {
+      if (!Array.isArray(incoming)) return;
+      const saved = JSON.parse(localStorage.getItem('kosmo_deleted_tombstones_v1') || '[]');
+      const map = new Map();
+      [...saved, ...incoming].forEach(function(entry) {
+        if (!entry || !entry.col || !entry.key) return;
+        const key = entry.col + ':' + entry.key;
+        const previous = map.get(key);
+        if (!previous || Number(entry.ts || 0) > Number(previous.ts || 0)) map.set(key, entry);
+      });
+      localStorage.setItem('kosmo_deleted_tombstones_v1', JSON.stringify(Array.from(map.values())));
+    };
+    window.kosmoCleanCloudPayload = function(payload) {
+      window.kosmoMergeDeletionState(payload.deletedTombstones);
+      const categories = {"members":"membros","pendingRegistrations":"pendentes","plans":"plans","products":"products","payments":"pagamentos","expenses":"despesas","salaries":"salarios","maints":"maints","punches":"punches","staffs":"staffs","turnos":"turnos","turnReports":"turnos","sales":"vendas","sentMessages":"mensagens","shiftClosings":"shiftClosings"};
+      Object.keys(categories).forEach(function(key) {
+        if (Array.isArray(payload[key])) payload[key] = window.kosmoFilterDeleted(categories[key], payload[key]);
+      });
+      return payload;
+    };
+    window.kosmoSnapshot = function() {
+      return {
+        members, pendingRegistrations, plans, products, payments, expenses, salaries, maints, punches, staffs, turnos,
+        turnReports: turnos,
+        sales: window.kosmoSales || [],
+        sentMessages: window.kosmoSentMessages || [],
+        shiftClosings: window.shiftClosings || [],
+        deletedTombstones: JSON.parse(localStorage.getItem('kosmo_deleted_tombstones_v1') || '[]')
+      };
+    };
+    window.kosmoPruneAllCollections = function() {
+      const categories = {"members":"membros","pendingRegistrations":"pendentes","plans":"plans","products":"products","payments":"pagamentos","expenses":"despesas","salaries":"salarios","maints":"maints","punches":"punches","staffs":"staffs","turnos":"turnos","turnReports":"turnos","sales":"vendas","sentMessages":"mensagens","shiftClosings":"shiftClosings"};
+      Object.keys(categories).forEach(function(key) {
+        if (Array.isArray(window[key])) window[key] = window.kosmoFilterDeleted(categories[key], window[key]);
+      });
+    };
+    window.kosmoPersistLocalState = function() {
+      const snapshot = window.kosmoSnapshot();
+      const keys = {"members":["kosmo_safe_m"],"pendingRegistrations":["kosmo_safe_pendings","kosmo_pendentes_nuvem_v1"],"plans":["kosmo_safe_p"],"products":["kosmo_safe_pr"],"payments":["kosmo_safe_pay","kosmo_safe_payments","kosmo_pagamentos_persistidos_v1"],"expenses":["kosmo_safe_exp","kosmo_safe_expenses"],"salaries":["kosmo_safe_sal","kosmo_safe_salaries"],"maints":["kosmo_safe_maint"],"punches":["kosmo_safe_pun","kosmo_punches"],"staffs":["kosmo_safe_st"],"turnos":["kosmo_safe_turnos","kosmo_safe_turn_reports"],"sales":["kosmo_safe_sales"],"sentMessages":["kosmo_safe_sent_messages"],"shiftClosings":["kosmo_shift_closings_v1"]};
+      Object.keys(keys).forEach(function(name) {
+        keys[name].forEach(function(key) { localStorage.setItem(key, JSON.stringify(snapshot[name])); });
+      });
+      const cached = JSON.parse(localStorage.getItem('kosmo_data') || '{}');
+      const previous = cached.payload || cached;
+      localStorage.setItem('kosmo_data', JSON.stringify({ id: 'main_state', payload: { ...previous, ...snapshot } }));
+    };
 
     let members = JSON.parse(localStorage.getItem('kosmo_safe_m')) || [];
     let pendingRegistrations = JSON.parse(localStorage.getItem('kosmo_safe_pendings')) || [];
@@ -1795,6 +1873,51 @@
     let turnos = JSON.parse(localStorage.getItem('kosmo_safe_turnos')) || [];
     let currentUser = null;
     let sigCanvas, sigCtx, isDrawing = false;
+
+    // All legacy names now refer to the same collection. An empty list is authoritative.
+    (function() {
+      function bind(name, category, read, write) {
+        Object.defineProperty(window, name, {
+          configurable: true,
+          get: function() { return read(); },
+          set: function(value) { write(window.kosmoFilterDeleted(category, value).slice()); }
+        });
+      }
+    bind('members', 'membros', function() { return members; }, function(value) { members = value; });
+    bind('membros', 'membros', function() { return members; }, function(value) { members = value; });
+    bind('kosmoMembers', 'membros', function() { return members; }, function(value) { members = value; });
+    bind('pendingRegistrations', 'pendentes', function() { return pendingRegistrations; }, function(value) { pendingRegistrations = value; });
+    bind('pendentes', 'pendentes', function() { return pendingRegistrations; }, function(value) { pendingRegistrations = value; });
+    bind('pendings', 'pendentes', function() { return pendingRegistrations; }, function(value) { pendingRegistrations = value; });
+    bind('plans', 'plans', function() { return plans; }, function(value) { plans = value; });
+    bind('products', 'products', function() { return products; }, function(value) { products = value; });
+    bind('payments', 'pagamentos', function() { return payments; }, function(value) { payments = value; });
+    bind('pagamentos', 'pagamentos', function() { return payments; }, function(value) { payments = value; });
+    bind('expenses', 'despesas', function() { return expenses; }, function(value) { expenses = value; });
+    bind('despesas', 'despesas', function() { return expenses; }, function(value) { expenses = value; });
+    bind('kosmoExpenses', 'despesas', function() { return expenses; }, function(value) { expenses = value; });
+    bind('salaries', 'salarios', function() { return salaries; }, function(value) { salaries = value; });
+    bind('salarios', 'salarios', function() { return salaries; }, function(value) { salaries = value; });
+    bind('payroll', 'salarios', function() { return salaries; }, function(value) { salaries = value; });
+    bind('maints', 'maints', function() { return maints; }, function(value) { maints = value; });
+    bind('punches', 'punches', function() { return punches; }, function(value) { punches = value; });
+    bind('staffs', 'staffs', function() { return staffs; }, function(value) { staffs = value; });
+    bind('turnos', 'turnos', function() { return turnos; }, function(value) { turnos = value; });
+    bind('turnReports', 'turnos', function() { return turnos; }, function(value) { turnos = value; });
+    bind('shiftReports', 'turnos', function() { return turnos; }, function(value) { turnos = value; });
+    bind('relatoriosTurno', 'turnos', function() { return turnos; }, function(value) { turnos = value; });
+    bind('turnoReports', 'turnos', function() { return turnos; }, function(value) { turnos = value; });
+    bind('shifts', 'turnos', function() { return turnos; }, function(value) { turnos = value; });
+      ['sales', 'vendas', 'lojaSales'].forEach(function(alias) {
+        bind(alias, 'vendas', function() { return window.kosmoSales || []; }, function(value) { window.kosmoSales = value; });
+      });
+      bind('sentMessages', 'mensagens', function() { return window.kosmoSentMessages || []; }, function(value) { window.kosmoSentMessages = value; });
+    })();
+    document.addEventListener('DOMContentLoaded', function() {
+      window.kosmoPruneAllCollections();
+      window.kosmoPersistLocalState();
+    }, { once: true });
+
 
     window.members = members;
     window.__kosmoSyncScope = function(dataObj) {
@@ -2305,84 +2428,7 @@
       }
     }
     </script>
-<script id="kosmo-blindagem-pendentes-e-exclusoes-v2">
-(function() {
-  if (window.__kosmoBlindagemPendentesV2) return;
-  window.__kosmoBlindagemPendentesV2 = true;
 
-  function lerPendentesDeTodasFontes() {
-    const mapa = new Map();
-    const adicionar = (item) => {
-      if (!item || typeof item !== 'object') return;
-      if (typeof window.kosmoContemLixoOuImproprio === 'function' && window.kosmoContemLixoOuImproprio(item)) return;
-      if (typeof window.kosmoEstaExcluido === 'function') {
-        try {
-          if (window.kosmoEstaExcluido('pendentes', item) || window.kosmoEstaExcluido('arquivos', item) || window.kosmoEstaExcluido('geral', item)) return;
-        } catch (_) {}
-      }
-      const nome = String(item.name || item.nome || '').trim().toLowerCase();
-      const tel = String(item.phone || item.telemovel || '').replace(/\D+/g, '');
-      const chave = item.id != null ? ('id:' + String(item.id)) : (nome + '|' + tel);
-      if (!chave || chave === '|') return;
-      if (!mapa.has(chave)) {
-        mapa.set(chave, item);
-      } else {
-        const atual = mapa.get(chave);
-        mapa.set(chave, { ...atual, ...item });
-      }
-    };
-
-    try {
-      const rawSafe = localStorage.getItem('kosmo_safe_pendings');
-      if (rawSafe) {
-        const arr = JSON.parse(rawSafe);
-        if (Array.isArray(arr)) arr.forEach(adicionar);
-      }
-    } catch (_) {}
-
-    try {
-      const kdRaw = localStorage.getItem('kosmo_data');
-      if (kdRaw) {
-        const kd = JSON.parse(kdRaw);
-        const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
-        if (raiz && Array.isArray(raiz.pendingRegistrations)) raiz.pendingRegistrations.forEach(adicionar);
-      }
-    } catch (_) {}
-
-    if (Array.isArray(window.pendingRegistrations)) window.pendingRegistrations.forEach(adicionar);
-    try {
-      if (typeof pendingRegistrations !== 'undefined' && Array.isArray(pendingRegistrations)) {
-        pendingRegistrations.forEach(adicionar);
-      }
-    } catch (_) {}
-
-    return Array.from(mapa.values());
-  }
-
-  function consolidarPendentesSemPerder() {
-    try {
-      const listaLimpa = lerPendentesDeTodasFontes();
-      window.pendingRegistrations = listaLimpa;
-      try {
-        if (typeof pendingRegistrations !== 'undefined' && Array.isArray(pendingRegistrations)) {
-          pendingRegistrations.length = 0;
-          listaLimpa.forEach(x => pendingRegistrations.push(x));
-        }
-      } catch (_) {}
-      try { localStorage.setItem('kosmo_safe_pendings', JSON.stringify(listaLimpa)); } catch (_) {}
-      if (typeof renderPendingBadge === 'function') renderPendingBadge();
-      if (typeof renderPendings === 'function') renderPendings();
-    } catch (_) {}
-  }
-
-  setInterval(consolidarPendentesSemPerder, 3000);
-  if (document.readyState !== 'loading') {
-    setTimeout(consolidarPendentesSemPerder, 400);
-  } else {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(consolidarPendentesSemPerder, 400), { once: true });
-  }
-})();
-</script>
 
 
 <script id="kosmo-estabilizacao-final-v1"> (function() { if (window.__kosmoEstabilizacaoFinalInstalada) return; window.__kosmoEstabilizacaoFinalInstalada = true;  function kosmoUsuarioDigitando() { const el = document.activeElement; if (!el) return false; const tag = (el.tagName || '').toUpperCase();
@@ -2411,27 +2457,6 @@
       return true;
     });
   };
-
-  // Evita reescritas de innerHTML identicas que causam tremor visual
-  const origInnerHTMLDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
-  if (origInnerHTMLDesc && typeof origInnerHTMLDesc.set === 'function' && typeof origInnerHTMLDesc.get === 'function') {
-    Object.defineProperty(Element.prototype, 'innerHTML', {
-      get: origInnerHTMLDesc.get,
-      set: function(val) {
-        try {
-          if (this && this.tagName) {
-            if (kosmoUsuarioDigitando() && this.contains && this.contains(document.activeElement)) {
-              return;
-            }
-            const atual = origInnerHTMLDesc.get.call(this);
-            if (atual === String(val)) return;
-          }
-        } catch (_) {}
-        return origInnerHTMLDesc.set.call(this, val);
-      },
-      configurable: true
-    });
-  }
 
   function sincronizarPendentesOnlineSeguro() {
     try {
@@ -2471,7 +2496,7 @@
   } else {
     setTimeout(sincronizarPendentesOnlineSeguro, 200);
   }
-  setInterval(sincronizarPendentesOnlineSeguro, 2500);
+  window.kosmoOnStateChange(sincronizarPendentesOnlineSeguro);
 })();</script>
 <script id="kosmo-blindagem-load-membros-v1">
 (function() {
@@ -2506,7 +2531,7 @@
     } catch (_) {}
   }
 
-  setInterval(aplicarFiltroEmMemoria, 1500);
+  window.kosmoOnStateChange(aplicarFiltroEmMemoria);
 })();
 </script>
 
@@ -2552,7 +2577,7 @@
     }
   }
 
-  setInterval(bloquearFechoAntesDoLogin, 200);
+  window.kosmoOnStateChange(bloquearFechoAntesDoLogin);
   if (document.readyState !== 'loading') bloquearFechoAntesDoLogin();
   else document.addEventListener('DOMContentLoaded', bloquearFechoAntesDoLogin, { once: true });
 })();
@@ -2927,18 +2952,7 @@
 
   </script>
 
-<script id="kosmo-estabilidade-cartoes-ecrã-v2">
-(function() {
-  if (window.__kosmoEstabilidadeCartoesEcrãV2) return;
-  window.__kosmoEstabilidadeCartoesEcrãV2 = true;
 
-  const origSetInterval = window.setInterval.bind(window);
-  window.setInterval = function(fn, ms, ...args) {
-    const safeMs = (typeof ms === 'number' && ms > 0 && ms < 3000) ? 3000 : ms;
-    return origSetInterval(fn, safeMs, ...args);
-  };
-})();
-</script>
 
 
 <script>
@@ -3391,19 +3405,6 @@
     }
 
     function renderAll() {
-      try {
-        if (Array.isArray(window.expenses)) expenses = window.expenses;
-        if (Array.isArray(window.salaries)) salaries = window.salaries;
-        if (Array.isArray(window.payments)) payments = window.payments;
-        if (Array.isArray(window.pendingRegistrations)) pendingRegistrations = window.pendingRegistrations;
-        if (Array.isArray(window.turnos)) turnos = window.turnos;
-        if (Array.isArray(window.punches)) punches = window.punches;
-        if (Array.isArray(window.maints)) maints = window.maints;
-        if (Array.isArray(window.products)) products = window.products;
-        if (Array.isArray(window.plans)) plans = window.plans;
-        if (Array.isArray(window.staffs)) staffs = window.staffs;
-        if (Array.isArray(window.members)) members = window.members;
-      } catch (_) {}
       try { aplicarBloqueioFotosStaff(); } catch (_) {}
       updateDashboard();
       renderMembers();
@@ -3420,6 +3421,8 @@
       atualizarTabelaPlanosKosmo();
       if (typeof popularSelectCartaoDigital === 'function') popularSelectCartaoDigital();
     }
+
+    window.kosmoOnStateChange(function() { renderAll(); });
 
     window.onload = function() {
       try {
@@ -3835,7 +3838,7 @@
         const entry = { col: String(colecao || 'geral'), key: k, ts: Date.now() };
         if (k && !lista.some(x => x && x.col === entry.col && x.key === entry.key)) {
           lista.push(entry);
-          if (lista.length > 2000) lista.splice(0, lista.length - 2000);
+          // A exclusão não expira: backups antigos não podem restaurar este registo.
           localStorage.setItem(KOSMO_TOMBSTONES_KEY, JSON.stringify(lista));
         }
       } catch (_) {}
@@ -5212,11 +5215,11 @@ window.kosmoImgFallback = function(img) {
     saveStaffPermissions();
   };
 
-  setInterval(function() {
+  window.kosmoOnStateChange(function() {
     renderAdminMessagesLog();
     enhancePaymentsAdminControls();
     renderStaffDelegationMatrix();
-  }, 1500);
+  });
 })();</script>
 
 <script>
@@ -5613,7 +5616,7 @@ window.kosmoImgFallback = function(img) {
     `;
   }
 
-  setInterval(renderCentralArquivos, 1500);
+  window.kosmoOnStateChange(renderCentralArquivos);
 })();</script>
 
 <script>
@@ -5718,33 +5721,17 @@ window.kosmoImgFallback = function(img) {
     return [];
   }
 
-  function getExpensesList() {
-    const arr = findArrayByKeys(['expenses', 'despesas', 'kosmoExpenses'], 'kosmo_safe_expenses');
-    if (Array.isArray(arr) && arr.length > 0) return arr;
-    return scrapeExpensesFromDom();
-  }
+  function getExpensesList() { return expenses; }
 
-  function getTurnReportsList() {
-    const arr = findArrayByKeys(['turnReports', 'shiftReports', 'relatoriosTurno', 'turnoReports', 'shifts'], 'kosmo_safe_turn_reports');
-    if (Array.isArray(arr) && arr.length > 0) return arr;
-    return scrapeTurnReportsFromDom();
-  }
+  function getTurnReportsList() { return turnos; }
 
-  function getSalariesList() {
-    return findArrayByKeys(['salaries', 'salarios', 'payroll'], 'kosmo_safe_salaries') || [];
-  }
+  function getSalariesList() { return salaries; }
 
-  function getPaymentsList() {
-    return findArrayByKeys(['payments', 'pagamentos', 'invoices', 'faturas'], 'kosmo_safe_payments') || [];
-  }
+  function getPaymentsList() { return payments; }
 
-  function getPendingsList() {
-    return findArrayByKeys(['pendingRegistrations', 'pendings', 'pendentes'], 'kosmo_safe_pendings') || [];
-  }
+  function getPendingsList() { return pendingRegistrations; }
 
-  function getMessagesList() {
-    return findArrayByKeys(['kosmoSentMessages', 'sentMessages'], 'kosmo_safe_sent_messages') || [];
-  }
+  function getMessagesList() { return window.kosmoSentMessages || []; }
 
   function getRecordsFor(folder) {
     if (folder === 'despesas') {
@@ -6156,7 +6143,7 @@ window.kosmoImgFallback = function(img) {
   }
 
   window.kosmoRefreshCentralNow = renderUnifiedAdminFiles;
-  setInterval(renderUnifiedAdminFiles, 1500);
+  window.kosmoOnStateChange(renderUnifiedAdminFiles);
 })();</script>
 
 <script>
@@ -6403,10 +6390,10 @@ window.kosmoImgFallback = function(img) {
     }
   }
 
-  setInterval(function() {
+  window.kosmoOnStateChange(function() {
     injectExpenseClipButton();
     syncSalariesIntoCentral();
-  }, 1500);
+  });
 })();</script>
 
 <script>
@@ -6720,166 +6707,49 @@ window.kosmoImgFallback = function(img) {
     }
   }
 
-  setInterval(function() {
+  window.kosmoOnStateChange(function() {
     renderLojaSalesPanel();
     injectSalesFolderIntoCentral();
-  }, 1500);
+  });
 })();</script>
 
 <script>
 (function() {
-  function collectFullKosmoPayload() {
-    let safeExpenses = [];
-    let safeSalaries = [];
-    let safeTurns = [];
-    let safePendings = [];
-    let safeSales = [];
-    let safeMsgs = [];
-    try { safeExpenses = JSON.parse(localStorage.getItem('kosmo_safe_expenses') || '[]'); } catch (e) {}
-    try { safeSalaries = JSON.parse(localStorage.getItem('kosmo_safe_salaries') || '[]'); } catch (e) {}
-    try { safeTurns = JSON.parse(localStorage.getItem('kosmo_safe_turn_reports') || '[]'); } catch (e) {}
-    try { safePendings = JSON.parse(localStorage.getItem('kosmo_safe_pendings') || '[]'); } catch (e) {}
-    try { safeSales = JSON.parse(localStorage.getItem('kosmo_safe_sales') || '[]'); } catch (e) {}
-    try { safeMsgs = JSON.parse(localStorage.getItem('kosmo_safe_sent_messages') || '[]'); } catch (e) {}
-
-    return {
-      members: Array.isArray(window.members) ? window.members : [],
-      pendingRegistrations: (Array.isArray(window.pendingRegistrations) && window.pendingRegistrations.length > 0)
-        ? window.pendingRegistrations
-        : safePendings,
-      plans: Array.isArray(window.plans) ? window.plans : [],
-      products: Array.isArray(window.products) ? window.products : [],
-      payments: Array.isArray(window.payments) ? window.payments : [],
-      expenses: (Array.isArray(window.expenses) && window.expenses.length > 0) ? window.expenses : safeExpenses,
-      salaries: (Array.isArray(window.salaries) && window.salaries.length > 0) ? window.salaries : safeSalaries,
-      turnReports: (Array.isArray(window.turnReports) && window.turnReports.length > 0) ? window.turnReports : safeTurns,
-      sales: (Array.isArray(window.kosmoSales) && window.kosmoSales.length > 0) ? window.kosmoSales : safeSales,
-      sentMessages: (Array.isArray(window.kosmoSentMessages) && window.kosmoSentMessages.length > 0) ? window.kosmoSentMessages : safeMsgs,
-      maints: (Array.isArray(maints) && maints.length) ? maints : (Array.isArray(window.maints) ? window.maints : []),
-      punches: Array.isArray(window.punches) ? window.punches : [],
-      staffs: Array.isArray(window.staffs) ? window.staffs : [],
-      updatedAt: new Date().toISOString()
-    };
-  }
+  function collectFullKosmoPayload() { return window.kosmoSnapshot(); }
 
   function applyCloudPayloadLocally(p) {
     if (!p || typeof p !== 'object') return;
-    const mergeFn = typeof mesclarPorIdOuCodigo === 'function'
-      ? mesclarPorIdOuCodigo
-      : function(a, b) {
-          const base = Array.isArray(a) ? a.slice() : [];
-          if (!Array.isArray(b)) return base;
-          const seen = new Set(base.map(x => JSON.stringify(x)));
-          b.forEach(item => {
-            const k = JSON.stringify(item);
-            if (!seen.has(k)) { seen.add(k); base.push(item); }
-          });
-          return base;
-        };
-
-    const _naoExcluido = (cat, item) => {
-      if (!item) return false;
-      if (typeof window.kosmoEstaExcluido === 'function') {
-        try {
-          if (window.kosmoEstaExcluido(cat, item) || window.kosmoEstaExcluido('arquivos', item) || window.kosmoEstaExcluido('geral', item)) return false;
-        } catch (_) {}
-      }
-      return true;
-    };
-
-    if (Array.isArray(p.members)) {
-      const _limposMem = p.members.filter(x => _naoExcluido('membros', x));
-      window.members = mergeFn(window.members, _limposMem, true).filter(x => _naoExcluido('membros', x));
-      try { if (typeof members !== 'undefined') members = window.members; } catch (_) {}
-      try { localStorage.setItem('kosmo_safe_m', JSON.stringify(window.members)); } catch (_) {}
-    }
-    if (Array.isArray(p.pendingRegistrations)) {
-      const _limposPend = p.pendingRegistrations.filter(x => _naoExcluido('pendentes', x));
-      window.pendingRegistrations = mergeFn(window.pendingRegistrations, _limposPend, true).filter(x => _naoExcluido('pendentes', x));
-      try { if (typeof pendingRegistrations !== 'undefined') pendingRegistrations = window.pendingRegistrations; } catch (_) {}
-      try { localStorage.setItem('kosmo_safe_pendings', JSON.stringify(window.pendingRegistrations)); } catch (e) {}
-    }
-    if (Array.isArray(p.plans)) window.plans = mergeFn(window.plans, p.plans, true);
-    if (Array.isArray(p.products)) window.products = mergeFn(window.products, p.products, true);
-    if (Array.isArray(p.payments)) {
-      const _limposCloudPay = p.payments.filter(item => _naoExcluido('pagamentos', item));
-      window.payments = mergeFn(window.payments, _limposCloudPay, true).filter(item => _naoExcluido('pagamentos', item));
-      try { localStorage.setItem('kosmo_safe_payments', JSON.stringify(window.payments)); } catch (_) {}
-    }
-    if (Array.isArray(p.expenses)) {
-      const _limposExp = p.expenses.filter(item => _naoExcluido('despesas', item));
-      window.expenses = mergeFn(window.expenses, _limposExp, true).filter(item => _naoExcluido('despesas', item));
-      try { localStorage.setItem('kosmo_safe_expenses', JSON.stringify(window.expenses)); } catch (e) {}
-    }
-    if (Array.isArray(p.salaries)) {
-      const _limposSal = p.salaries.filter(item => _naoExcluido('salarios', item));
-      window.salaries = mergeFn(window.salaries, _limposSal, true).filter(item => _naoExcluido('salarios', item));
-      try { localStorage.setItem('kosmo_safe_salaries', JSON.stringify(window.salaries)); } catch (_) {}
-    }
-    if (Array.isArray(p.turnReports)) {
-      const _limposTurn = p.turnReports.filter(item => _naoExcluido('turnos', item));
-      window.turnReports = mergeFn(window.turnReports, _limposTurn, true).filter(item => _naoExcluido('turnos', item));
-      try { localStorage.setItem('kosmo_safe_turn_reports', JSON.stringify(window.turnReports)); } catch (_) {}
-    }
-    if (Array.isArray(p.sales)) {
-      const _limposSales = p.sales.filter(item => _naoExcluido('vendas', item));
-      window.kosmoSales = mergeFn(window.kosmoSales, _limposSales, true).filter(item => _naoExcluido('vendas', item));
-      try { localStorage.setItem('kosmo_safe_sales', JSON.stringify(window.kosmoSales)); } catch (_) {}
-    }
-
-    if (Array.isArray(p.sentMessages)) {
-      window.kosmoSentMessages = mergeFn(window.kosmoSentMessages, p.sentMessages, true);
-      try { localStorage.setItem('kosmo_safe_sent_messages', JSON.stringify(window.kosmoSentMessages)); } catch (e) {}
-    }
-    if (Array.isArray(p.staffs)) window.staffs = mergeFn(window.staffs, p.staffs, true);
-
-    if (typeof renderAll === 'function') {
-      try { renderAll(); } catch (e) {}
-    }
-    if (typeof kosmoRefreshCentralNow === 'function') {
-      try { kosmoRefreshCentralNow(); } catch (e) {}
+    const before = JSON.stringify(window.kosmoSnapshot());
+    window.kosmoCleanCloudPayload(p);
+    const categories = {"members":"membros","pendingRegistrations":"pendentes","plans":"plans","products":"products","payments":"pagamentos","expenses":"despesas","salaries":"salarios","maints":"maints","punches":"punches","staffs":"staffs","turnos":"turnos","turnReports":"turnos","sales":"vendas","sentMessages":"mensagens","shiftClosings":"shiftClosings"};
+    Object.keys(categories).forEach(function(key) {
+      if (!Array.isArray(p[key])) return;
+      const current = Array.isArray(window[key]) ? window[key] : [];
+      const merged = current.slice();
+      p[key].forEach(function(item) {
+        const identity = kosmoChaveItem(item);
+        const index = merged.findIndex(function(existing) { return kosmoChaveItem(existing) === identity; });
+        if (index < 0) merged.push(item);
+        else merged[index] = { ...merged[index], ...item };
+      });
+      window[key] = window.kosmoFilterDeleted(categories[key], merged);
+    });
+    window.kosmoPruneAllCollections();
+    if (before !== JSON.stringify(window.kosmoSnapshot())) {
+      window.kosmoPersistLocalState();
+      if (typeof renderAll === 'function') renderAll();
+      window.kosmoNotifyChange();
     }
   }
 
   window.kosmoPushCloudNow = async function(silent) {
-    const statusEl = document.getElementById('kosmo-cloud-sync-feedback');
-    if (statusEl && !silent) statusEl.textContent = '⏳ A guardar todos os dados na Cloud...';
-
-    if (typeof saveAll === 'function') {
-      try { await saveAll(); } catch (e) {}
-    }
-
-    if (typeof supabaseClient === 'undefined' || !supabaseClient) {
-      if (statusEl && !silent) statusEl.textContent = '⚠️ Cliente Supabase não inicializado.';
-      return;
-    }
-
+    const status = document.getElementById('kosmo-cloud-sync-feedback');
     try {
-      const { data: existingRow } = await supabaseClient
-        .from('kosmo_data')
-        .select('payload')
-        .eq('id', 'main_state')
-        .maybeSingle();
-
-      if (existingRow && existingRow.payload) {
-        applyCloudPayloadLocally(existingRow.payload);
-      }
-
-      const fullPayload = collectFullKosmoPayload();
-      const { error } = await supabaseClient
-        .from('kosmo_data')
-        .upsert({ id: 'main_state', payload: fullPayload, updated_at: new Date().toISOString() }, { onConflict: 'id' });
-
-      if (error) {
-        if (statusEl && !silent) statusEl.textContent = '❌ Erro ao guardar na Cloud: ' + error.message;
-        return;
-      }
-if (statusEl && !silent) {
-        statusEl.textContent = '✅ Guardado na Cloud às ' + new Date().toLocaleTimeString('pt-PT') +
-          ' (' + fullPayload.members.length + ' membros, ' + fullPayload.pendingRegistrations.length + ' pendentes).';
-      }
-    } catch (err) {
-      if (statusEl && !silent) statusEl.textContent = '❌ Falha de ligação à Cloud: ' + (err.message || err);
+      await saveAll(false);
+      if (status && !silent) status.textContent = supabaseClient ? 'Dados guardados na Cloud.' : 'Dados guardados neste dispositivo. Sem ligação à Cloud.';
+    } catch (error) {
+      if (status && !silent) status.textContent = 'Não foi possível guardar na Cloud. Os dados continuam neste dispositivo.';
+      if (silent) throw error;
     }
   };
 
@@ -6957,8 +6827,8 @@ if (statusEl && !silent) {
     });
   }
 
-  setInterval(injectCloudSyncCard, 1200);
-  setInterval(function() { kosmoPullCloudNow(true); }, 3000);
+  window.kosmoOnStateChange(injectCloudSyncCard);
+  
   (function ligarCanalRealtimeDireto() {
     if (typeof supabaseClient === 'undefined' || !supabaseClient || typeof supabaseClient.channel !== 'function') {
       setTimeout(ligarCanalRealtimeDireto, 1500);
@@ -6978,105 +6848,9 @@ if (statusEl && !silent) {
   setTimeout(function() { kosmoPullCloudNow(true); }, 1800);
 })();</script>
 
-<script>
-(function() {
-  function forceRefreshMembersView(membersArr) {
-    if (!Array.isArray(membersArr)) return;
-    window.members = membersArr;
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (!k) continue;
-        const lk = k.toLowerCase();
-        if (lk.includes('member') || lk.includes('membro') || lk.includes('kosmo_state') || lk.includes('kosmo_data')) {
-          try {
-            const cur = JSON.parse(localStorage.getItem(k));
-            if (Array.isArray(cur)) {
-              localStorage.setItem(k, JSON.stringify(membersArr));
-            } else if (cur && typeof cur === 'object' && 'members' in cur) {
-              cur.members = membersArr;
-              localStorage.setItem(k, JSON.stringify(cur));
-            }
-          } catch (e) {}
-        }
-      }
-    } catch (e) {}
 
-    const fnNames = [
-      'renderMembers', 'renderMembros', 'renderMembersTable',
-      'updateMembersStats', 'renderAll', 'renderDashboard',
-      'atualizarTudo', 'atualizarMembros', 'initApp'
-    ];
-    for (const fn of fnNames) {
-      if (typeof window[fn] === 'function') {
-        try { window[fn](); } catch (e) {}
-      }
-    }
-  }
 
-  const origPull = window.kosmoPullCloudNow;
-  if (typeof origPull === 'function' && !window._kosmoPullWrapped) {
-    window._kosmoPullWrapped = true;
-    window.kosmoPullCloudNow = async function(silent) {
-      await origPull(silent);
-      if (Array.isArray(window.members) && window.members.length > 0) {
-        forceRefreshMembersView(window.members);
-      } else if (typeof supabaseClient !== 'undefined' && supabaseClient) {
-        try {
-          const { data: row } = await supabaseClient
-            .from('kosmo_data')
-            .select('payload')
-            .eq('id', 'main_state')
-            .maybeSingle();
-          if (row && row.payload && Array.isArray(row.payload.members)) {
-            forceRefreshMembersView(row.payload.members);
-          }
-        } catch (e) {}
-      }
-    };
-  }
 
-  setInterval(function() {
-    if (Array.isArray(window.members) && window.members.length > 0) {
-      const totalEl = Array.from(document.querySelectorAll('div, span, h2, h3, p')).find(el =>
-        (el.innerText || '').trim() === '0' &&
-        el.parentElement &&
-        /total\s+aprovados/i.test(el.parentElement.innerText || '')
-      );
-      if (totalEl) {
-        forceRefreshMembersView(window.members);
-      }
-    }
-  }, 1500);
-})();</script>
-
-<script>
-(function() {
-  const origForce = window.forceRefreshMembersView;
-  window.forceRefreshMembersView = function(membersArr) {
-    if (!Array.isArray(membersArr)) return;
-    window.members = membersArr;
-    try { localStorage.setItem('kosmo_safe_m', JSON.stringify(membersArr)); } catch (e) {}
-    if (typeof window.__kosmoSyncScope === 'function') {
-      window.__kosmoSyncScope({
-        members: membersArr,
-        pendingRegistrations: Array.isArray(window.pendingRegistrations) ? window.pendingRegistrations : undefined
-      });
-    }
-    if (typeof origForce === 'function') {
-      try { origForce(membersArr); } catch (e) {}
-    }
-  };
-
-  setTimeout(function() {
-    if (Array.isArray(window.members) && window.members.length > 0 && typeof window.__kosmoSyncScope === 'function') {
-      window.__kosmoSyncScope({
-        members: window.members,
-        pendingRegistrations: Array.isArray(window.pendingRegistrations) ? window.pendingRegistrations : undefined
-      });
-    }
-  }, 1000);
-})();</script>
 
 <script>
 window.kosmoApplyMembersNow = function(arr) {
@@ -7130,42 +6904,6 @@ document.addEventListener('click', function(ev) {
   }
 }, true);</script>
 
-<script>
-(function() {
-  function syncTurnReportsBridge() {
-    try {
-      const safeRaw = localStorage.getItem('kosmo_safe_turn_reports');
-      const safeArr = safeRaw ? JSON.parse(safeRaw) : [];
-      if (Array.isArray(window.turnReports) && window.turnReports.length > 0) {
-        localStorage.setItem('kosmo_safe_turn_reports', JSON.stringify(window.turnReports));
-      } else if (Array.isArray(safeArr) && safeArr.length > 0) {
-        window.turnReports = safeArr;
-      }
-    } catch (e) {}
-  }
-
-  const origPush = window.kosmoPushCloudNow;
-  if (typeof origPush === 'function' && !window._kosmoTurnPushWrapped) {
-    window._kosmoTurnPushWrapped = true;
-    window.kosmoPushCloudNow = async function(silent) {
-      syncTurnReportsBridge();
-      return await origPush(silent);
-    };
-  }
-
-  const origPull = window.kosmoPullCloudNow;
-  if (typeof origPull === 'function' && !window._kosmoTurnPullWrapped) {
-    window._kosmoTurnPullWrapped = true;
-    window.kosmoPullCloudNow = async function(silent) {
-      const res = await origPull(silent);
-      syncTurnReportsBridge();
-      if (typeof kosmoRefreshCentralNow === 'function') {
-        try { kosmoRefreshCentralNow(); } catch (e) {}
-      }
-      return res;
-    };
-  }
-})();</script>
 
 
 
@@ -7175,120 +6913,8 @@ document.addEventListener('click', function(ev) {
 
 
 
-<script id="kosmo-master-stability-and-turns">
-(function() {
-  if (window.__kosmoMasterInitialized) return;
-  window.__kosmoMasterInitialized = true;
 
-  const TURN_KEY = 'kosmo_safe_turn_reports';
 
-  function turnSignature(item) {
-    if (!item || typeof item !== 'object') return '';
-    return [
-      String(item.date || item.data || '').trim().toLowerCase(),
-      String(item.outStaff || item.saida || '').trim().toLowerCase(),
-      String(item.inStaff || item.entrada || '').trim().toLowerCase(),
-      String(item.hygiene || item.observacoes || '').trim().toLowerCase(),
-      String(item.sales ?? item.vendas ?? '').trim().toLowerCase(),
-      String(item.status || item.estado || '').trim().toLowerCase()
-    ].join('||');
-  }
-
-  function dedupeTurns(list) {
-    if (!Array.isArray(list)) return [];
-    const map = new Map();
-    for (const item of list) {
-      if (!item || typeof item !== 'object') continue;
-      const cleanItem = Object.assign({}, item);
-      delete cleanItem._domRow;
-      const sig = turnSignature(cleanItem);
-      if (!sig || sig === '|||||') continue;
-      if (!map.has(sig)) {
-        map.set(sig, cleanItem);
-      }
-    }
-    return Array.from(map.values());
-  }
-
-  function normalizeTurnStore() {
-    let combined = [];
-    try {
-      const st = JSON.parse(localStorage.getItem(TURN_KEY) || '[]');
-      if (Array.isArray(st)) combined = combined.concat(st);
-    } catch (e) {}
-    if (Array.isArray(window.turnReports)) {
-      combined = combined.concat(window.turnReports);
-    }
-    const unique = dedupeTurns(combined);
-    window.turnReports = unique;
-    try {
-      localStorage.setItem(TURN_KEY, JSON.stringify(unique));
-    } catch (e) {}
-    return unique;
-  }
-
-  // Bloqueia setIntervals repetitivos de UI/cloud que causam tremor no iPad/PC e multiplicação de relatórios
-  const origSetInterval = window.setInterval.bind(window);
-  window.setInterval = function(fn, ms, ...args) {
-    const src = typeof fn === 'function' ? Function.prototype.toString.call(fn) : String(fn || '');
-    const blocked =
-      src.includes('renderCentralArquivos') ||
-      src.includes('renderUnifiedAdminFiles') ||
-      src.includes('renderAdminMessagesLog') ||
-      src.includes('enhancePaymentsAdminControls') ||
-      src.includes('renderStaffDelegationMatrix') ||
-      src.includes('injectExpenseClipButton') ||
-      src.includes('syncSalariesIntoCentral') ||
-      src.includes('renderLojaSalesPanel') ||
-      src.includes('injectSalesFolderIntoCentral') ||
-      src.includes('injectCloudSyncCard') ||
-      src.includes('kosmoPullCloudNow') ||
-      src.includes('kosmoPushCloudNow');
-    if (blocked) {
-      return origSetInterval(function() {}, 86400000);
-    }
-    const safeDelay = (typeof ms === 'number' && ms > 0 && ms < 4000) ? 4000 : ms;
-    return origSetInterval(fn, safeDelay, ...args);
-  };
-
-  // Garante que puxar da Cloud deduplica relatórios de turno sem os multiplicar
-  const origPull = window.kosmoPullCloudNow;
-  if (typeof origPull === 'function') {
-    window.kosmoPullCloudNow = async function(silent) {
-      const res = await origPull(silent);
-      normalizeTurnStore();
-      return res;
-    };
-  }
-
-  // Garante que enviar para a Cloud envia a lista deduplicada de relatórios de turno
-  const origPush = window.kosmoPushCloudNow;
-  if (typeof origPush === 'function') {
-    window.kosmoPushCloudNow = async function(silent) {
-      normalizeTurnStore();
-      return await origPush(silent);
-    };
-  }
-
-  // Execução única estável após carregar o DOM
-  function runInitialStabilize() {
-    normalizeTurnStore();
-    if (typeof window.kosmoApplyMembersNow === 'function') {
-      try { window.kosmoApplyMembersNow(); } catch (e) {}
-    }
-    if (typeof window.kosmoRefreshCentralNow === 'function') {
-      try { window.kosmoRefreshCentralNow(); } catch (e) {}
-    }
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function() {
-      setTimeout(runInitialStabilize, 350);
-    }, { once: true });
-  } else {
-    setTimeout(runInitialStabilize, 350);
-  }
-})();</script>
 <script>
 // <!-- KOSMO_MANUTENCAO_SYNC_AND_ACTIONS -->
 (function() {
@@ -7484,7 +7110,7 @@ document.addEventListener('click', function(ev) {
   }, true);
 
   setTimeout(renderMaintenancePanel, 400);
-  setInterval(renderMaintenancePanel, 2000);
+  window.kosmoOnStateChange(renderMaintenancePanel);
 })();</script>
 <script>
 // <!-- KOSMO_CHAT_FEED_ONLINE_PANEL -->
@@ -8178,7 +7804,7 @@ document.addEventListener('click', function(ev) {
   }
 
   setTimeout(renderStaffControlTable, 500);
-  setInterval(renderStaffControlTable, 2500);
+  window.kosmoOnStateChange(renderStaffControlTable);
 
       function guardMensalidadeEvent(ev) {
         const el = ev.target && ev.target.closest ? ev.target.closest('button, a, [onclick]') : null;
@@ -8293,7 +7919,7 @@ document.addEventListener('click', function(ev) {
     } catch (e) {}
   };
 
-  setInterval(function() {
+  window.kosmoOnStateChange(function() {
     const cur = ensureStaffListRef();
     if (!Array.isArray(cur) || cur.length === 0) {
       const restored = ensureDefaultAdminPresent([]);
@@ -8301,7 +7927,7 @@ document.addEventListener('click', function(ev) {
       try { localStorage.setItem('kosmo_safe_st', JSON.stringify(restored)); } catch (e) {}
       renderStaffControlTable();
     }
-  }, 2000);
+  });
 
     
       let lastRenderedSignature = '';
@@ -9086,10 +8712,10 @@ document.addEventListener('click', function(ev) {
     sanitizeProductsArray();
     ensureGerirProdutosCheckbox();
   }, 400);
-  setInterval(function() {
+  window.kosmoOnStateChange(function() {
     sanitizeProductsArray();
     ensureGerirProdutosCheckbox();
-  }, 2500);
+  });
 
     
   function isJunkProductEntry(p) {
@@ -9166,10 +8792,10 @@ document.addEventListener('click', function(ev) {
     bindSaleProductStickiness();
   }, 350);
 
-  setInterval(function() {
+  window.kosmoOnStateChange(function() {
     hardPurgeJunkProducts();
     bindSaleProductStickiness();
-  }, 1200);
+  });
 
     
       const DELETED_PRODS_KEY = 'kosmo_deleted_prod_names_v1';
@@ -9310,7 +8936,7 @@ document.addEventListener('click', function(ev) {
       }, true);
 
       setTimeout(purgeBadEntriesEverywhere, 250);
-      setInterval(purgeBadEntriesEverywhere, 1000);
+      window.kosmoOnStateChange(purgeBadEntriesEverywhere);
 
     })();</script>
 <script>
@@ -10453,10 +10079,10 @@ document.addEventListener('DOMContentLoaded', function() {
     atualizarTabelaCheckinsPorPeriodo();
   });
 
-  setInterval(function() {
+  window.kosmoOnStateChange(function() {
     renderizarCartaoECheckinsStaff();
     atualizarTabelaCheckinsPorPeriodo();
-  }, 2000);
+  });
 })();</script>
 
 <script id="kosmo-staff-cards-admin-v1">
@@ -10810,7 +10436,7 @@ document.addEventListener('DOMContentLoaded', function() {
     renderStaffCardsAdmin();
   }, 400);
 
-  setInterval(renderStaffCardsAdmin, 4000);
+  window.kosmoOnStateChange(renderStaffCardsAdmin);
 })();</script>
 
 <script id="kosmo-enter-teclado-acesso-v2">
@@ -11218,7 +10844,7 @@ document.addEventListener('DOMContentLoaded', function() {
   if (document.body) {
     obs.observe(document.body, { childList: true, subtree: true });
   }
-  setInterval(aplicarFotosNosCartoesVisiveis, 2500);
+  window.kosmoOnStateChange(aplicarFotosNosCartoesVisiveis);
 })();</script>
 
 <script id="kosmo-staff-permissions-enforcer-v1">
@@ -11373,7 +10999,7 @@ document.addEventListener('DOMContentLoaded', function() {
   if (document.body) {
     obs.observe(document.body, { childList: true, subtree: true });
   }
-  setInterval(aplicarPermissoesStaff, 2000);
+  window.kosmoOnStateChange(aplicarPermissoesStaff);
 })();</script>
 
 <script id="kosmo-auto-qr-codes-members-staff-v1">
@@ -11487,7 +11113,7 @@ document.addEventListener('DOMContentLoaded', function() {
   if (document.body) {
     obs.observe(document.body, { childList: true, subtree: true });
   }
-  setInterval(aplicarCodigosAutomaticosSemAlterarGymmer, 2500);
+  window.kosmoOnStateChange(aplicarCodigosAutomaticosSemAlterarGymmer);
 })();</script>
 
 
@@ -11623,7 +11249,7 @@ document.addEventListener('DOMContentLoaded', function() {
   } else {
     document.addEventListener('DOMContentLoaded', () => setTimeout(renderCode128RealNosCartoesStaff, 350), { once: true });
   }
-  setInterval(agendarCode128Seguro, 4000);
+  window.kosmoOnStateChange(agendarCode128Seguro);
 })();</script>
 
 <script id="kosmo-index-pica-ponto-sync-v1">
@@ -11678,7 +11304,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
   }
 
-  setInterval(sincronizarPicaPontoNaVista, 1500);
+  window.kosmoOnStateChange(sincronizarPicaPontoNaVista);
 })();</script>
 
 <script id="kosmo-staff-fecho-conta-v1">
@@ -12233,7 +11859,7 @@ document.addEventListener('DOMContentLoaded', function() {
   } else {
     setTimeout(montarSecaoFechoConta, 300);
   }
-  setInterval(renderizarListaFechos, 3000);
+  window.kosmoOnStateChange(renderizarListaFechos);
 })();</script>
 
 <script id="kosmo-fecho-vista-turno-v1">
@@ -12284,7 +11910,7 @@ document.addEventListener('DOMContentLoaded', function() {
     card.style.display = estaNaVistaTurno() ? 'block' : 'none';
   }
 
-  setInterval(atualizarVisibilidadeFecho, 250);
+  window.kosmoOnStateChange(atualizarVisibilidadeFecho);
   document.addEventListener('click', () => setTimeout(atualizarVisibilidadeFecho, 80), true);
   if (document.readyState !== 'loading') {
     setTimeout(atualizarVisibilidadeFecho, 200);
@@ -12498,7 +12124,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
   }, true);
 
-  setInterval(aplicarSegurancaEstritaMenu, 350);
+  window.kosmoOnStateChange(aplicarSegurancaEstritaMenu);
   if (document.readyState !== 'loading') {
     setTimeout(aplicarSegurancaEstritaMenu, 200);
   } else {
@@ -12688,7 +12314,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
-  setInterval(injetarBotoesFormatoRecibo, 600);
+  window.kosmoOnStateChange(injetarBotoesFormatoRecibo);
   if (document.readyState !== 'loading') {
     setTimeout(injetarBotoesFormatoRecibo, 250);
   } else {
@@ -12757,51 +12383,14 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   function obterColecaoPasta(pastaDef) {
-    const kd = lerKosmoData();
-    const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : (kd || {});
-
-    for (const k of pastaDef.chaves) {
-      if (Array.isArray(window[k])) return window[k];
-      if (Array.isArray(raiz[k])) return raiz[k];
-    }
-
-    if (pastaDef.localKey) {
-      try {
-        const raw = localStorage.getItem(pastaDef.localKey);
-        if (raw) {
-          const arr = JSON.parse(raw);
-          if (Array.isArray(arr)) return arr;
-        }
-      } catch (_) {}
-    }
-
-    return [];
+    const key = pastaDef.chaves[0];
+    return Array.isArray(window[key]) ? window[key] : [];
   }
 
   function salvarColecaoPasta(pastaDef, novaLista) {
-    const listaLimpa = Array.isArray(novaLista) ? novaLista : [];
-    const chavePrincipal = pastaDef.chaves[0];
-
-    try { window[chavePrincipal] = listaLimpa; } catch (_) {}
-
-    if (pastaDef.localKey) {
-      try { localStorage.setItem(pastaDef.localKey, JSON.stringify(listaLimpa)); } catch (_) {}
-    }
-
-    const kd = lerKosmoData();
-    if (kd && typeof kd === 'object') {
-      if (kd.payload && typeof kd.payload === 'object') {
-        kd.payload[chavePrincipal] = listaLimpa;
-      } else {
-        kd[chavePrincipal] = listaLimpa;
-      }
-      gravarKosmoData(kd);
-    } else {
-      try {
-        if (typeof saveAll === 'function') saveAll();
-        else if (typeof window.saveData === 'function') window.saveData();
-      } catch (_) {}
-    }
+    window[pastaDef.chaves[0]] = Array.isArray(novaLista) ? novaLista : [];
+    window.kosmoPersistLocalState();
+    return saveAll(false);
   }
 
   function normalizarRegisto(item, idx) {
@@ -12920,75 +12509,25 @@ document.addEventListener('DOMContentLoaded', function() {
     renderizarCentralArquivos();
   };
 
-  window.kosmoCentralEliminarItem = function(pastaId, idx) {
+  window.kosmoCentralEliminarItem = async function(pastaId, idx) {
     if (!ehAdminAtual()) return;
-    const pasta = PASTAS_DEFINICAO.find((p) => p.id === pastaId);
+    const pasta = PASTAS_DEFINICAO.find(function(item) { return item.id === pastaId; });
     if (!pasta) return;
     const lista = obterColecaoPasta(pasta).slice();
-    const norm = normalizarRegisto(lista[idx], idx);
-    if (!confirm('Eliminar permanentemente "' + norm.titulo + '" da pasta ' + pasta.titulo + '?')) return;
-
-    const _arqRem = lista[idx];
-    const mapaCategorias = {
-      payments: 'pagamentos',
-      expenses: 'despesas',
-      salaries: 'salarios',
-      turnReports: 'turnos',
-      sales: 'vendas',
-      members: 'membros',
-      pendingRegistrations: 'pendentes'
-    };
-    const catPasta = mapaCategorias[pasta.id] || pasta.id;
-    if (_arqRem && typeof window.kosmoMarcarExcluido === 'function') {
-      try { window.kosmoMarcarExcluido('arquivos', _arqRem); } catch (_) {}
-      try { window.kosmoMarcarExcluido('geral', _arqRem); } catch (_) {}
-      try { window.kosmoMarcarExcluido(catPasta, _arqRem); } catch (_) {}
-      if (_arqRem.id != null) {
-        try {
-          window.kosmoMarcarExcluido('arquivos', { id: _arqRem.id });
-          window.kosmoMarcarExcluido('geral', { id: _arqRem.id });
-          window.kosmoMarcarExcluido(catPasta, { id: _arqRem.id });
-        } catch (_) {}
-      }
-    }
+    const target = lista[idx];
+    if (!target) return;
+    const label = normalizarRegisto(target, idx);
+    if (!confirm('Eliminar permanentemente "' + label.titulo + '" da pasta ' + pasta.titulo + '?')) return;
+    const categories = {"members":"membros","pendingRegistrations":"pendentes","plans":"plans","products":"products","payments":"pagamentos","expenses":"despesas","salaries":"salarios","maints":"maints","punches":"punches","staffs":"staffs","turnos":"turnos","turnReports":"turnos","sales":"vendas","sentMessages":"mensagens","shiftClosings":"shiftClosings"};
+    window.kosmoMarcarExcluido(categories[pasta.id] || pasta.id, target);
     lista.splice(idx, 1);
-    salvarColecaoPasta(pasta, lista);
-    try {
-      const mapaChaves = {
-        pendingRegistrations: 'kosmo_safe_pendings',
-        expenses: 'kosmo_safe_exp',
-        salaries: 'kosmo_safe_sal',
-        turnReports: 'kosmo_safe_turn_reports',
-        sales: 'kosmo_safe_sales',
-        members: 'kosmo_safe_m',
-        payments: 'kosmo_safe_pay'
-      };
-      const ch = mapaChaves[pasta.id];
-      if (ch) {
-        const atual = JSON.parse(localStorage.getItem(ch) || '[]');
-        if (Array.isArray(atual)) {
-          const idAlvo = _arqRem && _arqRem.id != null ? String(_arqRem.id) : '';
-          const filtrada = atual.filter(it => {
-            if (!it) return false;
-            if (idAlvo && String(it.id) === idAlvo) return false;
-            if (typeof window.kosmoEstaExcluido === 'function' && (
-              window.kosmoEstaExcluido('arquivos', it) ||
-              window.kosmoEstaExcluido('geral', it) ||
-              window.kosmoEstaExcluido(catPasta, it)
-            )) return false;
-            return true;
-          });
-          localStorage.setItem(ch, JSON.stringify(filtrada));
-        }
-      }
-    } catch (_) {}
-    try {
-      if (typeof saveAll === 'function') {
-        const r = saveAll(true);
-        if (r && typeof r.catch === 'function') r.catch(() => {});
-      }
-    } catch (_) {}
+    window[pasta.chaves[0]] = lista;
+    window.kosmoPruneAllCollections();
+    window.kosmoPersistLocalState();
+    if (typeof renderAll === 'function') renderAll();
     renderizarCentralArquivos();
+    try { await saveAll(false); }
+    catch (error) { alert('A eliminação ficou guardada neste dispositivo, mas não foi possível sincronizar com a Cloud. Use Guardar na Cloud quando a ligação voltar.'); }
   };
 
   window.kosmoCentralGuardarItem = function(pastaId, idx) {
@@ -13297,6 +12836,11 @@ document.addEventListener('DOMContentLoaded', function() {
     }
   }
 
+  window.kosmoOnStateChange(function() {
+    const view = document.getElementById('kosmo-central-admin-view');
+    if (view && view.style.display !== 'none') renderizarCentralArquivos();
+  });
+
   function abrirAbaCentralArquivos() {
     if (!ehAdminAtual()) return;
     viewCentralAberta = true;
@@ -13389,10 +12933,10 @@ document.addEventListener('DOMContentLoaded', function() {
     fecharAbaCentralArquivos();
   }, true);
 
-  setInterval(() => {
+  window.kosmoOnStateChange(() => {
     esconderCentralAntigaEmOutrasAbas();
     garantirBotaoMenuAdmin();
-  }, 400);
+  });
 
   if (document.readyState !== 'loading') {
     setTimeout(() => { esconderCentralAntigaEmOutrasAbas(); garantirBotaoMenuAdmin(); }, 250);
@@ -13860,10 +13404,10 @@ document.addEventListener('DOMContentLoaded', function() {
     }, 150);
   }, true);
 
-  setInterval(() => {
+  window.kosmoOnStateChange(() => {
     popularSelectsCargos();
     sincronizarVisualCartoesETabelas();
-  }, 350);
+  });
 
   if (document.readyState !== 'loading') {
     setTimeout(() => { popularSelectsCargos(); sincronizarVisualCartoesETabelas(); }, 200);
@@ -14110,7 +13654,7 @@ document.addEventListener('DOMContentLoaded', function() {
       '</div>';
   }
 
-  setInterval(renderizarPainelPendentesEmAtivos, 500);
+  window.kosmoOnStateChange(renderizarPainelPendentesEmAtivos);
   if (document.readyState !== 'loading') {
     setTimeout(renderizarPainelPendentesEmAtivos, 250);
   } else {
@@ -14319,7 +13863,7 @@ document.addEventListener('DOMContentLoaded', function() {
   if (document.body) {
     obs.observe(document.body, { childList: true, subtree: true });
   }
-  setInterval(sincronizarControlesCentralAdmin, 1200);
+  window.kosmoOnStateChange(sincronizarControlesCentralAdmin);
 
   if (document.readyState !== 'loading') {
     setTimeout(sincronizarControlesCentralAdmin, 200);
@@ -14469,7 +14013,7 @@ document.addEventListener('DOMContentLoaded', function() {
   if (document.body) {
     obs.observe(document.body, { childList: true, subtree: true });
   }
-  setInterval(anotarEmissorAoLadoDoArquivo, 1400);
+  window.kosmoOnStateChange(anotarEmissorAoLadoDoArquivo);
   if (document.readyState !== 'loading') {
     setTimeout(anotarEmissorAoLadoDoArquivo, 250);
   } else {
@@ -15253,7 +14797,7 @@ document.addEventListener('DOMContentLoaded', function() {
   if (document.body) {
     obs.observe(document.body, { childList: true, subtree: true });
   }
-  setInterval(sincronizarOlhosEmLinhasValidas, 1200);
+  window.kosmoOnStateChange(sincronizarOlhosEmLinhasValidas);
   if (document.readyState !== 'loading') {
     setTimeout(sincronizarOlhosEmLinhasValidas, 200);
   } else {
@@ -15342,7 +14886,7 @@ document.addEventListener('DOMContentLoaded', function() {
   if (document.body) {
     obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
   }
-  setInterval(atualizarVisibilidadeFaixaArquivos, 900);
+  window.kosmoOnStateChange(atualizarVisibilidadeFaixaArquivos);
   if (document.readyState !== 'loading') {
     setTimeout(atualizarVisibilidadeFaixaArquivos, 200);
   } else {
@@ -15401,71 +14945,11 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   function obterTodosPagamentos() {
-    const lista = [];
-    function add(item, i) {
-      if (!item || typeof item !== 'object') return;
-      const membro = String(item.memberName || item.member || item.cliente || item.name || '').trim();
-      if (!membro || membro.includes('->') || /creatina|supino/i.test(membro)) return;
-      if (!membro) return;
-      const amt = Number(String(item.amount != null ? item.amount : (item.valor != null ? item.valor : 0)).replace(/[^0-9.-]+/g, '') || 0);
-      const dt = String(item.date || item.data || new Date().toLocaleDateString('pt-PT')).trim();
-      const existe = lista.some((x) =>
-        norm(x.memberName) === norm(membro) &&
-        x.date === dt &&
-        Number(x.amount) === Number(amt)
-      );
-      if (!existe) {
-        lista.push({
-          id: item.id || (Date.now() + i),
-          ref: String(item.ref || item.invoice || ('FAT-' + (lista.length + 1))),
-          date: dt,
-          member: membro,
-          memberName: membro,
-          cliente: membro,
-          amount: Number.isFinite(amt) ? amt : 0,
-          method: String(item.method || item.metodo || 'Numerário'),
-          invoice: String(item.invoice || ('FAT-' + (lista.length + 1))),
-          status: String(item.status || 'Pago')
-        });
-      }
-    }
-
-    try {
-      if (typeof payments !== 'undefined' && Array.isArray(payments)) payments.forEach(add);
-    } catch (_) {}
-    if (Array.isArray(window.payments)) window.payments.forEach(add);
-    if (Array.isArray(window.pagamentos)) window.pagamentos.forEach(add);
-
-    try {
-      const sp = localStorage.getItem('kosmo_safe_pay');
-      if (sp) {
-        const p = JSON.parse(sp);
-        if (Array.isArray(p)) p.forEach(add);
-      }
-    } catch (_) {}
-
-    try {
-      const esp = localStorage.getItem(CHAVE_ESPELHO);
-      if (esp) {
-        const p = JSON.parse(esp);
-        if (Array.isArray(p)) p.forEach(add);
-      }
-    } catch (_) {}
-
-    try {
-      const kdRaw = localStorage.getItem('kosmo_data');
-      if (kdRaw) {
-        const kd = JSON.parse(kdRaw);
-        const raiz = (kd && kd.payload && typeof kd.payload === 'object') ? kd.payload : kd;
-        if (raiz && Array.isArray(raiz.payments)) raiz.payments.forEach(add);
-      }
-    } catch (_) {}
-
-    if (!lista.length) {
-      lerDaTabelaHistorico().forEach(add);
-    }
-
-    return lista;
+    const source = window.kosmoFilterDeleted('pagamentos', payments);
+    return source.map(function(item, index) {
+      const member = String(item.memberName || item.member || item.cliente || item.name || '');
+      return { ...item, memberName: member, ref: item.ref || item.invoice || ('FAT-' + (index + 1)) };
+    });
   }
 
   function sincronizarGlobaisEStorage(lista) {
@@ -15668,6 +15152,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         const consolidados = Array.from(mapaPorChave.values());
+        if (JSON.stringify(consolidados) === JSON.stringify(window.pendingRegistrations)) return consolidados;
         window.pendingRegistrations = consolidados;
         try { pendingRegistrations = consolidados; } catch (_) {}
 
