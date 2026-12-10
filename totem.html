@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt">
 <head>
+  <meta name="kosmo-revision" content="totem-fotos-ecra-aceso-v1">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ginásio KOSMO - Totem de Acesso Gigante</title>
@@ -414,9 +415,10 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <script>
-    const SB_URL = "https://ppomwvrtbudrhknjohf.supabase.co";
+    const SB_URL = "https://ppomwvrrtbudrhknjohf.supabase.co";
     const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBwb213dnJydGJ1ZHJoa25qb2hmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAzOTYwOTgsImV4cCI6MjEwNTk3MjA5OH0.Zfu1Nj5pcSOnV1k6v9PJxuxwdhAcO4SYtbKstBOZ5is";
 
+    const SB_LIB = window.supabase;
     var supabase = null;
     let membersCache = [];
     let attendanceCache = [];
@@ -425,8 +427,8 @@
     const scanner = document.getElementById('scanner-input');
 
     try {
-      if (window.supabase && window.supabase.createClient) {
-        supabase = window.supabase.createClient(SB_URL, SB_KEY, { db: { schema: 'kosmo' } });
+      if (SB_LIB && SB_LIB.createClient) {
+        supabase = SB_LIB.createClient(SB_URL, SB_KEY);
       }
     } catch (err) {
       console.warn("Supabase init:", err);
@@ -695,7 +697,7 @@
                 estado: aval.rotuloEstado
               };
             });
-            try { localStorage.setItem('kosmo_safe_m', JSON.stringify(membersCache)); } catch (_) {}
+            try { localStorage.setItem('kosmo_safe_m', JSON.stringify(membersCache, function (k, v) { return typeof v === 'string' && v.indexOf('data:') === 0 ? '' : v; })); } catch (_) {}
           }
           if (Array.isArray(payloadCloud.attendanceLogs)) {
             attendanceCache = payloadCloud.attendanceLogs;
@@ -928,7 +930,7 @@
         }).then(() => {});
       }
 
-      timerFeedback = setTimeout(restaurarPadrao, 4500);
+      timerFeedback = setTimeout(restaurarPadrao, 8000);
     }
 
     function restaurarPadrao() {
@@ -959,7 +961,7 @@
 <script>
 // <!-- KOSMO_TOTEM_OVAL_60S_RECEIVER -->
 (function() {
-  const TOTEM_HOLD_MS = 60000;
+  const TOTEM_HOLD_MS = 8000;
   const STORAGE_KEY = 'kosmo_totem_last_checkin_v1';
   const CHANNEL_NAME = 'kosmo_totem_channel_v1';
   const OVERLAY_ID = 'kosmo-totem-oval-overlay';
@@ -1682,7 +1684,7 @@
           if (Array.isArray(parsed)) {
             const limpos = parsed.filter((m) => !window.kosmoEstaExcluido('membros', m));
             if (limpos.length !== parsed.length) {
-              localStorage.setItem('kosmo_safe_m', JSON.stringify(limpos));
+              localStorage.setItem('kosmo_safe_m', JSON.stringify(limpos, function (k, v) { return typeof v === 'string' && v.indexOf('data:') === 0 ? '' : v; }));
             }
           }
         }
@@ -1691,6 +1693,101 @@
   }
 
   setInterval(purgarMembrosExcluidosNoTotem, 1500);
+})();
+</script>
+
+
+<script id="kosmo-totem-anexos-v1">
+(function () {
+  var fotos = null;
+  var aCarregar = false;
+
+  function fotoValida(m) {
+    var v = String((m && (m.foto || m.photo)) || '');
+    return v && v.indexOf('@att:') !== 0 ? v : '';
+  }
+
+  function aplicar() {
+    if (!fotos || !Array.isArray(membersCache)) return;
+    membersCache.forEach(function (m) {
+      if (!m) return;
+      var f = fotos[String(m.id || m.memberId || '')];
+      if (f && !fotoValida(m)) {
+        m.foto = f;
+        if ('photo' in m) m.photo = f;
+      }
+    });
+  }
+
+  function carregarFotos() {
+    if (aCarregar) return;
+    aCarregar = true;
+    var url = SB_URL + '/rest/v1/kosmo_data?select=payload&id=like.kosmo_att_*';
+    fetch(url, { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Accept-Profile': 'public' } })
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (rows) {
+        var mapa = {};
+        (rows || []).forEach(function (row) {
+          var p = (row && row.payload) || {};
+          if (p.memberId === undefined || p.memberId === null) return;
+          var f = String(p.foto || '');
+          if (f.indexOf('data:') === 0) mapa[String(p.memberId)] = f;
+        });
+        fotos = mapa;
+        aplicar();
+      })
+      .catch(function () {})
+      .then(function () { aCarregar = false; });
+  }
+
+  var checkinOriginal = window.processarCheckin;
+  if (typeof checkinOriginal === 'function') {
+    window.processarCheckin = function () {
+      if (fotos) aplicar(); else carregarFotos();
+      return checkinOriginal.apply(this, arguments);
+    };
+  }
+
+  var cloudOriginal = window.carregarDadosCloud;
+  if (typeof cloudOriginal === 'function') {
+    window.carregarDadosCloud = function () {
+      var resultado = cloudOriginal.apply(this, arguments);
+      if (resultado && typeof resultado.then === 'function') {
+        return resultado.then(function (r) { aplicar(); return r; });
+      }
+      aplicar();
+      return resultado;
+    };
+  }
+
+  var sentinela = null;
+  function manterEcraAceso() {
+    try {
+      if (navigator.wakeLock && (!sentinela || sentinela.released)) {
+        navigator.wakeLock.request('screen').then(function (s) { sentinela = s; }).catch(function () {});
+      }
+    } catch (_) {}
+  }
+
+  function iniciar() {
+    carregarFotos();
+    manterEcraAceso();
+    setInterval(aplicar, 2000);
+    setInterval(carregarFotos, 900000);
+    setInterval(manterEcraAceso, 20000);
+    ['click', 'keydown', 'touchstart'].forEach(function (ev) {
+      document.addEventListener(ev, manterEcraAceso, { passive: true });
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') {
+        manterEcraAceso();
+        aplicar();
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);
+  else iniciar();
 })();
 </script>
 
