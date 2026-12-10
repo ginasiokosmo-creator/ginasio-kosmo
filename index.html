@@ -1040,13 +1040,13 @@
                 <option value="Estudante">Estudante (2000$00)</option>
               </select>
             </div>
-            <div><label>Plano</label><select id="m-plan"></select></div>
+            <div><label>Plano</label><select id="m-plan" onchange="toggleStudentDocInternal()"></select></div>
             <div><label>Data de Ingresso</label><input type="date" id="m-join"></div>
             <div><label for="m-data-pagamento">Data de Pagamento</label><input type="date" id="m-data-pagamento"></div>
             <div><label>Foto de Perfil</label><input type="file" id="m-photo" accept="image/*"></div>
-            <div><label>Foto do BI / Documento</label><input type="file" id="m-doc-id" accept="image/*"></div>
-            <div id="m-box-student-doc" style="display: none; grid-column: 1 / -1;">
-              <label style="color: var(--primary);">Foto de Comprovativo de Estudante</label>
+            <div><label>Foto do Documento de Identificação (BI / CNI / Passaporte)</label><input type="file" id="m-doc-id" accept="image/*"></div>
+            <div id="m-box-student-doc" style="grid-column: 1 / -1;">
+              <label style="color: var(--primary);">Comprovativo Plano Casal / Estudante</label>
               <input type="file" id="m-student-doc" accept="image/*">
             </div>
           </div>
@@ -1915,23 +1915,22 @@
     }
 
     function toggleStudentDocInternal() {
-      const val = document.getElementById('m-occup').value;
-      const box = document.getElementById('m-box-student-doc');
+      const ocupacao = document.getElementById('m-occup')?.value || '';
       const planSelect = document.getElementById('m-plan');
-      if (val.includes('Estudante')) {
-        box.style.display = 'block';
+      if (!planSelect) return;
+      const box = document.getElementById('m-box-student-doc');
+      if (box) box.style.display = 'block';
+      if (/estudante/i.test(ocupacao)) {
         for (let i = 0; i < planSelect.options.length; i++) {
           if (planSelect.options[i].text.toLowerCase().includes('estudante')) {
             planSelect.selectedIndex = i;
             break;
           }
         }
-      } else {
-        box.style.display = 'none';
       }
     }
 
-    function updatePublicPriceSummary() {
+        function updatePublicPriceSummary() {
       const planName = document.getElementById('c-plan').value;
       const pl = plans.find(p => p.name === planName);
       const planPrice = pl ? pl.price : 2000;
@@ -2495,6 +2494,11 @@
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
+      ['m-photo', 'm-doc-id', 'm-student-doc'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+
 
       try { localStorage.setItem('kosmo_safe_m', JSON.stringify(members)); } catch (_) {}
       try {
@@ -3693,6 +3697,11 @@
             <div><strong>Ocupação:</strong> ${m.occup || '-'}</div>
             <div><strong>Validade / Data:</strong> ${m.date || m.joinDate || '-'}</div>
           </div>
+          ${(function () {
+            const docs = [];
+            if (m.docId) docs.push(['Documento de Identificação', m.docId]);
+            if (m.studentDoc) docs.push(['Comprovativo Casal / Estudante', m.studentDoc]);
+            return docs.length ? '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;font-size:0.72rem;">' + docs.map(function (d) { return '<a href="' + d[1] + '" target="_blank" style="flex:1;min-width:120px;border:1px solid #e2e8f0;border-radius:8px;padding:6px;text-align:center;color:#1971c2;text-decoration:none;"><img src="' + d[1] + '" alt="' + d[0] + '" style="width:100%;height:80px;object-fit:cover;border-radius:6px;margin-bottom:4px;">' + d[0] + '</a>'; }).join('') + '</div>' : '';
           <div style="text-align:right;">
             <button type="button" onclick="document.getElementById('${modalId}').style.display='none'" style="padding:8px 16px;background:#212529;color:#fff;border:none;border-radius:6px;cursor:pointer;">Fechar</button>
           </div>
