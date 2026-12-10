@@ -15011,7 +15011,11 @@ document.addEventListener('DOMContentLoaded', function() {
   function attRowId(memberId) { return 'kosmo_att_' + String(memberId).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120); }
   function normalizarGrupo(item, campos, ref) {
     const valores = campos.map(k => typeof item[k] === 'string' ? item[k] : '');
-    const valor = valores.some(v => v.startsWith('data:') || v === ref) ? ref : '';
+    // Mantém a referência enquanto o anexo existir, mesmo antes de a imagem ser carregada.
+    const id = idMembro(item);
+    const campo = ref === FOTO_REF ? 'foto' : 'doc';
+    const guardado = !!((refsPendentes[id] || {})[campo] || (attStore[id] || {})[campo]);
+    const valor = valores.some(v => v.startsWith('data:') || v === ref) || guardado ? ref : '';
     campos.forEach(k => { item[k] = valor; });
   }
   function separarAnexos(snap) {
@@ -15023,49 +15027,75 @@ document.addEventListener('DOMContentLoaded', function() {
     return snap;
   }
   function recolherAnexos(snap) {
+    // Só os anexos que mudaram são gravados: recomprimir todas as fotos em cada
+    // gravação era o que tornava o programa lento.
     const out = {};
     (snap.members || []).forEach(item => {
       if (!item || typeof item !== 'object') return;
+      const id = idMembro(item);
+      const guardado = attStore[id] || {};
       const foto = FOTO_CAMPOS.map(k => item[k]).find(v => typeof v === 'string' && v.startsWith('data:'));
       const doc = DOC_CAMPOS.map(k => item[k]).find(v => typeof v === 'string' && v.startsWith('data:'));
-      if (!foto && !doc) return;
-      const id = idMembro(item);
-      out[id] = out[id] || {};
-      if (foto) out[id].foto = foto;
-      if (doc) out[id].doc = doc;
+      const novo = {};
+      if (foto && foto !== guardado.foto) novo.foto = foto;
+      if (doc && doc !== guardado.doc) novo.doc = doc;
+      if (novo.foto || novo.doc) out[id] = novo;
     });
     return out;
   }
+  // Anexos que a ficha do membro referencia mas que ainda não chegaram da nuvem.
+  const refsPendentes = {};
   function aplicarAnexos() {
     (window.members || []).forEach(item => {
       if (!item || typeof item !== 'object') return;
-      const att = attStore[idMembro(item)] || {};
-      if ((item.foto || item.photo) === FOTO_REF) { const v = att.foto || ''; FOTO_CAMPOS.forEach(k => { item[k] = v; }); }
-      if ((item.docPhoto || item.biPhoto || item.documento || item.docId) === DOC_REF) { const v = att.doc || ''; DOC_CAMPOS.forEach(k => { item[k] = v; }); }
+      const id = idMembro(item);
+      const att = attStore[id] || {};
+      if ((item.foto || item.photo) === FOTO_REF) {
+        if (att.foto) FOTO_CAMPOS.forEach(k => { item[k] = att.foto; });
+        else { (refsPendentes[id] || (refsPendentes[id] = {})).foto = true; FOTO_CAMPOS.forEach(k => { item[k] = ''; }); }
+      }
+      if ((item.docPhoto || item.biPhoto || item.documento || item.docId) === DOC_REF) {
+        if (att.doc) DOC_CAMPOS.forEach(k => { item[k] = att.doc; });
+        else { (refsPendentes[id] || (refsPendentes[id] = {})).doc = true; DOC_CAMPOS.forEach(k => { item[k] = ''; }); }
+      }
     });
+  }
+  // Alguns ficheiros chegam como "application/octet-stream" apesar de serem imagens.
+  // Sem corrigir o tipo ficavam com megabytes e atrasavam a abertura do programa.
+  function normalizarImagem(src) {
+    if (typeof src !== 'string' || !src.startsWith('data:')) return '';
+    if (src.startsWith('data:image/')) return src;
+    const virgula = src.indexOf(',');
+    if (virgula < 0) return '';
+    const inicio = src.slice(virgula + 1, virgula + 9);
+    const tipos = { iVBORw0KG: 'image/png', '/9j/': 'image/jpeg', R0lGOD: 'image/gif', UklGR: 'image/webp' };
+    const marca = Object.keys(tipos).find(m => inicio.startsWith(m));
+    return marca ? 'data:' + tipos[marca] + ';base64,' + src.slice(virgula + 1) : '';
   }
   function comprimir(src, maxDim, qualidade) {
     return new Promise(resolve => {
-      if (typeof src !== 'string' || !src.startsWith('data:image/')) { resolve(src || ''); return; }
+      const imagem = normalizarImagem(src);
+      if (!imagem) { resolve(typeof src === 'string' ? src : ''); return; }
       try {
         const img = new Image();
         img.onload = () => {
           try {
             let w = img.naturalWidth, h = img.naturalHeight;
-            if (!w || !h) { resolve(src); return; }
+            if (!w || !h) { resolve(imagem); return; }
             if (w > maxDim || h > maxDim) {
               if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; } else { w = Math.round((w * maxDim) / h); h = maxDim; }
             }
             const canvas = document.createElement('canvas');
             canvas.width = w; canvas.height = h;
             canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-            const out = canvas.toDataURL('image/jpeg', qualidade);
-            resolve(out && out.length < src.length ? out : src);
-          } catch (_) { resolve(src); }
+            let out = canvas.toDataURL('image/jpeg', qualidade);
+            if (out.length > 140000) out = canvas.toDataURL('image/jpeg', 0.42);
+            resolve(out && out.length < imagem.length ? out : imagem);
+          } catch (_) { resolve(imagem); }
         };
-        img.onerror = () => resolve(src);
-        img.src = src;
-      } catch (_) { resolve(src); }
+        img.onerror = () => resolve(imagem);
+        img.src = imagem;
+      } catch (_) { resolve(imagem); }
     });
   }
   async function lerAnexos() {
@@ -15083,8 +15113,8 @@ document.addEventListener('DOMContentLoaded', function() {
       const job = pendentes[memberId];
       const atual = attStore[memberId] || {};
       const next = { foto: atual.foto || '', doc: atual.doc || '' };
-      if (job.foto) next.foto = await comprimir(job.foto, 460, 0.6);
-      if (job.doc) next.doc = await comprimir(job.doc, 900, 0.55);
+      if (job.foto) next.foto = await comprimir(job.foto, 420, 0.55);
+      if (job.doc) next.doc = await comprimir(job.doc, 820, 0.5);
       const body = { memberId: memberId, foto: next.foto, doc: next.doc };
       const { error } = await supabaseClient.from('kosmo_data').upsert({ id: attRowId(memberId), payload: body, updated_at: new Date().toISOString() }, { onConflict: 'id' });
       if (error) throw new Error('Não foi possível guardar a imagem do membro: ' + error.message);
@@ -15102,6 +15132,27 @@ document.addEventListener('DOMContentLoaded', function() {
   async function apagarAnexos(memberId) {
     delete attStore[String(memberId)];
     try { await supabaseClient.from('kosmo_data').delete().eq('id', attRowId(memberId)); } catch (_) { /* Sem anexos guardados. */ }
+  }
+  function atualizarAnexos() {
+    aplicarAnexos();
+    if (typeof renderAll === 'function') renderAll();
+  }
+  let compactacaoAnexos = 0;
+  async function compactarAnexosPesados() {
+    // Fotos ou documentos antigos com vários megabytes atrasavam a abertura do programa.
+    if (compactacaoAnexos || !supabaseClient) return;
+    const pesados = Object.keys(attStore).filter(id => {
+      const att = attStore[id] || {};
+      return (att.foto || '').length > 160000 || (att.doc || '').length > 320000;
+    });
+    if (!pesados.length) return;
+    compactacaoAnexos = 1;
+    const pendentes = {};
+    pesados.forEach(id => { pendentes[id] = { foto: attStore[id].foto || '', doc: attStore[id].doc || '' }; });
+    try {
+      await gravarAnexos(pendentes);
+      atualizarAnexos();
+    } catch (_) { /* Tenta na próxima abertura. */ }
   }
   // ---- Cache local descartável ----
   function cache() {
@@ -15146,7 +15197,7 @@ document.addEventListener('DOMContentLoaded', function() {
     badge('error', 'Não sincronizado: ' + (error.message || 'Falha de ligação'));
   }
   badge('saving', 'A carregar dados do Supabase...');
-  const ready = Promise.all([read(), lerAnexos().catch(error => { console.warn('Anexos indisponíveis:', error.message); })]).then(([row]) => {
+  const ready = read().then(row => {
     initialized = true;
     window.kosmoCloudLoaded = true;
     receive(row.payload);
@@ -15154,6 +15205,18 @@ document.addEventListener('DOMContentLoaded', function() {
     return row;
   }).catch(error => { window.kosmoCloudLoaded = false; report(error); throw error; });
   ready.catch(() => {});
+  // As fotos e documentos chegam depois da lista: o programa abre primeiro
+  // e não espera por vários megabytes de imagens.
+  let anexosCarregados = false;
+  const anexos = ready.then(() => lerAnexos()).then(() => {
+    anexosCarregados = true;
+    atualizarAnexos();
+    compactarAnexosPesados();
+  }).catch(error => {
+    anexosCarregados = true;
+    console.warn('Anexos indisponíveis:', error.message);
+  });
+  anexos.catch(() => {});
   function enqueue(task) {
     const work = queue.catch(() => {}).then(task);
     queue = work;
@@ -15184,6 +15247,8 @@ document.addEventListener('DOMContentLoaded', function() {
   }
   function save() {
     if (!window.currentUser) return ready;
+    // Sem os anexos carregados uma gravação apagaria as referências das fotos.
+    if (!anexosCarregados) return anexos.then(() => save());
     const snap = window.kosmoSnapshot();
     const pendentesAnexos = recolherAnexos(snap);
     const desired = separarAnexos(M.clone(snap));
@@ -15229,7 +15294,7 @@ document.addEventListener('DOMContentLoaded', function() {
     refreshing = enqueue(async () => {
       if (!initialized) await ready.catch(() => {});
       const row = await read();
-      if (anexosEmFalta(row.payload)) await lerAnexos().catch(() => {});
+      if (anexosEmFalta(row.payload)) lerAnexos().then(atualizarAnexos).catch(() => {});
       initialized = true;
       window.kosmoCloudLoaded = true;
       receive(row.payload);
