@@ -1669,6 +1669,19 @@
     };
 
     async function saveAll(skipCloud = false) {
+      try {
+        if (Array.isArray(window.expenses)) expenses = window.expenses;
+        if (Array.isArray(window.salaries)) salaries = window.salaries;
+        if (Array.isArray(window.payments)) payments = window.payments;
+        if (Array.isArray(window.pendingRegistrations)) pendingRegistrations = window.pendingRegistrations;
+        if (Array.isArray(window.turnos)) turnos = window.turnos;
+        if (Array.isArray(window.punches)) punches = window.punches;
+        if (Array.isArray(window.maints)) maints = window.maints;
+        if (Array.isArray(window.products)) products = window.products;
+        if (Array.isArray(window.plans)) plans = window.plans;
+        if (Array.isArray(window.staffs)) staffs = window.staffs;
+        if (Array.isArray(window.members)) members = window.members;
+      } catch (_) {}
       localStorage.setItem('kosmo_safe_m', JSON.stringify(members));
       localStorage.setItem('kosmo_safe_pendings', JSON.stringify(pendingRegistrations));
       localStorage.setItem('kosmo_safe_p', JSON.stringify(plans));
@@ -2406,7 +2419,7 @@
       get: origInnerHTMLDesc.get,
       set: function(val) {
         try {
-          if (this && (this.tagName === 'TBODY' || (this.id && /central|pending|arquivos|table/i.test(this.id)))) {
+          if (this && this.tagName) {
             if (kosmoUsuarioDigitando() && this.contains && this.contains(document.activeElement)) {
               return;
             }
@@ -3378,6 +3391,19 @@
     }
 
     function renderAll() {
+      try {
+        if (Array.isArray(window.expenses)) expenses = window.expenses;
+        if (Array.isArray(window.salaries)) salaries = window.salaries;
+        if (Array.isArray(window.payments)) payments = window.payments;
+        if (Array.isArray(window.pendingRegistrations)) pendingRegistrations = window.pendingRegistrations;
+        if (Array.isArray(window.turnos)) turnos = window.turnos;
+        if (Array.isArray(window.punches)) punches = window.punches;
+        if (Array.isArray(window.maints)) maints = window.maints;
+        if (Array.isArray(window.products)) products = window.products;
+        if (Array.isArray(window.plans)) plans = window.plans;
+        if (Array.isArray(window.staffs)) staffs = window.staffs;
+        if (Array.isArray(window.members)) members = window.members;
+      } catch (_) {}
       try { aplicarBloqueioFotosStaff(); } catch (_) {}
       updateDashboard();
       renderMembers();
