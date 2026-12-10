@@ -3815,12 +3815,28 @@
       } catch (_) {}
     };
 
-    window.kosmoEstaExcluido = function(colecao, item) {
+   window.kosmoEstaExcluido = function(colecao, item) {
       try {
         const k = kosmoChaveItem(item);
         if (!k) return false;
         const lista = kosmoCarregarTombstones();
-        return lista.some(x => x && x.col === String(colecao || 'geral') && x.key === k);
+        const col = String(colecao || 'geral');
+        const aliases = {
+          despesas: ['despesas', 'expenses', 'geral'],
+          expenses: ['expenses', 'despesas', 'geral'],
+          salarios: ['salarios', 'salaries', 'geral'],
+          salaries: ['salaries', 'salarios', 'geral'],
+          pagamentos: ['pagamentos', 'payments', 'geral'],
+          payments: ['payments', 'pagamentos', 'geral'],
+          turnos: ['turnos', 'turn_reports', 'geral'],
+          mensagens: ['mensagens', 'messages', 'geral'],
+          pendentes: ['pendentes', 'pendingRegistrations', 'geral'],
+          pendingRegistrations: ['pendingRegistrations', 'pendentes', 'geral'],
+          vendas: ['vendas', 'sales', 'geral'],
+          sales: ['sales', 'vendas', 'geral']
+        };
+        const colsPermitidas = aliases[col] || [col, 'geral'];
+        return lista.some(x => x && colsPermitidas.includes(String(x.col || '')) && x.key === k);
       } catch (_) {
         return false;
       }
