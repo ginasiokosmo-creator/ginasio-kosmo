@@ -1957,6 +1957,14 @@
     };
     window.kosmoCleanCloudPayload = function(payload) {
       window.kosmoMergeDeletionState(payload.deletedTombstones);
+      if (payload && payload.staffPermissions && typeof payload.staffPermissions === 'object') {
+        window.kosmoStaffPermissions = window.kosmoStaffPermissions || {};
+        Object.keys(payload.staffPermissions).forEach(function (k) {
+          var remoto = payload.staffPermissions[k];
+          if (remoto && typeof remoto === 'object') window.kosmoStaffPermissions[k] = remoto;
+        });
+        try { localStorage.setItem('kosmo_safe_staff_permissions', JSON.stringify(window.kosmoStaffPermissions)); } catch (_) {}
+      }
       const categories = {"members":"membros","pendingRegistrations":"pendentes","plans":"plans","products":"products","payments":"pagamentos","expenses":"despesas","salaries":"salarios","maints":"maints","punches":"punches","staffs":"staffs","turnos":"turnos","turnReports":"turnos","sales":"vendas","sentMessages":"mensagens","shiftClosings":"shiftClosings"};
       Object.keys(categories).forEach(function(key) {
         if (Array.isArray(payload[key])) payload[key] = window.kosmoFilterDeleted(categories[key], payload[key]);
@@ -1970,7 +1978,8 @@
         sales: window.kosmoSales || [],
         sentMessages: window.kosmoSentMessages || [],
         shiftClosings: window.shiftClosings || [],
-        deletedTombstones: JSON.parse(localStorage.getItem('kosmo_deleted_tombstones_v1') || '[]')
+        deletedTombstones: JSON.parse(localStorage.getItem('kosmo_deleted_tombstones_v1') || '[]'),
+        staffPermissions: window.kosmoStaffPermissions || {}
       };
     };
     window.kosmoPruneAllCollections = function() {
@@ -7569,7 +7578,16 @@ document.addEventListener('click', function(ev) {
         if (r === 'admin' || r === 'administrador' || u === 'admin') return true;
       }
     } catch (e) {}
-    return true;
+    try {
+      const atual = (typeof window.currentUser === 'object' && window.currentUser) ? window.currentUser : null;
+      if (atual) {
+        const papel = String(atual.role || atual.perfil || '').toLowerCase();
+        const conta = String(atual.user || atual.username || '').toLowerCase();
+        return papel.indexOf('admin') >= 0 || conta === 'admin';
+      }
+    } catch (e) {}
+    const rodape = document.querySelector('.sidebar-footer, #logged-role, .user-role');
+    return ((rodape && rodape.innerText) || '').toUpperCase().indexOf('ADMIN') >= 0;
   }
 
   function ensureStaffListRef() {
@@ -15729,6 +15747,140 @@ document.addEventListener('DOMContentLoaded', function() {
   } else {
     document.addEventListener('DOMContentLoaded', function () { setTimeout(window.kosmoRenderPainel, 300); });
   }
+})();
+</script>
+<script id="kosmo-correcoes-v7">
+(function () {
+  var MODULOS = ['dashboard','membros','pendentes','checkins','planos','cartao','turnos','pagamentos','despesas','salarios','loja','manutencao','chat','picaponto','colaboradores','backup'];
+  var COLECOES = { members: 'membros', pendingRegistrations: 'pendentes', plans: 'plans', products: 'products', payments: 'pagamentos', expenses: 'despesas', salaries: 'salarios', maints: 'maints', punches: 'punches', staffs: 'staffs', turnos: 'turnos', sales: 'vendas', sentMessages: 'mensagens', shiftClosings: 'shiftClosings' };
+
+  window.kosmoEhAdmin = function () {
+    try {
+      var u = (window.currentUser && typeof window.currentUser === 'object') ? window.currentUser : null;
+      if (u) {
+        var papel = String(u.role || u.perfil || '').toLowerCase();
+        var conta = String(u.user || u.username || '').toLowerCase();
+        return papel.indexOf('admin') >= 0 || conta.indexOf('admin') >= 0;
+      }
+    } catch (e) {}
+    var el = document.querySelector('.sidebar-footer, #logged-role, .user-role');
+    return ((el && el.innerText) || '').toUpperCase().indexOf('ADMIN') >= 0;
+  };
+
+  window.kosmoAplicarPermissoesStaff = function () {
+    var mapa = window.kosmoStaffPermissions || {};
+    var lista = Array.isArray(window.staffs) ? window.staffs : [];
+    for (var i = 0; i < lista.length; i++) {
+      var st = lista[i];
+      if (!st || typeof st !== 'object') continue;
+      var conta = String(st.user || st.username || '').trim().toLowerCase();
+      var nome = String(st.name || st.nome || '').trim();
+      var entrada = (conta && mapa[conta]) || (nome && mapa[nome]) || null;
+      if (entrada && typeof entrada === 'object') {
+        st.permissions = MODULOS.filter(function (mod) { return !!entrada[mod]; });
+      }
+    }
+  };
+
+  var abrirOriginal = window.kosmoOpenStaffModal;
+  if (typeof abrirOriginal === 'function') {
+    window.kosmoOpenStaffModal = function () {
+      if (!window.kosmoEhAdmin()) { alert('Apenas o administrador pode editar as funcoes dos colaboradores.'); return; }
+      try { window.kosmoAplicarPermissoesStaff(); } catch (e) {}
+      return abrirOriginal.apply(this, arguments);
+    };
+  }
+
+  var guardarOriginal = window.kosmoSaveStaffModal;
+  if (typeof guardarOriginal === 'function') {
+    window.kosmoSaveStaffModal = async function () {
+      if (!window.kosmoEhAdmin()) { alert('Apenas o administrador pode editar as funcoes dos colaboradores.'); return; }
+      await guardarOriginal.apply(this, arguments);
+      var lista = Array.isArray(window.staffs) ? window.staffs : [];
+      var idx = Number((document.getElementById('kosmo-st-edit-idx') || {}).value);
+      var st = lista[idx];
+      if (!st) return;
+      var escolhidas = Array.isArray(st.permissions) ? st.permissions : [];
+      var entrada = {};
+      MODULOS.forEach(function (m) { entrada[m] = escolhidas.indexOf(m) >= 0; });
+      var mapa = window.kosmoStaffPermissions || {};
+      var conta = String(st.user || st.username || '').trim().toLowerCase();
+      var nome = String(st.name || '').trim();
+      if (conta) mapa[conta] = entrada;
+      if (nome) mapa[nome] = entrada;
+      window.kosmoStaffPermissions = mapa;
+      window.staffPermissions = mapa;
+      try { localStorage.setItem('kosmo_safe_staff_permissions', JSON.stringify(mapa)); } catch (e) {}
+      try { window.kosmoAplicarPermissoesStaff(); } catch (e) {}
+      if (typeof window.kosmoNotifyChange === 'function') window.kosmoNotifyChange();
+      if (typeof window.saveAll === 'function') { try { var pr = window.saveAll(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
+    };
+  }
+
+  function chaveRegisto(it) {
+    if (!it || typeof it !== 'object') return '';
+    var id = String(it.id == null ? '' : it.id).trim();
+    if (id) return 'id:' + id;
+    var cod = String(it.barcode || it.codigo || it.ref || it.invoice || '').trim().toLowerCase();
+    if (cod) return 'bc:' + cod;
+    var nome = String(it.name || it.nome || it.memberName || it.member || it.description || it.descricao || '').trim().toLowerCase();
+    var data = String(it.date || it.dataPt || it.data || '').trim().toLowerCase();
+    var valor = String(it.amount != null ? it.amount : (it.value != null ? it.value : (it.valor != null ? it.valor : (it.total == null ? '' : it.total))));
+    return 'sig:' + [nome, data, valor].filter(Boolean).join('|');
+  }
+
+  function mapaDeRegistos() {
+    var snap = {};
+    try { snap = window.kosmoSnapshot() || {}; } catch (e) { return {}; }
+    var mapa = {};
+    Object.keys(COLECOES).forEach(function (chaveCol) {
+      var arr = Array.isArray(snap[chaveCol]) ? snap[chaveCol] : [];
+      arr.forEach(function (it) {
+        var c = chaveRegisto(it);
+        if (c) mapa[COLECOES[chaveCol] + '|' + c] = { col: COLECOES[chaveCol], item: it };
+      });
+    });
+    return mapa;
+  }
+
+  var marcarOriginal = window.kosmoMarcarExcluido;
+  window.kosmoMarcarExcluido = function (col, item) {
+    var r = (typeof marcarOriginal === 'function') ? marcarOriginal.apply(this, arguments) : null;
+    try { if (typeof window.saveAll === 'function') { var p = window.saveAll(); if (p && p.catch) p.catch(function () {}); } } catch (e) {}
+    return r;
+  };
+
+  function protegerEliminacao(nome) {
+    var original = window[nome];
+    if (typeof original !== 'function' || original.__kosmoProtegido) return;
+    var nova = function () {
+      if (!window.kosmoEhAdmin()) { alert('Apenas o administrador pode eliminar registos ou ficheiros.'); return; }
+      var antes = mapaDeRegistos();
+      var resultado = original.apply(this, arguments);
+      try {
+        var depois = mapaDeRegistos();
+        var removeu = false;
+        Object.keys(antes).forEach(function (k) {
+          if (!depois[k]) {
+            if (typeof marcarOriginal === 'function') marcarOriginal(antes[k].col, antes[k].item);
+            removeu = true;
+          }
+        });
+        if (removeu && typeof window.saveAll === 'function') { var p = window.saveAll(); if (p && p.catch) p.catch(function () {}); }
+      } catch (e) {}
+      return resultado;
+    };
+    nova.__kosmoProtegido = true;
+    window[nome] = nova;
+  }
+
+  ['deleteMember','deleteProduct','removerPlanoKosmo','kosmoAdminDeletePayment','kosmoDeleteFolderRecord','kosmoAdminDeleteAny','kosmoDeleteSaleRecord','kosmoDeleteStaffMember','kosmoCentralEliminarItem','kosmoDeleteCategoryOnly','kosmoDeleteChatFeedMsg'].forEach(protegerEliminacao);
+
+  if (typeof window.kosmoOnStateChange === 'function') {
+    window.kosmoOnStateChange(function () { try { window.kosmoAplicarPermissoesStaff(); } catch (e) {} });
+  }
+  setTimeout(function () { try { window.kosmoAplicarPermissoesStaff(); } catch (e) {} }, 1000);
+  setTimeout(function () { try { window.kosmoAplicarPermissoesStaff(); } catch (e) {} }, 2600);
 })();
 </script>
 </body>
