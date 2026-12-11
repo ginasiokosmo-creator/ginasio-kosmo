@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt">
 <head>
-  <meta name="kosmo-revision" content="totem-fotos-ecra-aceso-v1">
+  <meta name="kosmo-revision" content="totem-fotos-checkin-v4">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ginásio KOSMO - Totem de Acesso Gigante</title>
@@ -1697,101 +1697,6 @@
 </script>
 
 
-<script id="kosmo-totem-anexos-v1">
-(function () {
-  var fotos = null;
-  var aCarregar = false;
-
-  function fotoValida(m) {
-    var v = String((m && (m.foto || m.photo)) || '');
-    return v && v.indexOf('@att:') !== 0 ? v : '';
-  }
-
-  function aplicar() {
-    if (!fotos || !Array.isArray(membersCache)) return;
-    membersCache.forEach(function (m) {
-      if (!m) return;
-      var f = fotos[String(m.id || m.memberId || '')];
-      if (f && !fotoValida(m)) {
-        m.foto = f;
-        if ('photo' in m) m.photo = f;
-      }
-    });
-  }
-
-  function carregarFotos() {
-    if (aCarregar) return;
-    aCarregar = true;
-    var url = SB_URL + '/rest/v1/kosmo_data?select=payload&id=like.kosmo_att_*';
-    fetch(url, { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Accept-Profile': 'public' } })
-      .then(function (r) { return r.ok ? r.json() : []; })
-      .then(function (rows) {
-        var mapa = {};
-        (rows || []).forEach(function (row) {
-          var p = (row && row.payload) || {};
-          if (p.memberId === undefined || p.memberId === null) return;
-          var f = String(p.foto || '');
-          if (f.indexOf('data:') === 0) mapa[String(p.memberId)] = f;
-        });
-        fotos = mapa;
-        aplicar();
-      })
-      .catch(function () {})
-      .then(function () { aCarregar = false; });
-  }
-
-  var checkinOriginal = window.processarCheckin;
-  if (typeof checkinOriginal === 'function') {
-    window.processarCheckin = function () {
-      if (fotos) aplicar(); else carregarFotos();
-      return checkinOriginal.apply(this, arguments);
-    };
-  }
-
-  var cloudOriginal = window.carregarDadosCloud;
-  if (typeof cloudOriginal === 'function') {
-    window.carregarDadosCloud = function () {
-      var resultado = cloudOriginal.apply(this, arguments);
-      if (resultado && typeof resultado.then === 'function') {
-        return resultado.then(function (r) { aplicar(); return r; });
-      }
-      aplicar();
-      return resultado;
-    };
-  }
-
-  var sentinela = null;
-  function manterEcraAceso() {
-    try {
-      if (navigator.wakeLock && (!sentinela || sentinela.released)) {
-        navigator.wakeLock.request('screen').then(function (s) { sentinela = s; }).catch(function () {});
-      }
-    } catch (_) {}
-  }
-
-  function iniciar() {
-    carregarFotos();
-    manterEcraAceso();
-    setInterval(aplicar, 2000);
-    setInterval(carregarFotos, 900000);
-    setInterval(manterEcraAceso, 20000);
-    ['click', 'keydown', 'touchstart'].forEach(function (ev) {
-      document.addEventListener(ev, manterEcraAceso, { passive: true });
-    });
-    document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'visible') {
-        manterEcraAceso();
-        aplicar();
-      }
-    });
-  }
-
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);
-  else iniciar();
-})();
-</script>
-
-
 <script id="kosmo-totem-checkins-v1">
 (function () {
   var ultimoRegisto = { chave: '', ts: 0 };
@@ -1870,6 +1775,203 @@
       return resultado;
     };
   }
+})();
+</script>
+
+
+<script id="kosmo-totem-anexos-v2">
+(function () {
+  var fotos = null;
+  var aCarregar = false;
+  var emCurso = {};
+
+  function lerFoto(p) {
+    var corpo = p || {};
+    var campos = corpo.campos || {};
+    var v = String(corpo.foto || corpo.photo || campos.foto || '');
+    return v.indexOf('data:') === 0 ? v : '';
+  }
+
+  function chave(m) {
+    if (!m) return '';
+    var v = m.id !== undefined && m.id !== null ? m.id : m.memberId;
+    return v === undefined || v === null ? '' : String(v);
+  }
+
+  function fotoNoMapa(m) {
+    if (!fotos) return '';
+    return fotos[chave(m)] || '';
+  }
+
+  // Qualquer leitura de foto no totem passa por aqui, por isso a lista carregada
+  // serve mesmo quando o registo do sócio só tem a marca "@att:foto".
+  var obterOriginal = window.obterFotoMembroTotem;
+  window.obterFotoMembroTotem = function (m) {
+    var direta = typeof obterOriginal === 'function' ? String(obterOriginal(m) || '') : '';
+    if (direta && direta.indexOf('@att:') !== 0 && direta.length > 10) return direta;
+    return fotoNoMapa(m);
+  };
+
+  function aplicar() {
+    if (!fotos || !Array.isArray(membersCache)) return;
+    membersCache.forEach(function (m) {
+      if (!m) return;
+      var f = fotoNoMapa(m);
+      if (!f) return;
+      var atual = String(m.foto || m.photo || '');
+      if (!atual || atual.indexOf('@att:') === 0) {
+        m.foto = f;
+        if ('photo' in m) m.photo = f;
+      }
+    });
+  }
+
+  function carregarFotos() {
+    if (aCarregar) return;
+    aCarregar = true;
+    var url = SB_URL + '/rest/v1/kosmo_data?select=payload&id=like.kosmo_att_*';
+    fetch(url, { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Accept-Profile': 'public' } })
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (rows) {
+        var mapa = {};
+        (rows || []).forEach(function (row) {
+          var p = (row && row.payload) || {};
+          if (p.memberId === undefined || p.memberId === null) return;
+          var f = lerFoto(p);
+          if (f) mapa[String(p.memberId)] = f;
+        });
+        fotos = mapa;
+        aplicar();
+      })
+      .catch(function () {})
+      .then(function () { aCarregar = false; });
+  }
+
+  // A equipa é carregada da nuvem com a fotografia, para o pica-ponto de entrada e de
+  // saída mostrar sempre o rosto do funcionário.
+  function carregarStaffs() {
+    var url = SB_URL + '/rest/v1/kosmo_data?select=payload&id=eq.main_state';
+    fetch(url, { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Accept-Profile': 'public' } })
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (rows) {
+        var p = rows && rows[0] && rows[0].payload;
+        if (!p) return;
+        var lista = Array.isArray(p.staffs) ? p.staffs : (Array.isArray(p.staff) ? p.staff : []);
+        if (!lista.length) return;
+        window.staffs = lista;
+        try { localStorage.setItem('kosmo_safe_st', JSON.stringify(lista)); } catch (_) {}
+      })
+      .catch(function () {});
+  }
+
+  function carregarFotoMembro(m) {
+    var id = chave(m);
+    if (!id) return Promise.resolve('');
+    var noMapa = fotoNoMapa(m);
+    if (noMapa) return Promise.resolve(noMapa);
+    if (emCurso[id]) return emCurso[id];
+    var url = SB_URL + '/rest/v1/kosmo_data?select=payload&id=in.(kosmo_att_' + id + ',kosmo_att_' + id + '_foto)';
+    emCurso[id] = fetch(url, { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Accept-Profile': 'public' } })
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (rows) {
+        var f = '';
+        (rows || []).forEach(function (row) { if (!f) f = lerFoto((row && row.payload) || {}); });
+        if (f) { fotos = fotos || {}; fotos[id] = f; }
+        return f;
+      })
+      .catch(function () { return ''; })
+      .then(function (f) { delete emCurso[id]; return f; });
+    return emCurso[id];
+  }
+
+  function repintar(m) {
+    var f = String((m && (m.foto || m.photo)) || '');
+    if (f.indexOf('data:') !== 0) return;
+    var oval = document.getElementById('oval-photo');
+    if (oval) { oval.src = f; oval.style.display = 'block'; oval.style.opacity = '1'; }
+    var iniciais = document.getElementById('oval-initials');
+    if (iniciais) iniciais.style.display = 'none';
+    var caixa = document.getElementById('photo-box');
+    if (caixa) caixa.innerHTML = '<img src="' + f + '" class="member-img" alt="' + String(m.name || '').replace(/"/g, '') + '">';
+  }
+
+  function membroEmEcra() {
+    var el = document.getElementById('m-nome');
+    var nome = el ? String(el.textContent || '').trim() : '';
+    if (!nome || !Array.isArray(membersCache)) return null;
+    for (var i = 0; i < membersCache.length; i++) {
+      var m = membersCache[i];
+      if (m && String(m.name || m.nome || '').trim() === nome) return m;
+    }
+    return null;
+  }
+
+  function garantirFotoDoCheckin() {
+    var m = membroEmEcra();
+    if (!m) return Promise.resolve(false);
+    if (String(m.foto || m.photo || '').indexOf('data:') === 0) { repintar(m); return Promise.resolve(true); }
+    return carregarFotoMembro(m).then(function (f) {
+      if (!f) return false;
+      m.foto = f;
+      if ('photo' in m) m.photo = f;
+      repintar(m);
+      return true;
+    });
+  }
+
+  var checkinOriginal = window.processarCheckin;
+  if (typeof checkinOriginal === 'function') {
+    window.processarCheckin = function () {
+      if (fotos) aplicar(); else carregarFotos();
+      var resultado = checkinOriginal.apply(this, arguments);
+      Promise.resolve(resultado).then(garantirFotoDoCheckin).catch(function () {});
+      return resultado;
+    };
+  }
+
+  var cloudOriginal = window.carregarDadosCloud;
+  if (typeof cloudOriginal === 'function') {
+    window.carregarDadosCloud = function () {
+      var resultado = cloudOriginal.apply(this, arguments);
+      if (resultado && typeof resultado.then === 'function') {
+        return resultado.then(function (r) { aplicar(); return r; });
+      }
+      aplicar();
+      return resultado;
+    };
+  }
+
+  var sentinela = null;
+  function manterEcraAceso() {
+    try {
+      if (navigator.wakeLock && (!sentinela || sentinela.released)) {
+        navigator.wakeLock.request('screen').then(function (s) { sentinela = s; }).catch(function () {});
+      }
+    } catch (_) {}
+  }
+
+  function iniciar() {
+    carregarFotos();
+    carregarStaffs();
+    manterEcraAceso();
+    setInterval(aplicar, 2000);
+    setInterval(carregarFotos, 900000);
+    setInterval(carregarStaffs, 600000);
+    setInterval(manterEcraAceso, 20000);
+    ['click', 'keydown', 'touchstart'].forEach(function (ev) {
+      document.addEventListener(ev, manterEcraAceso, { passive: true });
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') {
+        manterEcraAceso();
+        aplicar();
+        carregarStaffs();
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);
+  else iniciar();
 })();
 </script>
 
