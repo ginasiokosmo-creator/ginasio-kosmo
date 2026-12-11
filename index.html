@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt">
 <head>
-  <meta name="kosmo-revision" content="fichas-sem-bloqueio-v13">
+  <meta name="kosmo-revision" content="cartao-layout-v15">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ginásio KOSMO - Gestão Integrada</title>
@@ -16406,6 +16406,48 @@ window.atualizarPendentesManual = async function (event) {
 
   function preview() { return document.getElementById('digital-card-container'); }
 
+  var ESTILO_ID = 'kosmo-card-layout-v2';
+
+  // Cartão mais compacto: fotografia e nome maiores, restantes dados menores que o nome.
+  function aplicarEstilo() {
+    if (document.getElementById(ESTILO_ID)) return;
+    var estilo = document.createElement('style');
+    estilo.id = ESTILO_ID;
+    estilo.textContent = [
+      '@media screen {',
+      '#digital-card-container .kosmo-card-shell { width: 434px; max-width: 434px; padding: 16px 18px 18px; gap: 6px; margin: 12px auto 10px; }',
+      '#digital-card-container .kosmo-card-logo-oval, #digital-card-container .kosmo-card-logo-oval img { width: 148px !important; height: 66px !important; }',
+      '#digital-card-container .kosmo-card-official-title { font-size: 0.78rem; padding-bottom: 5px; }',
+      '#digital-card-container .kosmo-card-main-row { gap: 13px; }',
+      '#digital-card-container .kosmo-card-avatar, #digital-card-container .kosmo-card-avatar img { width: 116px !important; height: 116px !important; min-width: 116px !important; max-width: 116px !important; max-height: 116px !important; }',
+      '#digital-card-container .kosmo-card-avatar span { font-size: 2.2rem; }',
+      '#digital-card-container .kosmo-card-name { font-size: 1.32rem; line-height: 1.14; margin-bottom: 5px; }',
+      '#digital-card-container .kosmo-card-meta-grid { font-size: 0.7rem; padding: 6px 9px; gap: 3px 10px; }',
+      '#digital-card-container .kosmo-card-barcode-box { padding: 6px 10px 5px; }',
+      '#digital-card-container .kosmo-card-barcode-code { font-size: 0.96rem; letter-spacing: 2.4px; margin-top: 2px; }',
+      '#digital-card-container .kosmo-card-actions { max-width: 434px; margin-top: 10px; }',
+      '}',
+    ].join('\n');
+    document.head.appendChild(estilo);
+  }
+
+  // O painel desenha o código de barras pequeno; aqui ocupa a largura do cartão,
+  // mas mais baixo do que antes para o cartão ficar compacto.
+  function ajustarCodigoDeBarras() {
+    var raiz = preview();
+    var caixa = raiz ? raiz.querySelector('.kosmo-card-barcode-box') : null;
+    if (!caixa) return;
+    var svg = caixa.querySelector('svg');
+    if (!svg) return;
+    var largura = parseFloat(svg.getAttribute('width') || '0');
+    var altura = parseFloat(svg.getAttribute('height') || '0');
+    if (largura > 0 && altura > 0 && !svg.getAttribute('viewBox')) {
+      svg.setAttribute('viewBox', '0 0 ' + largura + ' ' + altura);
+    }
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    svg.setAttribute('style', 'display:block;margin:0 auto;width:100%;height:auto;max-height:92px;');
+  }
+
   function fotoValida(valor) {
     var v = String(valor || '');
     return /^(data:image\/|https?:)/.test(v) ? v : '';
@@ -16431,33 +16473,86 @@ window.atualizarPendentesManual = async function (event) {
       caixa.innerHTML = '';
       caixa.appendChild(img);
     }
-    img.setAttribute('style', 'width:98px;height:98px;max-width:98px;max-height:98px;object-fit:cover;object-position:center 20%;border-radius:50%;display:block;');
+    img.setAttribute('style', 'width:116px;height:116px;max-width:116px;max-height:116px;object-fit:cover;object-position:center 20%;border-radius:50%;display:block;');
     img.src = foto;
   }
 
-  function ajustarCodigoDeBarras() {
-    var raiz = preview();
-    var caixa = raiz ? raiz.querySelector('.kosmo-card-barcode-box') : null;
-    if (!caixa) return;
-    var svg = caixa.querySelector('svg');
-    if (svg) {
-      var largura = parseFloat(svg.getAttribute('width') || '0');
-      var altura = parseFloat(svg.getAttribute('height') || '0');
-      if (largura > 0 && altura > 0 && !svg.getAttribute('viewBox')) {
-        svg.setAttribute('viewBox', '0 0 ' + largura + ' ' + altura);
-      }
-      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-      svg.setAttribute('style', 'display:block;margin:0 auto;width:100%;height:auto;max-height:118px;');
+  function dataDe(valor) {
+    var s = String(valor || '').trim();
+    if (!s) return null;
+    var iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (iso) return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+    var br = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (br) return new Date(Number(br[3]), Number(br[2]) - 1, Number(br[1]));
+    var d = new Date(s);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  // A validade segue o pagamento: validade explícita, senão o último pagamento
+  // registado mais os dias do plano, e só no fim a data de ingresso.
+  function vencimentoDe(m) {
+    if (!m) return null;
+    var explicita = dataDe(m.validade || m.validUntil || m.expiryDate);
+    if (explicita) return explicita;
+    var planos = Array.isArray(window.plans) ? window.plans : [];
+    var plano = null;
+    for (var i = 0; i < planos.length; i++) {
+      if (planos[i] && String(planos[i].name) === String(m.plan || m.plano || '')) { plano = planos[i]; break; }
     }
-    var codigo = caixa.querySelector('.kosmo-card-barcode-code');
-    if (codigo) codigo.setAttribute('style', 'font-size:1.08rem;font-weight:900;letter-spacing:2.8px;color:#090d16;line-height:1.2;margin-top:4px;');
+    var dias = Number((plano && (plano.days || plano.dias)) || 30);
+    var datas = [dataDe(m.dataPagamento || m.ultimoPagamento || m.paymentDate)];
+    if (Array.isArray(m.pagamentosMensalidade)) {
+      for (var j = 0; j < m.pagamentosMensalidade.length; j++) {
+        var p = m.pagamentosMensalidade[j];
+        datas.push(dataDe(typeof p === 'string' ? p : (p && (p.dataPagamento || p.data || p.date))));
+      }
+    }
+    datas.push(dataDe(m.date || m.joinDate || m.dataIngresso));
+    var base = null;
+    for (var k = 0; k < datas.length; k++) {
+      if (datas[k] && (!base || datas[k].getTime() > base.getTime())) base = datas[k];
+    }
+    if (!base) return null;
+    var venc = new Date(base.getTime());
+    venc.setDate(venc.getDate() + dias);
+    return venc;
+  }
+
+  function estadoDe(m) {
+    var bruto = String((m && (m.estado || m.status)) || '');
+    if (/inativ|suspens|cancel/i.test(bruto)) return 'Suspenso';
+    if (/pendente/i.test(bruto)) return 'Pendente';
+    var venc = vencimentoDe(m);
+    if (!venc) return 'Ativo';
+    var hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+    return venc.getTime() < hoje.getTime() ? 'Expirado' : 'Ativo';
+  }
+
+  // O cartão passa a mostrar o estado real da mensalidade, não o campo guardado.
+  function aplicarEstado(estado) {
+    var raiz = preview();
+    if (!raiz || !estado) return;
+    var linhas = raiz.querySelectorAll('.kosmo-card-line');
+    for (var i = 0; i < linhas.length; i++) {
+      var linha = linhas[i];
+      if (!/^\s*Estado/i.test(String(linha.textContent || ''))) continue;
+      var alvo = linha.querySelector('span') || linha;
+      if (alvo !== linha) alvo.textContent = estado;
+      alvo.setAttribute('style', 'color:' + (/Ativo/i.test(estado) ? '#4ade80' : '#f87171') + ';font-weight:800;');
+    }
   }
 
   window.renderDigitalCard = function (membroParam) {
+    aplicarEstilo();
     var resultado = renderOriginal.apply(this, arguments);
     ajustarCodigoDeBarras();
-    var membro = membroParam || (typeof window.obterMembroSelecionadoCartao === 'function' ? window.obterMembroSelecionadoCartao() : null);
+    var membro = membroParam && typeof membroParam === 'object'
+      ? membroParam
+      : (typeof window.obterMembroSelecionadoCartao === 'function' ? window.obterMembroSelecionadoCartao() : null);
     if (!membro) return resultado;
+
+    aplicarEstado(estadoDe(membro));
 
     var conhecida = fotoDoMembro(membro);
     if (conhecida) {
