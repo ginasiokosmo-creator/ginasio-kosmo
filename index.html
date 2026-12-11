@@ -591,6 +591,10 @@
             <label>Nome Completo</label>
             <input type="text" id="c-name" required placeholder="Nome completo do(a) inscrito(a)">
           </div>
+          <div style="grid-column: 1 / -1;">
+            <label>Email do Inscrito</label>
+            <input type="email" id="c-email" placeholder="Ex: nome@email.com">
+          </div>
           <div><label>Filho(a) de (Pai)</label><input type="text" id="c-father"></div>
           <div><label>e de (Mãe)</label><input type="text" id="c-mother"></div>
           <div><label>Data de Nascimento</label><input type="date" id="c-birth" required onchange="calculateAge()"></div>
@@ -2017,6 +2021,7 @@
           birth: document.getElementById('c-birth')?.value || '',
           age: document.getElementById('c-age')?.value || '',
           phone: document.getElementById('c-phone')?.value || '',
+          email: (document.getElementById('c-email')?.value || '').trim(),
           address: document.getElementById('c-address')?.value || '',
           nif: document.getElementById('c-nif')?.value || '',
           occup,
@@ -11855,126 +11860,197 @@ document.addEventListener('DOMContentLoaded', function() {
     ].join('\n');
   }
 
-  window.kosmoCentralEditarItem = async function(pastaId, ref) {
-    if (!ehAdminAtual()) return;
-    const pasta = PASTAS_DEFINICAO.find(p => p.id === pastaId);
-    if (!pasta) return;
-    const lista = obterColecaoPasta(pasta).slice();
-    const idx = indiceRegisto(lista, ref);
-    const item = lista[idx];
-    if (!item || typeof item !== 'object') { alert('Este arquivo já não está disponível. Atualize a lista.'); return; }
-    const reg = normalizarRegisto(item, idx, pastaId);
-    const limpar = v => String(v === undefined || v === null ? '' : v)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    const ehMedia = v => typeof v === 'string' && v.length > 120 && /^(data:image\/|https?:\/\/)/.test(v);
-    const chaves = Object.keys(item).filter(k => !String(k).startsWith('_dom'));
+(function () {
+  function esc(v) {
+    return String(v === undefined || v === null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+  function ehImagem(v) {
+    const s = String(v || '');
+    return /^data:image\//.test(s) || /^https?:\/\/\S+\.(png|jpe?g|gif|webp|bmp)(\?\S*)?$/i.test(s);
+  }
+  function ehPdf(v) { return /^data:application\/pdf/.test(String(v || '')); }
+  const ESTILO_CAMPO = 'width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;font-family:inherit;background:#fff;color:#0f172a;box-sizing:border-box';
+  const ESTILO_ROTULO = 'display:block;font-size:11px;font-weight:800;color:#475569;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em';
 
+  function campoHtml(rotulo, chave, valor, tipo) {
+    const v = valor === undefined || valor === null ? '' : String(valor);
+    const attr = ' data-kosmo-campo="' + esc(chave) + '" style="' + ESTILO_CAMPO + '"';
+    let controle;
+    if (tipo === 'textarea') {
+      controle = '<textarea rows="3"' + attr + '>' + esc(v) + '</textarea>';
+    } else if (tipo === 'bool') {
+      const sim = v === 'Sim' || v === 'sim' || v === 'true' || v === true;
+      controle = '<select' + attr + '><option value="Sim"' + (sim ? ' selected' : '') + '>Sim</option><option value="Não"' + (sim ? '' : ' selected') + '>Não</option></select>';
+    } else {
+      controle = '<input type="' + (tipo === 'number' ? 'number' : 'text') + '"' + attr + ' value="' + esc(v) + '">';
+    }
+    return '<div><label style="' + ESTILO_ROTULO + '">' + esc(rotulo) + '</label>' + controle + '</div>';
+  }
+
+  function midiaHtml(rotulo, valor) {
+    let corpo;
+    if (ehImagem(valor)) {
+      corpo = '<img src="' + esc(valor) + '" alt="' + esc(rotulo) + '" style="max-width:100%;max-height:260px;object-fit:contain;border-radius:8px;border:1px solid #e2e8f0;background:#fff">';
+    } else if (ehPdf(valor)) {
+      corpo = '<iframe src="' + esc(valor) + '" style="width:100%;height:220px;border:1px solid #e2e8f0;border-radius:8px"></iframe>';
+    } else {
+      corpo = '<div style="font-size:12px;color:#64748b;padding:20px 6px">Nenhum ficheiro/imagem anexado.</div>';
+    }
+    return '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px;background:#f8fafc;text-align:center">' +
+      '<div style="font-weight:800;font-size:12px;color:#0f172a;margin-bottom:8px">' + esc(rotulo) + '</div>' + corpo + '</div>';
+  }
+
+  // A ficha de inscrição segue a ordem do formulário que o membro preencheu online.
+  const SECOES_FICHA = [
+    { titulo: '1. Dados Pessoais & Filiação', campos: [
+      ['Nome Completo', 'name', 'text'],
+      ['Contacto Móvel', 'phone', 'text'],
+      ['Email do Inscrito', 'email', 'text'],
+      ['Filho(a) de (Pai)', 'father', 'text'],
+      ['E de (Mãe)', 'mother', 'text'],
+      ['Data de Nascimento', 'birth', 'text'],
+      ['Idade', 'age', 'number'],
+      ['Residência', 'address', 'text'],
+      ['NIF', 'nif', 'text'],
+      ['Ocupação', 'occup', 'text'],
+      ['Plano Pretendido', 'plan', 'text']
+    ] },
+    { titulo: '2. Saúde & Histórico', campos: [
+      ['Peso Atual (kg)', 'weight', 'number'],
+      ['Possui Patologia ou Lesão?', 'hasDisease', 'bool'],
+      ['Descrição do Estado / Patologia', 'diseaseDesc', 'textarea'],
+      ['Objetivo', 'goal', 'text'],
+      ['Experiência Anterior', 'experience', 'text']
+    ] },
+    { titulo: '3. Fotografias & Documentos Anexados', midia: [
+      ['Foto de Perfil', 'photo'],
+      ['Documento de Identificação (BI / CNI / Passaporte)', 'docId'],
+      ['Comprovativo (Plano Estudante / Casal)', 'studentDoc']
+    ] },
+    { titulo: '4. Termo de Compromisso & Assinatura Digital', assinatura: ['Assinatura Digital do Inscrito', 'signature'], campos: [
+      ['Estado da Inscrição', 'status', 'text'],
+      ['Valor de Inscrição (CVE)', 'regFee', 'number'],
+      ['Data do Pedido', 'subDate', 'text']
+    ] }
+  ];
+
+  function fichaInscricaoHtml(item) {
+    const termo = 'Compromete-se a zelar por cada utensílio/material afeto a este ginásio, arrumar tudo nos seus devidos lugares e aceitar indemnizar danos causados por uso incorrecto.';
+    return SECOES_FICHA.map(function (secao) {
+      let corpo = '';
+      if (secao.campos) {
+        corpo = '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px">' +
+          secao.campos.map(function (c) { return campoHtml(c[0], c[1], item[c[1]], c[2]); }).join('') + '</div>';
+      }
+      if (secao.midia) {
+        corpo = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">' +
+          secao.midia.map(function (c) { return midiaHtml(c[0], item[c[1]]); }).join('') + '</div>' +
+          '<div style="font-size:11.5px;color:#64748b;margin-top:8px">As imagens e a assinatura mantêm-se intactas ao guardar.</div>';
+      }
+      if (secao.assinatura) {
+        const chave = secao.assinatura[1];
+        const imagem = ehImagem(item[chave])
+          ? '<img src="' + esc(item[chave]) + '" alt="Assinatura" style="max-width:340px;max-height:130px;object-fit:contain">'
+          : '<div style="font-size:12px;color:#64748b;padding:14px 6px">Sem assinatura registada.</div>';
+        corpo = '<div style="font-size:12px;background:#fef2f2;border:1px solid #fecaca;padding:10px 12px;border-radius:8px;color:#334155">' + esc(termo) + '</div>' +
+          '<div style="margin-top:12px;padding:12px;border:1px dashed #94a3b8;border-radius:10px;background:#fff;text-align:center">' +
+            '<div style="font-weight:800;font-size:12px;color:#0f172a;margin-bottom:8px">' + esc(secao.assinatura[0]) + '</div>' + imagem + '</div>' +
+          '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin-top:12px">' +
+            secao.campos.map(function (c) { return campoHtml(c[0], c[1], item[c[1]], c[2]); }).join('') + '</div>';
+      }
+      return '<div style="background:#f1f5f9;border-left:4px solid #b91c1c;padding:7px 12px;font-size:13px;font-weight:800;color:#0f172a;margin:18px 0 10px">' + esc(secao.titulo) + '</div>' + corpo;
+    }).join('');
+  }
+
+  function editorGenericoHtml(item) {
+    const chaves = Object.keys(item).filter(function (k) { return k !== 'updatedAt' && k.indexOf('_dom') !== 0; });
+    return '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px">' +
+      chaves.map(function (k) {
+        const v = item[k];
+        if (ehImagem(v) || ehPdf(v)) return midiaHtml(k, v);
+        if (typeof v === 'string' && v.length > 70) return '<div style="grid-column:1/-1"><label style="' + ESTILO_ROTULO + '">' + esc(k) + '</label><textarea rows="3" data-kosmo-campo="' + esc(k) + '" style="' + ESTILO_CAMPO + '">' + esc(v) + '</textarea></div>';
+        return campoHtml(k, k, v, typeof v === 'number' ? 'number' : 'text');
+      }).join('') + '</div>';
+  }
+
+  function criarModal(titulo, subtitulo) {
     let modal = document.getElementById('kosmo-central-editar-modal');
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'kosmo-central-editar-modal';
-      modal.style.cssText = 'position:fixed;inset:0;z-index:100001;background:rgba(15,23,42,0.7);display:flex;align-items:center;justify-content:center;padding:16px;';
+      modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.72);display:flex;align-items:center;justify-content:center;padding:18px';
+      modal.innerHTML =
+        '<div style="background:#fff;width:min(980px,100%);max-height:92vh;border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 30px 80px rgba(2,6,23,.45)">' +
+          '<div style="background:#b91c1c;color:#fff;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px">' +
+            '<div><div data-kosmo-titulo style="font-weight:800;font-size:15px;letter-spacing:.02em"></div><div data-kosmo-sub style="font-size:12px;opacity:.9"></div></div>' +
+            '<button type="button" data-kosmo-fechar style="background:#fff;color:#b91c1c;border:none;border-radius:8px;padding:7px 14px;font-weight:800;cursor:pointer">Fechar</button>' +
+          '</div>' +
+          '<div data-kosmo-corpo style="padding:18px 22px;overflow:auto;flex:1"></div>' +
+          '<div style="border-top:1px solid #e2e8f0;padding:12px 18px;display:flex;justify-content:flex-end;gap:10px;background:#f8fafc">' +
+            '<button type="button" data-kosmo-cancelar style="background:#e2e8f0;color:#0f172a;border:none;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer">Cancelar</button>' +
+            '<button type="button" data-kosmo-guardar style="background:#b91c1c;color:#fff;border:none;border-radius:8px;padding:9px 18px;font-weight:800;cursor:pointer">Guardar alterações</button>' +
+          '</div>' +
+        '</div>';
       document.body.appendChild(modal);
     }
-
-    // Documento original: todos os campos tal como estão guardados, com fotos e assinaturas.
-    const linhasOriginal = chaves.map(function (k) {
-      const v = item[k];
-      const valor = typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v === undefined || v === null ? '' : v);
-      const imagem = ehMedia(v)
-        ? '<div style="margin-top:6px;"><img src="' + limpar(v) + '" alt="' + limpar(k) + '" style="max-width:100%;max-height:280px;object-fit:contain;border:1px solid #e2e8f0;border-radius:8px;background:#fff;"></div>'
-        : '';
-      return '<tr>' +
-        '<td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;font-weight:700;color:#334155;width:32%;vertical-align:top;">' + limpar(k) + '</td>' +
-        '<td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;color:#0f172a;word-break:break-word;">' + (valor === '' ? '-' : limpar(valor)) + imagem + '</td>' +
-      '</tr>';
-    }).join('');
-
-    // Formulário: qualquer campo do documento pode ser alterado.
-    const campos = chaves.filter(k => k !== 'id').map(function (k) {
-      const v = item[k];
-      const rotulo = '<label style="display:block;font-size:12px;font-weight:700;color:#334155;margin:10px 0 4px;">' + limpar(k) + '</label>';
-      if (ehMedia(v)) {
-        return '<div>' + rotulo +
-          '<div style="font-size:11.5px;color:#64748b;padding:8px;border:1px dashed #cbd5e1;border-radius:8px;background:#f8fafc;">Imagem / assinatura guardada neste campo. Mantém-se intacta ao guardar.</div>' +
-        '</div>';
-      }
-      if (typeof v === 'boolean') {
-        return '<div>' + rotulo + '<label style="font-size:13px;display:inline-flex;align-items:center;gap:6px;">' +
-          '<input type="checkbox" data-kosmo-campo="' + limpar(k) + '" data-kosmo-tipo="boolean" ' + (v ? 'checked' : '') + '> Sim' +
-        '</label></div>';
-      }
-      if (v && typeof v === 'object') {
-        return '<div>' + rotulo +
-          '<textarea data-kosmo-campo="' + limpar(k) + '" data-kosmo-tipo="object" rows="4" style="width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;font-family:monospace;font-size:12px;">' + limpar(JSON.stringify(v, null, 2)) + '</textarea>' +
-        '</div>';
-      }
-      const texto = v === undefined || v === null ? '' : String(v);
-      const estilo = 'width:100%;padding:8px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;';
-      if (typeof v === 'number') {
-        return '<div>' + rotulo + '<input type="number" step="any" data-kosmo-campo="' + limpar(k) + '" data-kosmo-tipo="number" value="' + limpar(texto) + '" style="' + estilo + '"></div>';
-      }
-      if (texto.length > 70) {
-        return '<div>' + rotulo + '<textarea data-kosmo-campo="' + limpar(k) + '" data-kosmo-tipo="text" rows="3" style="' + estilo + '">' + limpar(texto) + '</textarea></div>';
-      }
-      return '<div>' + rotulo + '<input type="text" data-kosmo-campo="' + limpar(k) + '" data-kosmo-tipo="text" value="' + limpar(texto) + '" style="' + estilo + '"></div>';
-    }).join('');
-
-    modal.innerHTML =
-      '<div style="background:#fff;border-radius:14px;max-width:880px;width:100%;max-height:92vh;overflow:auto;box-shadow:0 24px 60px rgba(0,0,0,0.4);">' +
-        '<div style="background:#7f1d1d;color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
-          '<div><div style="font-size:15px;font-weight:800;">GINÁSIO KOSMO · Editar documento</div>' +
-          '<div style="font-size:11px;opacity:0.92;">' + limpar(pasta.titulo) + ' · ' + limpar(reg.titulo) + ' · ' + limpar(reg.data) + '</div></div>' +
-          '<button type="button" id="kosmo-edit-fechar" style="background:#fff;color:#7f1d1d;border:0;border-radius:6px;padding:6px 12px;font-weight:800;cursor:pointer;">Fechar</button>' +
-        '</div>' +
-        '<div style="padding:16px 18px;">' +
-          '<div style="font-size:11.5px;font-weight:800;color:#7f1d1d;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:6px;">Documento original</div>' +
-          '<div style="border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;margin-bottom:18px;"><table style="width:100%;border-collapse:collapse;font-size:12.5px;">' + linhasOriginal + '</table></div>' +
-          '<div style="font-size:11.5px;font-weight:800;color:#7f1d1d;letter-spacing:0.06em;text-transform:uppercase;">Editar documento</div>' +
-          '<div style="font-size:11.5px;color:#64748b;margin:2px 0 4px;">Pode alterar qualquer parte do documento. Fotos e assinaturas são preservadas.</div>' +
-          campos +
-        '</div>' +
-        '<div style="display:flex;justify-content:flex-end;gap:8px;padding:14px 18px;border-top:1px solid #e2e8f0;background:#f8fafc;">' +
-          '<button type="button" id="kosmo-edit-cancelar" style="padding:9px 16px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-weight:700;cursor:pointer;">Cancelar</button>' +
-          '<button type="button" id="kosmo-edit-guardar" style="padding:9px 18px;border-radius:8px;border:0;background:#7f1d1d;color:#fff;font-weight:800;cursor:pointer;">Guardar alterações</button>' +
-        '</div>' +
-      '</div>';
     modal.style.display = 'flex';
+    modal.querySelector('[data-kosmo-titulo]').textContent = titulo;
+    modal.querySelector('[data-kosmo-sub]').textContent = subtitulo || '';
+    return modal;
+  }
+
+  window.kosmoCentralEditarItem = async function (pastaId, ref) {
+    if (!ehAdminAtual()) return;
+    const pasta = PASTAS_DEFINICAO.find(function (item) { return item.id === pastaId; });
+    if (!pasta) return;
+    const lista = obterColecaoPasta(pasta);
+    const idx = indiceRegisto(lista, ref);
+    const item = lista[idx];
+    if (!item) return;
+    const ehFicha = pasta.id === 'pendingRegistrations';
+    const rotulo = normalizarRegisto(item, idx, pasta.id).titulo;
+    const modal = criarModal(
+      ehFicha ? 'GINÁSIO KOSMO · Editar ficha de inscrição' : 'GINÁSIO KOSMO · Editar documento',
+      rotulo + ' · ' + pasta.titulo
+    );
+    const corpo = modal.querySelector('[data-kosmo-corpo]');
+    corpo.innerHTML = ehFicha ? fichaInscricaoHtml(item) : editorGenericoHtml(item);
 
     const fechar = function () { modal.style.display = 'none'; };
-    modal.querySelector('#kosmo-edit-fechar').onclick = fechar;
-    modal.querySelector('#kosmo-edit-cancelar').onclick = fechar;
-
-    modal.querySelector('#kosmo-edit-guardar').onclick = async function () {
-      const atualizado = Object.assign({}, item);
-      const elementos = modal.querySelectorAll('[data-kosmo-campo]');
-      for (let i = 0; i < elementos.length; i++) {
-        const el = elementos[i];
+    modal.querySelector('[data-kosmo-fechar]').onclick = fechar;
+    modal.querySelector('[data-kosmo-cancelar]').onclick = fechar;
+    modal.querySelector('[data-kosmo-guardar]').onclick = function () {
+      const registro = Object.assign({}, item);
+      const campos = corpo.querySelectorAll('[data-kosmo-campo]');
+      for (let i = 0; i < campos.length; i++) {
+        const el = campos[i];
         const chave = el.getAttribute('data-kosmo-campo');
-        const tipo = el.getAttribute('data-kosmo-tipo');
-        if (tipo === 'boolean') { atualizado[chave] = !!el.checked; continue; }
-        if (tipo === 'number') {
-          const numero = Number(String(el.value).replace(',', '.'));
-          if (!Number.isFinite(numero)) { alert('O campo "' + chave + '" tem de ser um número válido.'); el.focus(); return; }
-          atualizado[chave] = numero;
-          continue;
-        }
-        if (tipo === 'object') {
-          try { atualizado[chave] = JSON.parse(el.value); }
-          catch (_) { alert('O campo "' + chave + '" tem de ser um JSON válido.'); el.focus(); return; }
-          continue;
-        }
-        atualizado[chave] = String(el.value);
+        let valor = el.value;
+        if (el.type === 'number') valor = valor === '' ? '' : Number(valor);
+        else valor = String(valor).trim();
+        registro[chave] = valor;
       }
-      atualizado.updatedAt = new Date().toISOString();
+      registro.updatedAt = new Date().toISOString();
       const novaLista = lista.slice();
-      novaLista[idx] = atualizado;
+      novaLista[idx] = registro;
+      let resultado;
+      try { resultado = salvarColecaoPasta(pasta, novaLista); }
+      catch (error) { alert('Não foi possível guardar. ' + (error && error.message ? error.message : '')); return; }
       fechar();
-      await salvarColecaoPasta(pasta, novaLista);
       renderizarCentralArquivos();
+      if (typeof renderAll === 'function') renderAll();
+      if (resultado && typeof resultado.catch === 'function') {
+        resultado.catch(function (error) {
+          alert('A alteração não foi confirmada na nuvem. ' + (error && error.message ? error.message : ''));
+        });
+      }
     };
   };
-
+})();
   window.kosmoCentralEliminarItem = async function(pastaId, idx) {
     if (!ehAdminAtual()) return;
     const pasta = PASTAS_DEFINICAO.find(function(item) { return item.id === pastaId; });
@@ -15038,6 +15114,10 @@ document.addEventListener('DOMContentLoaded', function() {
   const categories = { members: 'membros', pendingRegistrations: 'pendentes', payments: 'pagamentos', expenses: 'despesas', salaries: 'salarios', sales: 'vendas', sentMessages: 'mensagens' };
   const FOTO_REF = '@att:foto', DOC_REF = '@att:doc';
   const FOTO_CAMPOS = ['foto', 'photo'], DOC_CAMPOS = ['docPhoto', 'biPhoto', 'documento', 'docId'];
+  // As imagens das inscrições pendentes saem do estado principal: com elas dentro o estado
+  // passava dos 6 MB e cada gravação expirava no Supabase (statement timeout).
+  const PEND_REF = '@att:';
+  const pendAtt = {}, pendOrigem = {};
   const originalSetItem = Storage.prototype.setItem;
   let accepted = M.normalize({}), viewBase = M.clone(window.kosmoSnapshot());
   let queue = Promise.resolve(), refreshing = null, initialized = false, repetindoExclusoes = false;
@@ -15090,6 +15170,26 @@ document.addEventListener('DOMContentLoaded', function() {
     const valor = valores.some(v => v.startsWith('data:') || v === ref) || guardado ? ref : '';
     campos.forEach(k => { item[k] = valor; });
   }
+  function pendAttRowId(registrationId) { return 'kosmo_pendatt_' + String(registrationId).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120); }
+  function separarPendentes(snap) {
+    (snap.pendingRegistrations || []).forEach(item => {
+      if (!item || typeof item !== 'object') return;
+      Object.keys(item).forEach(campo => {
+        const valor = item[campo];
+        if (typeof valor === 'string' && (valor.startsWith('data:') || valor.startsWith(PEND_REF))) item[campo] = PEND_REF + campo;
+      });
+    });
+    return snap;
+  }
+  function aplicarPendentes() {
+    (window.pendingRegistrations || []).forEach(item => {
+      if (!item || typeof item !== 'object') return;
+      const att = pendAtt[idMembro(item)] || {};
+      Object.keys(item).forEach(campo => {
+        if (item[campo] === PEND_REF + campo && att[campo]) item[campo] = att[campo];
+      });
+    });
+  }
   function separarAnexos(snap) {
     (snap.members || []).forEach(item => {
       if (!item || typeof item !== 'object') return;
@@ -15112,6 +15212,16 @@ document.addEventListener('DOMContentLoaded', function() {
       if (foto && foto !== guardado.foto) novo.foto = foto;
       if (doc && doc !== guardado.doc) novo.doc = doc;
       if (novo.foto || novo.doc) out[id] = novo;
+    });
+    (snap.pendingRegistrations || []).forEach(item => {
+      if (!item || typeof item !== 'object') return;
+      const origem = pendOrigem[idMembro(item)] || {};
+      const novo = {};
+      Object.keys(item).forEach(campo => {
+        const valor = item[campo];
+        if (typeof valor === 'string' && valor.startsWith('data:') && origem[campo] !== valor.length) novo[campo] = valor;
+      });
+      if (Object.keys(novo).length) out['p:' + idMembro(item)] = novo;
     });
     return out;
   }
@@ -15179,10 +15289,34 @@ document.addEventListener('DOMContentLoaded', function() {
       if (body.memberId === undefined || body.memberId === null) return;
       attStore[String(body.memberId)] = { foto: typeof body.foto === 'string' ? body.foto : '', doc: typeof body.doc === 'string' ? body.doc : '' };
     });
+    const pend = await supabaseClient.from('kosmo_data').select('id,payload').like('id', 'kosmo_pendatt_%');
+    if (pend.error) throw pend.error;
+    (pend.data || []).forEach(row => {
+      const body = (row && row.payload) || {};
+      if (body.registrationId === undefined || body.registrationId === null) return;
+      pendAtt[String(body.registrationId)] = (body.campos && typeof body.campos === 'object') ? body.campos : {};
+    });
   }
   async function gravarAnexos(pendentes) {
-    for (const memberId of Object.keys(pendentes)) {
-      const job = pendentes[memberId];
+    for (const chave of Object.keys(pendentes)) {
+      const job = pendentes[chave];
+      if (chave.startsWith('p:')) {
+        const registrationId = chave.slice(2);
+        const atual = pendAtt[registrationId] || {};
+        const next = { ...atual };
+        for (const campo of Object.keys(job)) {
+          // A assinatura é guardada como está: converter para JPEG tornava o traço invisível.
+          if (campo === 'signature') { next[campo] = job[campo]; continue; }
+          next[campo] = await comprimir(job[campo], campo === 'photo' ? 420 : 820, campo === 'photo' ? 0.55 : 0.5);
+        }
+        const { error } = await supabaseClient.from('kosmo_data').upsert({ id: pendAttRowId(registrationId), payload: { registrationId, campos: next }, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+        if (error) throw new Error('Não foi possível guardar os anexos da inscrição: ' + error.message);
+        pendAtt[registrationId] = next;
+        const marcas = pendOrigem[registrationId] || (pendOrigem[registrationId] = {});
+        Object.keys(job).forEach(campo => { marcas[campo] = (next[campo] || '').length; });
+        continue;
+      }
+      const memberId = chave;
       const atual = attStore[memberId] || {};
       const next = { foto: atual.foto || '', doc: atual.doc || '' };
       if (job.foto) next.foto = await comprimir(job.foto, 420, 0.55);
@@ -15199,14 +15333,22 @@ document.addEventListener('DOMContentLoaded', function() {
       const foto = item.foto || item.photo;
       const doc = item.docPhoto || item.biPhoto || item.documento || item.docId;
       return (foto === FOTO_REF && !att.foto) || (doc === DOC_REF && !att.doc);
+    }) || (p.pendingRegistrations || []).some(item => {
+      const att = pendAtt[idMembro(item)] || {};
+      return Object.keys(item || {}).some(campo => item[campo] === PEND_REF + campo && !att[campo]);
     });
   }
   async function apagarAnexos(memberId) {
     delete attStore[String(memberId)];
     try { await supabaseClient.from('kosmo_data').delete().eq('id', attRowId(memberId)); } catch (_) { /* Sem anexos guardados. */ }
   }
+  async function apagarAnexosPendente(registrationId) {
+    delete pendAtt[String(registrationId)];
+    try { await supabaseClient.from('kosmo_data').delete().eq('id', pendAttRowId(registrationId)); } catch (_) { /* Sem anexos guardados. */ }
+  }
   function atualizarAnexos() {
     aplicarAnexos();
+    aplicarPendentes();
     if (typeof renderAll === 'function') renderAll();
   }
   let compactacaoAnexos = 0;
@@ -15245,6 +15387,7 @@ document.addEventListener('DOMContentLoaded', function() {
     window.kosmoStaffPermissions = M.clone(p.staffPermissions || {});
     window.staffPermissions = window.kosmoStaffPermissions;
     aplicarAnexos();
+    aplicarPendentes();
     cache();
     if (typeof renderAll === 'function') renderAll();
     if (typeof populateSelects === 'function' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) populateSelects();
@@ -15325,6 +15468,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const snap = window.kosmoSnapshot();
     const pendentesAnexos = recolherAnexos(snap);
     const desired = separarAnexos(M.clone(snap));
+    separarPendentes(desired);
     const ops = M.diff(viewBase, desired);
     Object.entries(localDeletes).forEach(([col, ids]) => Object.keys(ids).forEach(id => {
       if (!ops.some(op => op.type === 'delete' && op.col === col && op.id === id)) ops.push({ type: 'delete', col, id });
@@ -15416,6 +15560,7 @@ document.addEventListener('DOMContentLoaded', function() {
     marcarTombstoneLocal(col, id);
     if (localDeletes[col]) delete localDeletes[col][id];
     if (col === 'members') await apagarAnexos(idMembro(target));
+    if (col === 'pendingRegistrations') await apagarAnexosPendente(idMembro(target));
     receive(payload);
     badge('ok', 'Registo eliminado no Supabase');
     return payload;
