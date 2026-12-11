@@ -1956,6 +1956,15 @@
       });
     }
 
+    async function lerImagemInscricao(file, maxDim) {
+      const raw = await readFileAsBase64(file);
+      if (!raw) return '';
+      try {
+        if (typeof window.kosmoComprimirImagem === 'function') return await window.kosmoComprimirImagem(raw, maxDim, 0.6);
+      } catch (_) { /* Guarda o ficheiro original. */ }
+      return raw;
+    }
+
     async function handlePublicContractSubmit(e) {
       e.preventDefault();
       const formEl = (e && e.target && e.target.tagName === 'FORM')
@@ -1992,9 +2001,9 @@
           submitBtn.textContent = 'A enviar inscrição...';
         }
 
-        const photoData = photoFile ? await readFileAsBase64(photoFile) : '';
-        const docIdData = docIdFile ? await readFileAsBase64(docIdFile) : '';
-        const studentDocData = studentDocFile ? await readFileAsBase64(studentDocFile) : '';
+        const photoData = photoFile ? await lerImagemInscricao(photoFile, 640) : '';
+        const docIdData = docIdFile ? await lerImagemInscricao(docIdFile, 900) : '';
+        const studentDocData = studentDocFile ? await lerImagemInscricao(studentDocFile, 900) : '';
 
         let sigData = '';
         try {
@@ -11873,6 +11882,7 @@ document.addEventListener('DOMContentLoaded', function() {
     return /^data:image\//.test(s) || /^https?:\/\/\S+\.(png|jpe?g|gif|webp|bmp)(\?\S*)?$/i.test(s);
   }
   function ehPdf(v) { return /^data:application\/pdf/.test(String(v || '')); }
+  function ehHeic(v) { return /^data:image\/hei[cf]/i.test(String(v || '')); }
   const ESTILO_CAMPO = 'width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;font-family:inherit;background:#fff;color:#0f172a;box-sizing:border-box';
   const ESTILO_ROTULO = 'display:block;font-size:11px;font-weight:800;color:#475569;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em';
 
@@ -11891,17 +11901,27 @@ document.addEventListener('DOMContentLoaded', function() {
     return '<div><label style="' + ESTILO_ROTULO + '">' + esc(rotulo) + '</label>' + controle + '</div>';
   }
 
-  function midiaHtml(rotulo, valor) {
+  function midiaHtml(rotulo, chave, valor) {
+    const v = String(valor || '');
     let corpo;
-    if (ehImagem(valor)) {
-      corpo = '<img src="' + esc(valor) + '" alt="' + esc(rotulo) + '" style="max-width:100%;max-height:260px;object-fit:contain;border-radius:8px;border:1px solid #e2e8f0;background:#fff">';
-    } else if (ehPdf(valor)) {
-      corpo = '<iframe src="' + esc(valor) + '" style="width:100%;height:220px;border:1px solid #e2e8f0;border-radius:8px"></iframe>';
+    if (ehImagem(v) && !ehHeic(v)) {
+      corpo = '<img src="' + esc(v) + '" alt="' + esc(rotulo) + '" style="max-width:100%;max-height:260px;object-fit:contain;border-radius:8px;border:1px solid #e2e8f0;background:#fff">';
+    } else if (ehHeic(v)) {
+      corpo = '<div style="font-size:12px;color:#b45309;padding:16px 6px">Foto enviada pelo telemóvel em formato HEIC, que este navegador não consegue abrir. Substitua-a por um ficheiro JPG para ficar visível.</div>';
+    } else if (ehPdf(v)) {
+      corpo = '<iframe src="' + esc(v) + '" style="width:100%;height:220px;border:1px solid #e2e8f0;border-radius:8px"></iframe>';
     } else {
       corpo = '<div style="font-size:12px;color:#64748b;padding:20px 6px">Nenhum ficheiro/imagem anexado.</div>';
     }
     return '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px;background:#f8fafc;text-align:center">' +
-      '<div style="font-weight:800;font-size:12px;color:#0f172a;margin-bottom:8px">' + esc(rotulo) + '</div>' + corpo + '</div>';
+      '<div style="font-weight:800;font-size:12px;color:#0f172a;margin-bottom:8px">' + esc(rotulo) + '</div>' + corpo +
+      '<div style="margin-top:10px;display:flex;gap:6px;justify-content:center;flex-wrap:wrap">' +
+        '<label style="background:#0f172a;color:#fff;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer">Substituir' +
+          '<input type="file" accept="image/*,application/pdf" data-kosmo-ficheiro="' + esc(chave) + '" style="display:none"></label>' +
+        '<button type="button" data-kosmo-limpar-ficheiro="' + esc(chave) + '" style="background:#e2e8f0;color:#0f172a;border:none;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer">Remover</button>' +
+      '</div>' +
+      '<div data-kosmo-nome-ficheiro="' + esc(chave) + '" style="font-size:11px;color:#64748b;margin-top:6px"></div>' +
+      '</div>';
   }
 
   // A ficha de inscrição segue a ordem do formulário que o membro preencheu online.
@@ -11948,17 +11968,26 @@ document.addEventListener('DOMContentLoaded', function() {
       }
       if (secao.midia) {
         corpo = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">' +
-          secao.midia.map(function (c) { return midiaHtml(c[0], item[c[1]]); }).join('') + '</div>' +
+          secao.midia.map(function (c) { return midiaHtml(c[0], c[1], item[c[1]]); }).join('') + '</div>' +
           '<div style="font-size:11.5px;color:#64748b;margin-top:8px">As imagens e a assinatura mantêm-se intactas ao guardar.</div>';
       }
       if (secao.assinatura) {
         const chave = secao.assinatura[1];
-        const imagem = ehImagem(item[chave])
-          ? '<img src="' + esc(item[chave]) + '" alt="Assinatura" style="max-width:340px;max-height:130px;object-fit:contain">'
+        const valor = item[chave];
+        const imagem = ehImagem(valor)
+          ? '<img src="' + esc(valor) + '" alt="Assinatura" style="max-width:340px;max-height:130px;object-fit:contain">'
           : '<div style="font-size:12px;color:#64748b;padding:14px 6px">Sem assinatura registada.</div>';
         corpo = '<div style="font-size:12px;background:#fef2f2;border:1px solid #fecaca;padding:10px 12px;border-radius:8px;color:#334155">' + esc(termo) + '</div>' +
           '<div style="margin-top:12px;padding:12px;border:1px dashed #94a3b8;border-radius:10px;background:#fff;text-align:center">' +
             '<div style="font-weight:800;font-size:12px;color:#0f172a;margin-bottom:8px">' + esc(secao.assinatura[0]) + '</div>' + imagem + '</div>' +
+          '<div style="margin-top:10px;padding:12px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc">' +
+            '<div style="font-weight:800;font-size:12px;color:#0f172a;margin-bottom:6px">Assinar de novo</div>' +
+            '<canvas data-kosmo-assinatura="' + esc(chave) + '" width="900" height="300" style="width:100%;height:150px;border:1px dashed #94a3b8;border-radius:10px;background:#fff;touch-action:none;cursor:crosshair"></canvas>' +
+            '<div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">' +
+              '<button type="button" data-kosmo-limpar-assinatura style="background:#e2e8f0;color:#0f172a;border:none;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer">Limpar</button>' +
+              '<span style="font-size:11.5px;color:#64748b">Desenhe a nova assinatura com o dedo ou o rato. Ao guardar, substitui a atual.</span>' +
+            '</div>' +
+          '</div>' +
           '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin-top:12px">' +
             secao.campos.map(function (c) { return campoHtml(c[0], c[1], item[c[1]], c[2]); }).join('') + '</div>';
       }
@@ -11971,10 +12000,53 @@ document.addEventListener('DOMContentLoaded', function() {
     return '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px">' +
       chaves.map(function (k) {
         const v = item[k];
-        if (ehImagem(v) || ehPdf(v)) return midiaHtml(k, v);
+        if (ehImagem(v) || ehPdf(v)) return midiaHtml(k, k, v);
         if (typeof v === 'string' && v.length > 70) return '<div style="grid-column:1/-1"><label style="' + ESTILO_ROTULO + '">' + esc(k) + '</label><textarea rows="3" data-kosmo-campo="' + esc(k) + '" style="' + ESTILO_CAMPO + '">' + esc(v) + '</textarea></div>';
         return campoHtml(k, k, v, typeof v === 'number' ? 'number' : 'text');
       }).join('') + '</div>';
+  }
+
+  // Lê a imagem escolhida e reduz o peso; as fotos de telemóvel chegam com vários MB.
+  function lerFicheiroImagem(file, maxDim) {
+    return new Promise(function (resolve) {
+      const r = new FileReader();
+      r.onload = async function () {
+        const raw = String(r.result || '');
+        try {
+          if (raw && typeof window.kosmoComprimirImagem === 'function') { resolve(await window.kosmoComprimirImagem(raw, maxDim, 0.6)); return; }
+        } catch (_) { /* Guarda o original. */ }
+        resolve(raw);
+      };
+      r.onerror = function () { resolve(''); };
+      r.readAsDataURL(file);
+    });
+  }
+
+  // Almofada para o membro (ou o balcão) assinar de novo.
+  function ativarAssinatura(raiz) {
+    const canvas = raiz.querySelector('[data-kosmo-assinatura]');
+    if (!canvas || !canvas.getContext) return { desenhada: function () { return false; }, dataUrl: function () { return ''; } };
+    const ctx = canvas.getContext('2d');
+    ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0f172a';
+    let pintou = false, aDesenhar = false;
+    const ponto = function (ev) {
+      const caixa = canvas.getBoundingClientRect();
+      return { x: (ev.clientX - caixa.left) * (canvas.width / caixa.width), y: (ev.clientY - caixa.top) * (canvas.height / caixa.height) };
+    };
+    canvas.addEventListener('pointerdown', function (ev) {
+      ev.preventDefault(); aDesenhar = true; pintou = true;
+      const p = ponto(ev); ctx.beginPath(); ctx.moveTo(p.x, p.y);
+    });
+    canvas.addEventListener('pointermove', function (ev) {
+      if (!aDesenhar) return;
+      ev.preventDefault();
+      const p = ponto(ev); ctx.lineTo(p.x, p.y); ctx.stroke();
+    });
+    canvas.addEventListener('pointerup', function () { aDesenhar = false; });
+    canvas.addEventListener('pointerleave', function () { aDesenhar = false; });
+    const limpar = raiz.querySelector('[data-kosmo-limpar-assinatura]');
+    if (limpar) limpar.onclick = function () { ctx.clearRect(0, 0, canvas.width, canvas.height); pintou = false; };
+    return { desenhada: function () { return pintou; }, dataUrl: function () { return pintou ? canvas.toDataURL('image/png') : ''; } };
   }
 
   function criarModal(titulo, subtitulo) {
@@ -12018,12 +12090,40 @@ document.addEventListener('DOMContentLoaded', function() {
       rotulo + ' · ' + pasta.titulo
     );
     const corpo = modal.querySelector('[data-kosmo-corpo]');
-    corpo.innerHTML = ehFicha ? fichaInscricaoHtml(item) : editorGenericoHtml(item);
+    // Os ficheiros das inscrições ficam guardados à parte; aqui são reunidos para se verem.
+    const visivel = Object.assign({}, item);
+    if (ehFicha) {
+      ['photo', 'docId', 'studentDoc', 'signature'].forEach(function (chave) {
+        const valor = visivel[chave];
+        if (typeof valor === 'string' && valor.indexOf('@att:') === 0 && typeof window.kosmoAnexoPendente === 'function') {
+          visivel[chave] = window.kosmoAnexoPendente(item.id, chave);
+        }
+      });
+    }
+    corpo.innerHTML = ehFicha ? fichaInscricaoHtml(visivel) : editorGenericoHtml(visivel);
+
+    const assinatura = ativarAssinatura(corpo);
+    const remover = {};
+    corpo.querySelectorAll('[data-kosmo-limpar-ficheiro]').forEach(function (botao) {
+      botao.onclick = function () {
+        remover[botao.getAttribute('data-kosmo-limpar-ficheiro')] = true;
+        botao.textContent = 'Será removido ao guardar';
+      };
+    });
+    corpo.querySelectorAll('[data-kosmo-ficheiro]').forEach(function (entrada) {
+      entrada.onchange = function () {
+        const chave = entrada.getAttribute('data-kosmo-ficheiro');
+        const alvo = corpo.querySelector('[data-kosmo-nome-ficheiro="' + chave + '"]');
+        const ficheiro = entrada.files && entrada.files[0];
+        if (ficheiro) remover[chave] = false;
+        if (alvo) alvo.textContent = ficheiro ? 'Novo ficheiro: ' + ficheiro.name : '';
+      };
+    });
 
     const fechar = function () { modal.style.display = 'none'; };
     modal.querySelector('[data-kosmo-fechar]').onclick = fechar;
     modal.querySelector('[data-kosmo-cancelar]').onclick = fechar;
-    modal.querySelector('[data-kosmo-guardar]').onclick = function () {
+    modal.querySelector('[data-kosmo-guardar]').onclick = async function () {
       const registro = Object.assign({}, item);
       const campos = corpo.querySelectorAll('[data-kosmo-campo]');
       for (let i = 0; i < campos.length; i++) {
@@ -12034,6 +12134,18 @@ document.addEventListener('DOMContentLoaded', function() {
         else valor = String(valor).trim();
         registro[chave] = valor;
       }
+      // Ficheiros substituídos e removidos.
+      const entradas = corpo.querySelectorAll('[data-kosmo-ficheiro]');
+      for (let i = 0; i < entradas.length; i++) {
+        const entrada = entradas[i];
+        const ficheiro = entrada.files && entrada.files[0];
+        if (!ficheiro) continue;
+        const chave = entrada.getAttribute('data-kosmo-ficheiro');
+        const lido = await lerFicheiroImagem(ficheiro, chave === 'photo' ? 640 : 900);
+        if (lido) registro[chave] = lido;
+      }
+      Object.keys(remover).forEach(function (chave) { if (remover[chave]) registro[chave] = ''; });
+      if (assinatura.desenhada()) registro.signature = assinatura.dataUrl();
       registro.updatedAt = new Date().toISOString();
       const novaLista = lista.slice();
       novaLista[idx] = registro;
@@ -15170,7 +15282,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const valor = valores.some(v => v.startsWith('data:') || v === ref) || guardado ? ref : '';
     campos.forEach(k => { item[k] = valor; });
   }
-  function pendAttRowId(registrationId) { return 'kosmo_pendatt_' + String(registrationId).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120); }
+  function pendAttRowId(registrationId, campo) { return 'kosmo_pendatt_' + String(registrationId).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120) + (campo ? '_' + campo : ''); }
   function separarPendentes(snap) {
     (snap.pendingRegistrations || []).forEach(item => {
       if (!item || typeof item !== 'object') return;
@@ -15215,13 +15327,15 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     (snap.pendingRegistrations || []).forEach(item => {
       if (!item || typeof item !== 'object') return;
-      const origem = pendOrigem[idMembro(item)] || {};
+      const id = idMembro(item);
+      const guardado = pendAtt[id] || {};
       const novo = {};
       Object.keys(item).forEach(campo => {
         const valor = item[campo];
-        if (typeof valor === 'string' && valor.startsWith('data:') && origem[campo] !== valor.length) novo[campo] = valor;
+        // Só se grava o que mudou: os ficheiros que vieram da nuvem já estão nos registos de anexos.
+        if (typeof valor === 'string' && valor.startsWith('data:') && guardado[campo] !== valor) novo[campo] = valor;
       });
-      if (Object.keys(novo).length) out['p:' + idMembro(item)] = novo;
+      if (Object.keys(novo).length) out['p:' + id] = novo;
     });
     return out;
   }
@@ -15294,7 +15408,9 @@ document.addEventListener('DOMContentLoaded', function() {
     (pend.data || []).forEach(row => {
       const body = (row && row.payload) || {};
       if (body.registrationId === undefined || body.registrationId === null) return;
-      pendAtt[String(body.registrationId)] = (body.campos && typeof body.campos === 'object') ? body.campos : {};
+      const id = String(body.registrationId);
+      // Cada ficheiro chega num registo próprio e é reunido aqui.
+      pendAtt[id] = Object.assign(pendAtt[id] || {}, (body.campos && typeof body.campos === 'object') ? body.campos : {});
     });
   }
   async function gravarAnexos(pendentes) {
@@ -15302,18 +15418,17 @@ document.addEventListener('DOMContentLoaded', function() {
       const job = pendentes[chave];
       if (chave.startsWith('p:')) {
         const registrationId = chave.slice(2);
-        const atual = pendAtt[registrationId] || {};
-        const next = { ...atual };
         for (const campo of Object.keys(job)) {
           // A assinatura é guardada como está: converter para JPEG tornava o traço invisível.
-          if (campo === 'signature') { next[campo] = job[campo]; continue; }
-          next[campo] = await comprimir(job[campo], campo === 'photo' ? 420 : 820, campo === 'photo' ? 0.55 : 0.5);
+          const valor = campo === 'signature'
+            ? job[campo]
+            : await comprimir(job[campo], campo === 'photo' ? 640 : 820, campo === 'photo' ? 0.6 : 0.5);
+          // Cada ficheiro vai num registo próprio: um só registo com as três imagens
+          // passava dos 6 MB e a gravação expirava.
+          const { error } = await supabaseClient.from('kosmo_data').upsert({ id: pendAttRowId(registrationId, campo), payload: { registrationId, campos: { [campo]: valor } }, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+          if (error) throw new Error('Não foi possível guardar os anexos da inscrição: ' + error.message);
+          (pendAtt[registrationId] || (pendAtt[registrationId] = {}))[campo] = valor;
         }
-        const { error } = await supabaseClient.from('kosmo_data').upsert({ id: pendAttRowId(registrationId), payload: { registrationId, campos: next }, updated_at: new Date().toISOString() }, { onConflict: 'id' });
-        if (error) throw new Error('Não foi possível guardar os anexos da inscrição: ' + error.message);
-        pendAtt[registrationId] = next;
-        const marcas = pendOrigem[registrationId] || (pendOrigem[registrationId] = {});
-        Object.keys(job).forEach(campo => { marcas[campo] = (next[campo] || '').length; });
         continue;
       }
       const memberId = chave;
@@ -15344,7 +15459,7 @@ document.addEventListener('DOMContentLoaded', function() {
   }
   async function apagarAnexosPendente(registrationId) {
     delete pendAtt[String(registrationId)];
-    try { await supabaseClient.from('kosmo_data').delete().eq('id', pendAttRowId(registrationId)); } catch (_) { /* Sem anexos guardados. */ }
+    try { await supabaseClient.from('kosmo_data').delete().like('id', pendAttRowId(registrationId) + '%'); } catch (_) { /* Sem anexos guardados. */ }
   }
   function atualizarAnexos() {
     aplicarAnexos();
@@ -15541,7 +15656,18 @@ document.addEventListener('DOMContentLoaded', function() {
   }
   async function submit(item) {
     if (!initialized) await pull();
-    const op = { type: 'put', col: 'pendingRegistrations', id: M.key(item), patch: M.clone(item), unset: [] };
+    // As fotos vão para os registos de anexos antes de a ficha ser gravada, para o estado
+    // principal continuar leve e a inscrição nunca expirar na gravação.
+    const guardado = M.clone(item);
+    const novos = recolherAnexos({ pendingRegistrations: [guardado] });
+    if (Object.keys(novos).length) {
+      try {
+        if (!anexosCarregados) await anexos.catch(() => {});
+        await gravarAnexos(novos);
+        separarPendentes({ pendingRegistrations: [guardado] });
+      } catch (_) { /* A inscrição segue com os ficheiros dentro, para não se perder. */ }
+    }
+    const op = { type: 'put', col: 'pendingRegistrations', id: M.key(guardado), patch: guardado, unset: [] };
     const payload = await enqueue(() => commit([op]));
     receive(payload);
     badge('ok', 'Inscrição confirmada no Supabase');
@@ -15574,6 +15700,10 @@ document.addEventListener('DOMContentLoaded', function() {
     migracoes += 1;
     save().catch(() => {});
   }, 6000);
+  // Usado pelo formulário de inscrição (converter as fotos do telemóvel) e pelo editor
+  // do Central de Arquivos (reunir os ficheiros que ficam guardados à parte).
+  window.kosmoComprimirImagem = (src, maxDim, qualidade) => comprimir(src, maxDim || 640, qualidade || 0.6);
+  window.kosmoAnexoPendente = (id, campo) => (pendAtt[String(id)] || {})[campo] || '';
   window.kosmoCloud = { ready, pull, save, submit, remove, key: M.key, records: col => window[M.canonical(col)] || [] };
   window.kosmoPersistLocalState = cache;
   window.kosmoMarcarExcluido = function (col, item) {
