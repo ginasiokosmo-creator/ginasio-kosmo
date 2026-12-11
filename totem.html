@@ -1791,5 +1791,87 @@
 })();
 </script>
 
+
+<script id="kosmo-totem-checkins-v1">
+(function () {
+  var ultimoRegisto = { chave: '', ts: 0 };
+
+  function hojeLocal() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function texto(id) {
+    var el = document.getElementById(id);
+    return el ? String(el.textContent || '') : '';
+  }
+  function membroPorNome(nome) {
+    var alvo = String(nome || '').trim().toLowerCase();
+    if (!alvo || !Array.isArray(membersCache)) return null;
+    for (var i = 0; i < membersCache.length; i++) {
+      var m = membersCache[i];
+      if (m && String(m.name || m.nome || '').trim().toLowerCase() === alvo) return m;
+    }
+    return null;
+  }
+  function registar(codigo) {
+    var titulo = texto('status-title');
+    var status = /PERMITIDO/i.test(titulo) ? 'Autorizado' : (/BLOQUEADO/i.test(titulo) ? 'Expirado' : 'Não identificado');
+    var nome = texto('m-nome').trim();
+    var plano = texto('m-plano').replace(/^Plano:\s*/i, '').trim();
+    if (status === 'Não identificado') {
+      nome = 'Código não identificado';
+      plano = '-';
+    }
+    var membro = status === 'Não identificado' ? null : membroPorNome(nome);
+    var agora = new Date();
+    var chave = String(codigo || '') + '|' + status;
+    if (ultimoRegisto.chave === chave && (agora.getTime() - ultimoRegisto.ts) < 4000) return Promise.resolve(false);
+    ultimoRegisto = { chave: chave, ts: agora.getTime() };
+    var item = {
+      id: 'kosmo_chk_' + agora.getTime() + '_' + Math.random().toString(36).slice(2, 8),
+      ts: agora.getTime(),
+      dia: hojeLocal(),
+      name: nome || 'Membro',
+      memberName: nome || 'Membro',
+      memberId: membro ? String(membro.id || '') : '',
+      plan: plano || '-',
+      code: String(codigo || ''),
+      status: status,
+      result: status,
+      origin: 'Totem',
+      date: agora.toLocaleDateString('pt-PT'),
+      time: agora.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }),
+      datetime: agora.toLocaleString('pt-PT')
+    };
+    var url = new URL('/rest/v1/kosmo_data', SB_URL);
+    url.searchParams.set('on_conflict', 'id');
+    return fetch(url.toString(), {
+      method: 'POST',
+      headers: {
+        apikey: SB_KEY,
+        Authorization: 'Bearer ' + SB_KEY,
+        'Content-Type': 'application/json',
+        'Content-Profile': 'public',
+        Prefer: 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify([{ id: item.id, payload: item, updated_at: new Date().toISOString() }]),
+      signal: AbortSignal.timeout(20000)
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return true;
+    }).catch(function () { return false; });
+  }
+  var original = window.processarCheckin;
+  if (typeof original === 'function') {
+    window.processarCheckin = function (rawCode) {
+      var codigo = rawCode && rawCode.target && typeof rawCode.target.value === 'string' ? rawCode.target.value : rawCode;
+      var resultado = original.apply(this, arguments);
+      Promise.resolve(resultado).then(function () { return registar(codigo); }).catch(function () {});
+      return resultado;
+    };
+  }
+})();
+</script>
+
 </body>
 </html>
