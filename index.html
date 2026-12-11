@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt">
 <head>
-  <meta name="kosmo-revision" content="cartao-layout-v15">
+  <meta name="kosmo-revision" content="cartao-logo-oval-v16">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ginásio KOSMO - Gestão Integrada</title>
@@ -16416,7 +16416,8 @@ window.atualizarPendentesManual = async function (event) {
     estilo.textContent = [
       '@media screen {',
       '#digital-card-container .kosmo-card-shell { width: 434px; max-width: 434px; padding: 16px 18px 18px; gap: 6px; margin: 12px auto 10px; }',
-      '#digital-card-container .kosmo-card-logo-oval, #digital-card-container .kosmo-card-logo-oval img { width: 148px !important; height: 66px !important; }',
+      '#digital-card-container .kosmo-card-logo-oval { width: 168px !important; height: auto !important; background: transparent !important; box-shadow: none !important; border: none !important; border-radius: 0 !important; padding: 0 !important; }',
+      '#digital-card-container .kosmo-card-logo-oval img { width: 168px !important; height: auto !important; border-radius: 0 !important; object-fit: contain !important; background: transparent !important; border: none !important; display: block; }',
       '#digital-card-container .kosmo-card-official-title { font-size: 0.78rem; padding-bottom: 5px; }',
       '#digital-card-container .kosmo-card-main-row { gap: 13px; }',
       '#digital-card-container .kosmo-card-avatar, #digital-card-container .kosmo-card-avatar img { width: 116px !important; height: 116px !important; min-width: 116px !important; max-width: 116px !important; max-height: 116px !important; }',
@@ -16429,6 +16430,25 @@ window.atualizarPendentesManual = async function (event) {
       '}',
     ].join('\n');
     document.head.appendChild(estilo);
+  }
+
+  var LOGO_OVAL = 'https://base44.app/api/apps/6b17ddd88a0e6a41237f1274/files/mp/public/6b17ddd88a0e6a41237f1274/82e430da3bab6e6dc13907b42f5418d9_kosmo-logo-oval.png';
+
+  // O cartão passa a mostrar o logotipo em oval, sem a caixa branca à volta.
+  function trocarLogotipo() {
+    var raiz = preview();
+    var caixa = raiz ? raiz.querySelector('.kosmo-card-logo-oval') : null;
+    if (!caixa) return;
+    var img = caixa.querySelector('img');
+    if (!img) {
+      img = document.createElement('img');
+      img.alt = 'Ginásio KOSMO';
+      caixa.innerHTML = '';
+      caixa.appendChild(img);
+    }
+    if (img.getAttribute('src') !== LOGO_OVAL) img.setAttribute('src', LOGO_OVAL);
+    caixa.setAttribute('style', 'width:168px;height:auto;background:transparent;border:none;box-shadow:none;padding:0;margin:0 auto 4px;');
+    img.setAttribute('style', 'width:168px;height:auto;object-fit:contain;background:transparent;border:none;border-radius:0;display:block;');
   }
 
   // O painel desenha o código de barras pequeno; aqui ocupa a largura do cartão,
@@ -16546,6 +16566,7 @@ window.atualizarPendentesManual = async function (event) {
   window.renderDigitalCard = function (membroParam) {
     aplicarEstilo();
     var resultado = renderOriginal.apply(this, arguments);
+    trocarLogotipo();
     ajustarCodigoDeBarras();
     var membro = membroParam && typeof membroParam === 'object'
       ? membroParam
