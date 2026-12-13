@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt">
 <head>
-  <meta name="kosmo-revision" content="totem-voz-alta-v5">
+  <meta name="kosmo-revision" content="totem-pontos-nuvem-v6">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ginásio KOSMO - Totem de Acesso Gigante</title>
@@ -1395,6 +1395,7 @@
   }
 
   function gravarPunch(reg) {
+    try { if (typeof window.kosmoEnviarPontoNuvem === 'function') window.kosmoEnviarPontoNuvem(reg); } catch (_) {}
     const atual = obterPunches().slice();
     atual.unshift(reg);
     const lim = atual.slice(0, 1000);
@@ -1780,6 +1781,69 @@
 
 
 
+<script id="kosmo-totem-voz-alta-v1">
+(function () {
+  if (!('speechSynthesis' in window)) return;
+  var synth = window.speechSynthesis;
+  if (synth.__kosmoVozAlta) return;
+  synth.__kosmoVozAlta = true;
+  var original = synth.speak.bind(synth);
+  var timer = null;
+
+  function elementos() {
+    return Array.prototype.slice.call(document.querySelectorAll('audio, video'));
+  }
+
+  function abaixar() {
+    elementos().forEach(function (el) {
+      try {
+        if (el.dataset.kosmoVol === undefined) el.dataset.kosmoVol = String(el.volume);
+        el.volume = 0;
+        if (!el.paused && !el.ended) {
+          el.dataset.kosmoTocava = '1';
+          el.pause();
+        }
+      } catch (_) {}
+    });
+  }
+
+  function restaurar() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    elementos().forEach(function (el) {
+      try {
+        var v = el.dataset.kosmoVol;
+        if (v !== undefined) { el.volume = Number(v); el.dataset.kosmoVol = ''; }
+        if (el.dataset.kosmoTocava === '1') { el.dataset.kosmoTocava = ''; el.play().catch(function () {}); }
+      } catch (_) {}
+    });
+  }
+
+  synth.speak = function (utterance) {
+    try {
+      if (utterance) utterance.volume = 1;
+      try { synth.resume(); } catch (_) {}
+      abaixar();
+      var fim = function (ev) {
+        restaurar();
+        if (typeof anterior === 'function') anterior.call(this, ev);
+      };
+      if (utterance) {
+        var anterior = utterance.onend;
+        var anteriorErro = utterance.onerror;
+        utterance.onend = fim;
+        utterance.onerror = function (ev) {
+          restaurar();
+          if (typeof anteriorErro === 'function') anteriorErro.call(this, ev);
+        };
+        timer = setTimeout(restaurar, Math.max(3000, Math.min(14000, String(utterance.text || '').length * 110)));
+      }
+    } catch (_) {}
+    return original(utterance);
+  };
+})();
+</script>
+
+
 <script id="kosmo-totem-anexos-v2">
 (function () {
   var fotos = null;
@@ -1973,6 +2037,31 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);
   else iniciar();
+})();
+</script>
+
+<script id="kosmo-totem-pontos-nuvem-v1">
+(function () {
+  window.kosmoEnviarPontoNuvem = function (reg) {
+    if (!reg || !reg.id) return Promise.resolve(false);
+    var url = new URL('/rest/v1/kosmo_data', SB_URL);
+    url.searchParams.set('on_conflict', 'id');
+    return fetch(url.toString(), {
+      method: 'POST',
+      headers: {
+        apikey: SB_KEY,
+        Authorization: 'Bearer ' + SB_KEY,
+        'Content-Type': 'application/json',
+        'Content-Profile': 'public',
+        Prefer: 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify([{ id: 'kosmo_ponto_' + String(reg.id), payload: reg, updated_at: new Date().toISOString() }]),
+      signal: AbortSignal.timeout(20000)
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return true;
+    }).catch(function () { return false; });
+  };
 })();
 </script>
 
