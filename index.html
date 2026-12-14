@@ -3810,7 +3810,8 @@
       });
     }
 
-   async function openEditMember(memberId) {
+    async function openEditMember(memberId) {
+      const __mEditObj = (typeof m !== 'undefined' && m) ? m : ((typeof member !== 'undefined' && member) ? member : null);
       const __toIsoSafe = (val) => {
         if (!val) return '';
         const s = String(val).trim();
@@ -3823,21 +3824,16 @@
         }
         return '';
       };
-
-      const __listaMembers = Array.isArray(window.members) ? window.members : (typeof members !== 'undefined' && Array.isArray(members) ? members : []);
-      const __mFound = __listaMembers.find(x => x && (String(x.id) === String(memberId) || String(x.barcode) === String(memberId) || String(x.name) === String(memberId))) || null;
-      var m = window.kosmoCloud.peekMedia('members', __mFound ? __mFound.id : memberId);
-      if (!m) return;
-
       var dataPagamentoInput = __toIsoSafe(
-        m.dataPagamento ||
-        m.ultimoPagamento ||
-        (Array.isArray(m.pagamentosMensalidade) && m.pagamentosMensalidade.length
-          ? (m.pagamentosMensalidade[m.pagamentosMensalidade.length - 1].dataPagamento || m.pagamentosMensalidade[m.pagamentosMensalidade.length - 1])
-          : '') ||
-        m.date ||
-        m.joinDate
+        __mEditObj && (
+          __mEditObj.dataPagamento ||
+          __mEditObj.ultimoPagamento ||
+          (Array.isArray(__mEditObj.pagamentosMensalidade) && __mEditObj.pagamentosMensalidade.length
+            ? (__mEditObj.pagamentosMensalidade[__mEditObj.pagamentosMensalidade.length - 1].dataPagamento || __mEditObj.pagamentosMensalidade[__mEditObj.pagamentosMensalidade.length - 1])
+            : '')
+        )
       ) || '';
+
       const __listaMembers = Array.isArray(window.members) ? window.members : (typeof members !== 'undefined' && Array.isArray(members) ? members : []);
       const __mFound = (typeof m !== 'undefined' && m)
         ? m
@@ -3947,7 +3943,7 @@
       window.kosmoHydrateMemberMedia(modal, m.id, 'edit');
     }
 
-   async function saveEditedMember(memberId) {
+    async function saveEditedMember(memberId) {
       const modal = document.getElementById('kosmo-edit-member-modal');
       const button = modal?.querySelector('[data-kosmo-save-member]');
       const label = button?.textContent;
@@ -3965,13 +3961,6 @@
         const idx = members.findIndex(m => String(m.id) === String(memberId));
         if (idx < 0) throw new Error('Este membro já não está disponível. Atualize a lista.');
         const atual = members[idx];
-        const joinDateVal = (document.getElementById('edit-m-join-date')?.value || '').trim() || atual.joinDate || atual.date || '';
-        const dataPagamentoVal = (document.getElementById('edit-m-data-pagamento')?.value || '').trim();
-        const historicoAtual = Array.isArray(atual.pagamentosMensalidade) ? atual.pagamentosMensalidade.slice() : [];
-        if (dataPagamentoVal && !historicoAtual.some(item => String(typeof item === 'object' && item ? (item.dataPagamento || item.date || '') : item) === dataPagamentoVal)) {
-          historicoAtual.push({ dataPagamento: dataPagamentoVal });
-        }
-
         Object.assign(changes, {
           name: nameVal,
           barcode: (document.getElementById('edit-m-barcode')?.value || '').trim(),
@@ -3980,11 +3969,7 @@
           nif: (document.getElementById('edit-m-nif')?.value || '').trim(),
           occup: (document.getElementById('edit-m-occup')?.value || '').trim() || 'Trabalhador(a)',
           plan: (document.getElementById('edit-m-plan')?.value || '').trim() || atual.plan || '',
-          joinDate: joinDateVal,
-          dataPagamento: dataPagamentoVal || atual.dataPagamento || '',
-          ultimoPagamento: dataPagamentoVal || atual.ultimoPagamento || '',
-          date: dataPagamentoVal || atual.date || joinDateVal,
-          pagamentosMensalidade: historicoAtual
+          joinDate: (document.getElementById('edit-m-join-date')?.value || '').trim() || atual.joinDate || atual.date || ''
         });
         await window.kosmoCloud.saveMedia('members', memberId, changes);
         if (modal) modal.style.display = 'none';
